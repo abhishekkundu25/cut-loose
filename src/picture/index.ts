@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import type { GameEvent, Listener, Spot, World } from "../contract.ts";
-import { Light, type Stage } from "../render";
-import { STEPS } from "../render/overlay.ts";
+import type { Flight, GameEvent, Listener, Spot, World } from "../contract.ts";
+import { Light, type Stage } from "../render/index.ts";
+import { PAST, STEPS } from "../render/overlay.ts";
 import * as feel from "./feel.ts";
 import { Trail } from "./trail.ts";
 import { wayOut } from "./way.ts";
@@ -35,11 +35,17 @@ class Show implements Picture {
   /** Real seconds since the last cut. */
   private since = Infinity;
   private isThrown = false;
+  /** Whether it is shown where to cut: to somebody new, and after a cut on the wrong side. */
+  private isShown = false;
+  private wasWrong = false;
   private isOver = false;
   private dare = 0;
   private flare = 0;
   private gulp = 0;
   private readonly way = new Float32Array(2 * STEPS);
+  /** Where the jelly has been, the newest first, and how long ago. */
+  private readonly been: { at: Spot; age: number }[] = [];
+  private readonly wake = new Float32Array(4 * PAST);
 
   constructor(private readonly stage: Pick<Stage, "mood" | "overlay" | "half">, private readonly world: Pick<World, "flight" | "hole" | "aim">) {}
 
@@ -68,7 +74,7 @@ class Show implements Picture {
     switch (event.kind) {
       case "launched":
         this.isThrown = this.isOver = false;
-        overlay.add({ kind: Light.Ring, ...event.at, size: 1.1, life: 0.5, color: COOL, power: 0.5 });
+        this.been.length = 0;
         return;
       case "cut":
         return this.snap(event);
@@ -90,8 +96,12 @@ class Show implements Picture {
         this.gulp = feel.GULP.end;
         this.ringOut(14, EMBER, 0.6);
         return;
+      case "past":
+        if (event.outer) this.wasWrong = true;
+        return;
       case "run":
         if (event.phase !== "over") this.isOver = false;
+        if (event.phase === "ready") this.isShown = this.wasWrong || event.best === 0;
         return;
       case "dare":
         this.dare = event.level;
@@ -103,6 +113,7 @@ class Show implements Picture {
     const { overlay, mood } = this.stage, dx = to.x - from.x, dy = to.y - from.y, long = Math.hypot(dx, dy) || 1;
     this.since = 0;
     this.isThrown = true;
+    this.isShown = this.wasWrong = false;
     mood.fresh = 1;
     mood.wave.set(at.x, at.y, 0, feel.WAVE.least + (feel.WAVE.most - feel.WAVE.least) * Math.min(1, 2 * tail));
     overlay.add({ kind: Light.Flash, x: from.x - 0.22 * dx, y: from.y - 0.22 * dy, dx: 1.44 * dx, dy: 1.44 * dy, size: 0.09, life: 0.17, color: PALE });
@@ -143,6 +154,7 @@ class Show implements Picture {
 
     this.aim(dt);
     this.course(dt);
+    this.follow(dt);
     overlay.setTrail(trail.points, trail.update(dt));
     if (trail.down && trail.tip) this.lampAt(0, trail.tip, PALE, 0.22);
     else mood.glows[0]!.color.setRGB(0, 0, 0);
@@ -164,16 +176,33 @@ class Show implements Picture {
   /** The danger, as the rim shows it by now. */
   private stakes = 0;
 
-  /** The straight line that is about to be cut. */
+  /** The straight line that is about to be cut, or that somebody should cut who does not know how. */
   private aim(dt: number): void {
-    const { stage: { overlay }, trail: { tip, down }, world, began } = this, aim = down && tip ? (world.aim === undefined ? { from: began, to: tip } : world.aim) : null;
-    if (aim && tip) {
-      const { from, to } = aim, dx = to.x - from.x, dy = to.y - from.y;
+    const { stage: { overlay, mood }, trail: { tip, down }, world, began } = this, { flight } = world;
+    const aim = down && tip ? (world.aim === undefined ? { from: began, to: tip } : world.aim) : null, shown = !aim && this.isShown && flight ? across(flight) : null, line = aim ?? shown;
+    if (line) {
+      const { from, to } = line, dx = to.x - from.x, dy = to.y - from.y, { every, takes } = feel.SHOWN;
       overlay.aim.set(from.x, from.y, to.x, to.y);
-      overlay.reached = Math.min(1, Math.max(0, ((tip.x - from.x) * dx + (tip.y - from.y) * dy) / Math.max(dx * dx + dy * dy, 1e-6)));
+      overlay.reached = aim && tip ? Math.min(1, Math.max(0, ((tip.x - from.x) * dx + (tip.y - from.y) * dy) / Math.max(dx * dx + dy * dy, 1e-6))) : Math.min(1, (mood.clock % every) / takes);
     }
-    overlay.aimed += ((aim ? 1 : 0) - overlay.aimed) * nearer(aim ? feel.AIM.comes : feel.AIM.goes, dt);
+    overlay.aimed += ((line ? 1 : 0) - overlay.aimed) * nearer(line ? feel.AIM.comes : feel.AIM.goes, dt);
   }
+
+  /** The light that the jelly leaves behind, stronger while it is thrown. */
+  private follow(dt: number): void {
+    const { stage: { overlay }, world: { flight }, been, wake } = this, { lasts, wide, throws, circles, color } = feel.WAKE;
+    for (const one of been) one.age += dt;
+    // As many places in a second on every screen. The first one goes along with the jelly.
+    if (flight && been.length > 1 && been[1]!.age < lasts / PAST) been[0] = { at: flight.at, age: 0 };
+    else if (flight) been.unshift({ at: flight.at, age: 0 });
+    while (been.length > PAST || (been.length > 0 && been.at(-1)!.age > lasts)) been.pop();
+    been.forEach(({ at, age }, i) => wake.set([at.x, at.y, wide * Math.cbrt(flight?.mass ?? 1) * (1 - 0.6 * (age / lasts)), age / lasts], 4 * i));
+    const much = this.isThrown ? throws : flight ? circles : 0;
+    this.glow += (much - this.glow) * nearer(6, dt);
+    overlay.wake.setRGB(...color).multiplyScalar(this.glow);
+    overlay.setWake(wake, been.length);
+  }
+  private glow = 0;
 
   /** Where the throw goes, from the jelly to its top. */
   private course(dt: number): void {
@@ -186,4 +215,10 @@ class Show implements Picture {
       overlay.setWay(way, many);
     } else if ((overlay.way *= 1 - nearer(goes, dt)) < 0.02) overlay.setWay(null);
   }
+}
+
+/** A cut that is good to begin with: straight through between the end next to the hole and the middle. */
+function across({ at, tip }: Pick<Flight, "at" | "tip">): { readonly from: Spot; readonly to: Spot } {
+  const { from: near, long } = feel.SHOWN, dx = at.x - tip.x, dy = at.y - tip.y, far = Math.hypot(dx, dy) || 1, x = tip.x + near * dx, y = tip.y + near * dy, nx = (-dy / far) * long, ny = (dx / far) * long;
+  return { from: { x: x + nx, y: y + ny }, to: { x: x - nx, y: y - ny } };
 }

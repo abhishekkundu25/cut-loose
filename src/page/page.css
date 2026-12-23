@@ -1,0 +1,99 @@
+/* Everything that moves while somebody plays is a transform or an opacity. */
+:root {
+  --ink: #eef3ff;
+  --soft: rgb(196 210 240 / 0.62);
+  --gold: #ffcf78;
+  --edge: max(16px, 2.4vmin);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #03040a;
+  /* Neither scrolls nor zooms, wherever it is touched. */
+  touch-action: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+#scene {
+  position: fixed;
+  inset: 0;
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--ink);
+  font: 500 clamp(16px, 2.3vmin, 24px)/1.3 ui-rounded, "SF Pro Rounded", "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#ui > * {
+  position: absolute;
+  margin: 0;
+}
+
+/* The laps stand in the hole, where nothing else is ever seen, and where one looks anyway. */
+.laps {
+  left: 50%;
+  top: 50%;
+  font-size: calc(var(--rim) * 1.08);
+  line-height: 1;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  transform: translate(-50%, -50%);
+}
+.laps span {
+  display: block;
+}
+
+.best {
+  top: max(var(--edge), env(safe-area-inset-top));
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--soft);
+}
+.best b {
+  font-weight: 650;
+  color: var(--ink);
+}
+.best.gold,
+.best.gold b {
+  color: var(--gold);
+}
+
+/* The one text. It stands where the jelly hardly ever gets. */
+.says {
+  left: 50%;
+  bottom: max(9vh, calc(env(safe-area-inset-bottom) + 24px));
+  width: min(86vw, 30em);
+  transform: translateX(-50%);
+  text-align: center;
+  text-wrap: balance;
+  font-size: 1.12em;
+  font-weight: 600;
+  text-shadow: 0 1px 10px rgb(3 4 10 / 0.9), 0 0 3px rgb(3 4 10 / 0.8);
+  opacity: 0;
+  transition: opacity 0.22s;
+}
+.says.shown {
+  opacity: 1;
+}
+/* An upright phone has room below the flight, and a thumb covers the lowest part of it. */
+@media (max-aspect-ratio: 3/4) {
+  .says {
+    bottom: 15vh;
+  }
+}

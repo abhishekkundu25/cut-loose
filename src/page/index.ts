@@ -1,0 +1,53 @@
+/** What stands on the page besides the picture: the laps, the best of them, and at most one text. It only listens. */
+import type { GameEvent } from "../contract.ts";
+import { again, begin, turnAround, type Hand } from "./words.ts";
+import "./page.css";
+
+export interface Page {
+  hear(events: readonly GameEvent[]): void;
+  /** Pixels from the middle of the hole to its rim. */
+  fit(rim: number): void;
+}
+
+/** `hand` tells how somebody cuts here. */
+export function createPage(root: HTMLElement, hand: () => Hand): Page {
+  const add = (name: string, tag: string): HTMLElement => {
+    const element = document.createElement(tag);
+    element.className = name;
+    root.append(element);
+    return element;
+  };
+  const laps = add("laps", "output"), number = laps.appendChild(document.createElement("span")), best = add("best", "p"), says = add("says", "p");
+  says.setAttribute("role", "status");
+
+  /** Null takes the text away, but leaves it there while it fades. */
+  const say = (text: string | null): void => {
+    says.classList.toggle("shown", text !== null);
+    if (text !== null && says.textContent !== text) says.textContent = text;
+  };
+  const show = (many: number, isNew = false): void => {
+    best.innerHTML = many > 0 ? `${isNew ? "New best" : "Best"} <b>${many}</b>` : "";
+    best.classList.toggle("gold", isNew);
+  };
+
+  return {
+    fit(rim) {
+      root.style.setProperty("--rim", `${rim}px`);
+    },
+    hear(events) {
+      for (const event of events) {
+        if (event.kind === "run") {
+          if (event.phase === "ready") say(begin(hand()));
+          else if (event.phase === "over") say(again(hand()));
+          if (event.phase !== "over") (number.textContent = ""), show(event.best);
+        } else if (event.kind === "cut") say(null);
+        else if (event.kind === "past" && event.outer) say(turnAround());
+        else if (event.kind === "record" && event.what === "laps") show(event.value, true);
+        else if (event.kind === "lap") {
+          number.textContent = String(event.laps);
+          number.animate({ transform: ["scale(1.9)", "scale(1)"] }, { duration: 320, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" });
+        }
+      }
+    },
+  };
+}

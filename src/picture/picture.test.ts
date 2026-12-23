@@ -1,0 +1,95 @@
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import type { Flight, GameEvent, Spot, World } from "../contract.ts";
+import { Overlay } from "../render/overlay.ts";
+import type { Mood } from "../render/stage.ts";
+import { createPicture } from "./index.ts";
+
+const FRAME = 1 / 60;
+/** A jelly right of the hole that flies upwards on a round orbit. */
+const FLIGHT: Flight = { at: { x: 2, y: 0 }, speed: { x: 0, y: 3.2 }, mass: 1, stretch: 1.5, tip: { x: 1.2, y: 0 }, gap: 0.8, laps: 0.2, left: Infinity };
+const CUT: Extract<GameEvent, { kind: "cut" }> = { kind: "cut", time: 1, stroke: 1, at: { x: 1.6, y: 0 }, from: { x: 1.6, y: -0.3 }, to: { x: 1.6, y: 0.3 }, speed: 8, tail: 0.3, mass: 0.7, stretch: 1.5, gap: 0.8, left: 1, high: 3.4, before: 2 };
+const run = (phase: "ready" | "start" | "over", best: number): GameEvent => ({ kind: "run", phase, score: 0, best, laps: 0 });
+
+function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
+  const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 });
+  const mood: Mood = {
+    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, gloom: 0,
+    glows: [0, 1].map(() => ({ at: new THREE.Vector3(), color: new THREE.Color(0) })),
+  };
+  const now = { hole: { rim: 0.4, pull: 20, drain: 0 }, flight: FLIGHT as Flight | null, aim: null as World["aim"], ...world };
+  const picture = createPicture({ mood, overlay, half }, now);
+  const go = (seconds: number, events: readonly GameEvent[] = []) => {
+    picture.hear(events, FRAME);
+    for (let time = FRAME; time < seconds; time += FRAME) picture.hear([], FRAME);
+  };
+  return { picture, mood, overlay, now, go };
+}
+const lineOf = ({ aim: { x, y, z, w } }: Overlay): readonly [Spot, Spot] => [{ x, y }, { x: z, y: w }];
+
+describe("the picture", () => {
+  it("nearly stops the world for a moment when a cut is made, and not for longer", () => {
+    const { picture, go } = open();
+    go(1);
+    expect(picture.pace).toBe(1);
+    go(FRAME, [CUT]);
+    expect(picture.pace).toBeLessThan(0.2);
+    go(0.2);
+    expect(picture.pace).toBe(1);
+  });
+
+  it("shows the way of a throw from the cut to its top", () => {
+    const { overlay, go } = open();
+    go(0.5);
+    expect(overlay.way).toBeLessThan(0.02);
+    go(FRAME, [CUT]);
+    expect(overlay.way).toBe(1);
+    go(0.5);
+    expect(overlay.drawn).toBe(1);
+    go(1, [{ kind: "top", time: 2, at: { x: -3.4, y: 0 }, high: 3.4 }]);
+    expect(overlay.way).toBeLessThan(0.02);
+  });
+
+  it("shows the straight cut that is going to be made while a finger is down, and only then", () => {
+    const { picture, overlay, now, go } = open();
+    picture.stroke("start", { x: 1.6, y: -1 });
+    go(0.1);
+    expect(overlay.aimed).toBeLessThan(0.02);
+    now.aim = { from: { x: 1.6, y: -0.3 }, to: { x: 1.6, y: 0.3 } };
+    picture.stroke("move", { x: 1.6, y: 0 });
+    go(0.1);
+    expect(overlay.aimed).toBeGreaterThan(0.9);
+    const [from, to] = lineOf(overlay);
+    expect([from.y, to.y]).toEqual([-0.3, 0.3]);
+    expect(overlay.reached).toBeCloseTo(0.5);
+    now.aim = null;
+    picture.stroke("end", { x: 1.6, y: 1 });
+    go(0.5);
+    expect(overlay.aimed).toBeLessThan(0.02);
+  });
+
+  it("shows somebody new where to cut, until that is done, and again after a cut on the wrong side", () => {
+    const { overlay, go } = open(), shown = () => overlay.aimed > 0.5;
+    go(0.2, [run("ready", 0)]);
+    expect(shown()).toBe(true);
+    // Across the jelly, between its tip and its middle.
+    const [from, to] = lineOf(overlay);
+    expect((from.x + to.x) / 2).toBeGreaterThan(FLIGHT.tip.x);
+    expect((from.x + to.x) / 2).toBeLessThan(FLIGHT.at.x);
+    go(0.5, [CUT]);
+    expect(shown()).toBe(false);
+    go(0.5, [run("ready", 3)]);
+    expect(shown()).toBe(false);
+    go(0.5, [{ kind: "past", time: 3, stroke: 2, at: { x: 2.4, y: 0 }, outer: true }, run("over", 3), run("ready", 3)]);
+    expect(shown()).toBe(true);
+  });
+
+  it("holds the sky and the light still for somebody whom motion makes sick", () => {
+    const { picture, mood, go } = open();
+    picture.still = true;
+    go(1, [CUT, { kind: "swallowed", time: 1, at: { x: 0, y: 0.4 }, mass: 1 }]);
+    expect(mood.drift.length()).toBe(0);
+    expect(mood.wave.w).toBe(0);
+    expect(mood.bend).toBe(1);
+  });
+});

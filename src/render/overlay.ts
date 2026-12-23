@@ -4,6 +4,8 @@ import trailVertex from "./shaders/trail.vert.glsl?raw";
 import trailFragment from "./shaders/trail.frag.glsl?raw";
 import wayVertex from "./shaders/way.vert.glsl?raw";
 import wayFragment from "./shaders/way.frag.glsl?raw";
+import wakeVertex from "./shaders/wake.vert.glsl?raw";
+import wakeFragment from "./shaders/wake.frag.glsl?raw";
 import bladeVertex from "./shaders/blade.vert.glsl?raw";
 import bladeFragment from "./shaders/blade.frag.glsl?raw";
 import sparkVertex from "./shaders/spark.vert.glsl?raw";
@@ -43,12 +45,13 @@ export interface LightOptions {
 }
 
 const MOST = 200, FLOATS = 12;
-/** Points along the way of the finger, and along that of the jelly. */
-export const SAMPLES = 24, STEPS = 96;
+/** Points along the way of the finger, along that which a throw will go, and along that which the jelly has come. */
+export const SAMPLES = 24, STEPS = 96, PAST = 40;
 
 /**
  * Everything that is only light or line, over the finished picture and always at the full size of the screen: the blade, where
- * it is going to cut, the way of a throw, sparks. Sparks know their whole way at birth, so they cost the page nothing.
+ * it is going to cut, the way of a throw, the wake of the jelly, sparks. Sparks know their whole way at birth, so they cost the
+ * page nothing.
  */
 export class Overlay {
   readonly scene = new THREE.Scene();
@@ -61,12 +64,16 @@ export class Overlay {
   /** How strongly the way of the throw shows, and which part of it is drawn, 0 to 1. */
   way = 0;
   drawn = 0;
+  /** The colour of the wake, and how strong it is. */
+  readonly wake = new THREE.Color(0);
   private readonly trail: THREE.Mesh;
   private readonly blade: THREE.Mesh;
   private readonly course: THREE.Mesh;
+  private readonly past: THREE.Mesh;
   private readonly sparks: THREE.Mesh;
   private readonly trailBand = band(SAMPLES);
   private readonly wayBand = band(STEPS);
+  private readonly wakeBand = band(PAST);
   private readonly data = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST * FLOATS), FLOATS).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
   private readonly uniforms;
   private long = 0;
@@ -76,10 +83,11 @@ export class Overlay {
 
   /** `point` is how many metres a pixel of the page is wide. */
   constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>) {
-    this.uniforms = { uHalf: half, uPoint: point, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() } };
+    this.uniforms = { uHalf: half, uPoint: point, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWake: { value: this.wake } };
     const over = { uniforms: this.uniforms, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide } as const;
     this.trail = new THREE.Mesh(this.trailBand.geometry, shader({ vertex: trailVertex, fragment: trailFragment, ...over }));
     this.course = new THREE.Mesh(this.wayBand.geometry, shader({ vertex: wayVertex, fragment: wayFragment, ...over }));
+    this.past = new THREE.Mesh(this.wakeBand.geometry, shader({ vertex: wakeVertex, fragment: wakeFragment, ...over }));
 
     const square = new THREE.BufferGeometry();
     square.setDrawRange(0, 6);
@@ -95,12 +103,12 @@ export class Overlay {
     squares.instanceCount = MOST;
     this.sparks = new THREE.Mesh(squares, shader({ vertex: sparkVertex, fragment: sparkFragment, ...over }));
 
-    [this.course, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
+    [this.past, this.course, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       this.scene.add(mesh);
     });
-    this.trail.visible = this.course.visible = this.blade.visible = false;
+    this.trail.visible = this.course.visible = this.past.visible = this.blade.visible = false;
   }
 
   /** `points` has x, y, how wide and how old for each, the newest first, `count` how many there are. */
@@ -108,6 +116,14 @@ export class Overlay {
     this.trail.visible = count > 1;
     if (count < 2) return;
     lay(points, 4, count, this.trailBand.buffer, (i, side) => [side * points[4 * i + 2]!, points[4 * i + 3]!]);
+  }
+
+  /** `points` has x, y, how many metres wide and how old for each, 0 to 1, the newest first. */
+  setWake(points: Float32Array, count: number): void {
+    this.past.visible = count > 1;
+    if (count < 2) return;
+    lay(points, 4, count, this.wakeBand.buffer, (i, side) => [side * points[4 * i + 2]!, points[4 * i + 3]!]);
+    this.past.geometry.setDrawRange(0, 6 * (count - 1));
   }
 
   /** x and y of the places through which the jelly will go, from where it is on, or null for none. */
@@ -142,11 +158,11 @@ export class Overlay {
     uWayLong.value.set(pixels, pixels * this.drawn);
     this.blade.visible = this.aimed > 0.005;
     this.sparks.visible = this.time < this.until;
-    return this.sparks.visible || this.trail.visible || this.blade.visible || this.course.visible;
+    return this.sparks.visible || this.trail.visible || this.blade.visible || this.course.visible || this.past.visible;
   }
 
   dispose(): void {
-    for (const { geometry, material } of [this.trail, this.course, this.blade, this.sparks]) {
+    for (const { geometry, material } of [this.trail, this.course, this.past, this.blade, this.sparks]) {
       geometry.dispose();
       (material as THREE.Material).dispose();
     }

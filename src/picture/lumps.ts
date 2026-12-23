@@ -1,5 +1,5 @@
-import type { Look, Stage } from "../render";
-import type { FlatWorld, Lump } from "../rules/flat";
+import type { Look, Stage } from "../render/index.ts";
+import type { FlatWorld, Lump } from "../rules/flat.ts";
 
 /** Vertices around a lump, and rings from its front to its back. */
 const AROUND = 44, RINGS = 14;
@@ -20,7 +20,7 @@ export class Lumps {
   private readonly shown = new Map<Lump, Shown>();
   private next = 1;
 
-  constructor(private readonly stage: Pick<Stage, "addBody" | "updateBody" | "removeBody">, private readonly world: Pick<FlatWorld, "jelly" | "tails">, private readonly look: () => Look) {}
+  constructor(private readonly stage: Pick<Stage, "addBody" | "updateBody" | "removeBody">, private readonly world: Pick<FlatWorld, "jelly" | "tails">, private readonly look: Look) {}
 
   /** Call it before the picture is drawn. */
   show(): void {
@@ -38,7 +38,7 @@ export class Lumps {
     const one = { id: this.next++, position: new Float32Array(BALL.rest.length), normal: new Float32Array(BALL.rest.length) };
     this.shown.set(lump, one);
     pebble(lump, one);
-    this.stage.addBody(one.id, { surface: BALL }, one, { ...this.look(), isLost });
+    this.stage.addBody(one.id, { surface: BALL }, one, { ...this.look, isLost });
     return one;
   }
 }

@@ -9,6 +9,12 @@ export const AIM = { comes: 40, goes: 16 } as const;
 /** The way of a throw: how soon it shoots out from the jelly to its top, and how soon it is gone afterwards. */
 export const WAY = { shoots: 0.34, goes: 5 } as const;
 
+/** A line on the jelly that shows somebody new how to cut: which part of the way from the tip to the middle it lies away from the tip, half of its length, how often a light runs along it, and how long that takes. */
+export const SHOWN = { from: 0.62, long: 0.5, every: 1.3, takes: 0.55 } as const;
+
+/** The light that the jelly leaves behind: for how long, how wide on each side for a whole one, how strong while it is thrown and while it circles, and its colour. */
+export const WAKE = { lasts: 0.62, wide: 0.27, throws: 0.5, circles: 0.16, color: [1, 0.36, 0.42] } as const;
+
 /** Light in the faces of a fresh cut goes out so fast. */
 export const FRESH = 3.4;
 
