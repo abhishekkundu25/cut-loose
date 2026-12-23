@@ -18,6 +18,11 @@ export interface Hole {
   readonly pull: number;
   /** The part of its speed along the orbit that a jelly loses in a second. This brings it nearer. */
   readonly drain: number;
+  /**
+   * The gas around the hole is thicker near it: at distance r a jelly loses `drain / r ** thins`. 0, or left out, when it is the
+   * same everywhere. But then a high throw takes long and loses much on the way, and so it earns fewer laps than a low one.
+   */
+  readonly thins?: number;
 }
 
 /** What the rules tell the world. */
