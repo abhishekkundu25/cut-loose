@@ -102,7 +102,7 @@ function advance(real: number, gap = real): void {
     flow.hear(events, real);
     // It has left the finger behind.
     if (flow.phase !== "flying") fingers.forgetAll();
-    page.hear(events, teacher);
+    page.hear(events, teacher, real);
     photo.hear(events);
     sound.follow(world.flight, real);
     sound.hear(events, real);

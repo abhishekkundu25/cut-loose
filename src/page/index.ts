@@ -15,8 +15,8 @@ export interface PageHooks {
   menu(): void;
 }
 
-/** Milliseconds for which one reads what a new hole asks for, or what has never been there. */
-const READS = 3600;
+/** Seconds for which one reads what a new hole asks for, and what to do about a guest that has never been there. */
+const READS = { hole: 3.6, guest: 6 } as const;
 /** Somebody who has not played as often as this has enough to learn without a run of the day. */
 const SEASONED = 3;
 /** The day by the clock of the player, as "2026-12-24". */
@@ -33,8 +33,9 @@ export class Page {
   private readonly shelf: Shelf;
   private readonly day: HTMLButtonElement;
   private readonly menu: HTMLButtonElement;
-  /** Until when the text of a new hole stays. */
-  private until = 0;
+  /** For how many seconds what is new still stands there, and which guests it is about. */
+  private left = 0;
+  private readonly guests = new Set<number>();
   private text = "";
   /** What was remembered when the phase began. */
   private memory: Memory | undefined;
@@ -71,23 +72,35 @@ export class Page {
     this.hud.look(half, rim);
   }
 
-  hear(events: readonly GameEvent[], { lesson, missed }: Pick<Teacher, "lesson" | "missed">): void {
+  /** `real` is how many seconds have gone by. */
+  hear(events: readonly GameEvent[], { lesson, missed }: Pick<Teacher, "lesson" | "missed">, real: number): void {
     this.hud.hear(events, this.memory);
-    const now = performance.now();
+    this.left -= real;
     for (const event of events) {
-      const news = event.kind === "arrived" ? ARRIVALS[event.change] : event.kind === "guest" && event.isNew ? GUESTS[event.what] : null;
-      if (news) {
-        this.say(null, news);
-        this.until = now + READS;
+      if (event.kind === "arrived") this.tell(ARRIVALS[event.change], READS.hole);
+      else if (event.kind === "guest") {
+        if (event.isNew) this.tell(GUESTS[event.what], READS.guest);
+        // The others of a string come along with the first one.
+        if (event.isNew || this.guests.size > 0) this.guests.add(event.id);
+      } else if (event.kind === "ate") {
+        // Nobody has to be told to eat what is eaten.
+        if (this.guests.delete(event.id) && this.guests.size === 0) this.left = 0;
       } else if (event.kind === "run") {
-        this.until = 0;
+        this.left = 0;
+        this.guests.clear();
         if (event.phase === "over") {
           const ended = { missed, why: event.why ?? "late", isBest: this.root.classList.contains("record"), nearest: event.nearest ?? null, flavour: event.flavour ?? "" };
           this.say(nearTo(ended), toDo(ended, this.hand()));
         }
       }
     }
-    if (this.root.dataset.phase === "flying" && now > this.until) this.say(null, lesson && lessonFor(lesson, this.hand()));
+    if (this.root.dataset.phase === "flying" && this.left <= 0) this.say(null, lesson && lessonFor(lesson, this.hand()));
+  }
+
+  private tell(news: string, seconds: number): void {
+    this.guests.clear();
+    this.left = seconds;
+    this.say(null, news);
   }
 
   /** At most two short lines. Null takes them away, but leaves them there while they fade. */

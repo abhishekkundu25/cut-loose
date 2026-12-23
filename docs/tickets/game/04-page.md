@@ -2,7 +2,7 @@
 
 **What to build:** everything around the run: title, first run, moments, end, shelf, day, settings, pause, phones, home screen.
 
-**Blocked by:** 03 for its events; begins with what needs none of them. **Status:** done but for the guests, which wait for 03
+**Blocked by:** 03 for its events; begins with what needs none of them. **Status:** done
 
 - [x] A title one wants to photograph, on which the game already runs; the first touch plays
 - [x] A lap, a new best and a last-moment cut have a real moment of their own ("0.08 s left"), without hiding the way of the throw
