@@ -53,6 +53,24 @@ export interface Flight {
   readonly left: number;
 }
 
+/** What was nearest when a run ended, so that one wants it again. All numbers are true: `got` is what one had, and `goal` what it takes. */
+export interface Nearest {
+  /**
+   * `laps`: the best run. `jelly`: the best with this jelly. `throw`: the highest throw, in metres. `late`: the latest cut, in
+   * real seconds that were left, where less is better. `escape`: a throw that went `got` metres far and would have been free at
+   * `goal`. `size`: one that would have been free, with `got` of a whole jelly left where `goal` is enough.
+   */
+  readonly what: "laps" | "jelly" | "throw" | "late" | "escape" | "size";
+  readonly got: number;
+  readonly goal: number;
+  /** For `escape` and `size`: the part that was given up in that cut, and the part that would have done it at that moment. */
+  readonly gave?: number;
+  readonly needs?: number;
+}
+
+/** What changes from one hole to the next, one thing at a time and for everybody in the same order. */
+export type Change = "hungrier" | "around" | "fewer" | "faster";
+
 /** What happens, for everybody. Times are those of the simulation, in seconds. Shares are of the jelly as it was before. */
 export type GameEvent =
   /** From the world. */
@@ -95,15 +113,69 @@ export type GameEvent =
       readonly score: number;
       readonly best: number;
       readonly laps: number;
-      /** Why it is over: the cut came too late, the jelly had got too small to be thrown, or it flew away for good. */
+      /** Why it is over: the cut came too late, the jelly had got too small to be thrown, or it flew away for good with too little left. */
       readonly why?: "late" | "small" | "far";
+      /** Holes that it has escaped from in this run. */
+      readonly holes?: number;
+      /** The jelly of this run, one of those that `launch` knows. */
+      readonly flavour?: string;
+      /** Only when it is over: what was nearest. */
+      readonly nearest?: Nearest | null;
+      /** The day whose run this is, as "2026-12-24", and whether this is the go that counts. */
+      readonly day?: string;
+      readonly counts?: boolean;
     }
   | { readonly kind: "score"; readonly score: number; readonly gain: number; readonly at: Spot; readonly word: string | null }
   | { readonly kind: "record"; readonly what: "score" | "laps" | "throw"; readonly value: number; readonly before: number }
+  /** More records, also told when they fall: holes in one run, the latest cut, in real seconds that were left, where less is better, and the most laps with this jelly. */
+  | { readonly kind: "best"; readonly what: "holes" | "late" | "jelly"; readonly value: number; readonly before: number; readonly flavour: string }
   /** 0 to 1: how near the end is. Music, light and heartbeat follow it. */
   | { readonly kind: "dare"; readonly level: number }
   /** 0 to 1: how hard the game is by now. */
-  | { readonly kind: "heat"; readonly level: number };
+  | { readonly kind: "heat"; readonly level: number }
+  /** A cut at the last moment. So many real seconds were left. */
+  | { readonly kind: "close"; readonly seconds: number; readonly at: Spot }
+  /**
+   * In every step of a flight: how near it is to getting away for good. `near` is 1 while a cut can do it, and less before that.
+   * Such a cut has to give up at least the part `least` of the jelly and at most `most`, or too little is left.
+   */
+  | { readonly kind: "escape"; readonly near: number; readonly least: number; readonly most: number }
+  /**
+   * It gets away. Told with the cut that does it. From then on nothing can happen to it: it flies out, for a fixed time in which
+   * nothing else is commanded, and then comes the next hole. `holes` is how many it has got away from in this run, so also the
+   * number of this one. `isHome` when this jelly has never got away before.
+   */
+  | { readonly kind: "escaped"; readonly at: Spot; readonly mass: number; readonly holes: number; readonly laps: number; readonly flavour: string; readonly isHome: boolean }
+  /**
+   * It is at the next hole now, told with the commands for that. `number` is 2 for the second one, `change` what is new there, and
+   * `hunger` from 0 to 1 how hungry it is. `lap` of the world begins at 1 again, so `laps` are those of the run before that.
+   */
+  | { readonly kind: "arrived"; readonly number: number; readonly change: Change; readonly hunger: number; readonly laps: number }
+  /** This morsel is no plain sweet. `isNew` when there has never been one on this device. */
+  | { readonly kind: "guest"; readonly id: MorselId; readonly what: "comet" | "pearl"; readonly isNew: boolean };
+
+/** What is remembered on this device. */
+export interface Memory {
+  /** Runs that were played to the end. */
+  readonly runs: number;
+  readonly laps: number;
+  readonly holes: number;
+  /** The highest throw in metres, and the least that was left when somebody cut, in real seconds. Null before the first. */
+  readonly throw: number;
+  readonly late: number | null;
+  /** By the name of the jelly: the most laps in a run with it, and how many holes it has got away from in all. */
+  readonly jellies: Readonly<Record<string, { readonly laps: number; readonly holes: number }>>;
+  /** The last run of a day that counted. */
+  readonly day: { readonly day: string; readonly laps: number; readonly holes: number } | null;
+}
+
+/** A run that is not just any. */
+export interface Wish {
+  /** The run of this day, as "2026-12-24". It is the same for everybody, whatever the seed, and only the first go counts. */
+  readonly day?: string;
+  /** This jelly and no other. */
+  readonly flavour?: string;
+}
 
 /** The hole, the jelly that flies around it, and the blade. */
 export interface World {
@@ -123,7 +195,8 @@ export interface World {
 
 /** Pure: no clock, no page, and only random numbers from its own seed. */
 export interface Rules {
-  start(seed: number, half: Spot): void;
+  start(seed: number, half: Spot, wish?: Wish): void;
+  readonly memory?: Memory;
   /** Gets everything that happened and how the jelly is. Returns what is to be done, and what everybody should know. */
   step(dt: number, events: readonly GameEvent[], flight: Flight | null): { readonly commands: readonly Command[]; readonly events: readonly GameEvent[] };
 }
