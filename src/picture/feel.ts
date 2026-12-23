@@ -92,8 +92,8 @@ export const FAR = { rim: 0.1, comes: 1.2, hints: 0.3 } as const;
  * from there, and so many sparks fly when it gets away.
  */
 export const PASSAGE = { lasts: TUNING.escape.leaves, y: 2.85, settles: 0.4, rushes: 1.1, wind: 9, sparks: 90 } as const;
-/** The hole takes the name of the game in: the first letters are at the rim after so many seconds, and the last are gone after so many. */
-export const NAME = { reaches: 0.22, gone: 0.75 } as const;
+/** The hole takes the name of the game in: the first letters are at the rim after so many seconds, and the last are gone after so many. While it is there one sees only such a part of the danger. */
+export const NAME = { reaches: 0.22, gone: 0.75, danger: 0.25 } as const;
 /** The sky goes to and fro by so many metres, in so many seconds. Only what is behind the hole moves, and that shows how the hole bends it. */
 export const DRIFT = { far: 0.7, x: 71, y: 103 } as const;
 /** After so many laps one gets to another place. */

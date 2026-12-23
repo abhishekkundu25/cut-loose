@@ -589,7 +589,8 @@ class Show implements Picture {
   private threaten(dt: number): void {
     const { flight, stage: { mood } } = this, { from, comes, goes } = feel.DANGER, near = flight ? smooth(1 - part(flight.left, 0.05, from)) : 0;
     this.danger += (near - this.danger) * nearer(near > this.danger ? comes : goes, dt);
-    mood.danger = this.danger;
+    // The name of the game keeps its colours.
+    mood.danger = this.danger * (this.name === "there" ? feel.NAME.danger : 1);
     mood.shiver = this.still ? 0 : feel.SHIVER * this.danger ** 2;
     mood.tense += ((flight ? part(flight.stretch, feel.TENSE.from, feel.TENSE.to) : 0) - mood.tense) * nearer(8, dt);
   }

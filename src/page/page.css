@@ -105,11 +105,11 @@ body {
   opacity: 0;
   text-align: center;
   white-space: nowrap;
-  font-size: calc(var(--rim) * 0.6);
+  font-size: calc(var(--rim) * 0.58);
 }
 .told span {
   display: block;
-  font-size: 0.36em;
+  font-size: 0.44em;
   color: var(--soft);
 }
 .told.gold b {
@@ -152,17 +152,30 @@ body {
 .record .best b {
   color: var(--gold);
 }
-/* One small hole for each that was left behind. */
+/* One small hole for each that was left behind, in its colour: see TINTS in src/render/stage.ts. */
 .holes {
   display: flex;
   gap: 7px;
 }
 .holes i {
+  --tint: #ffb366;
   width: 9px;
   height: 9px;
   border-radius: 50%;
   background: #000;
-  box-shadow: 0 0 0 2px var(--gold), 0 0 9px 1px rgb(255 180 90 / 0.7);
+  box-shadow: 0 0 0 2px var(--tint), 0 0 9px 1px var(--tint);
+}
+.holes i:nth-child(5n + 2) {
+  --tint: #7ab8ff;
+}
+.holes i:nth-child(5n + 3) {
+  --tint: #b98cff;
+}
+.holes i:nth-child(5n + 4) {
+  --tint: #ff7a70;
+}
+.holes i:nth-child(5n) {
+  --tint: #7af0a8;
 }
 
 /* The one text, in the same place all through the game. Nothing that flies gets there but far out. */

@@ -28,6 +28,8 @@ const LONGEST = 1 / 30;
 const SIGHT = 2;
 /** After a pause the world gets to its speed in so many seconds, so that one can find the jelly first. */
 const EASES = 1.1;
+/** Milliseconds that a sound device has to wake up. */
+const PATIENT = 1000;
 /** Seconds until the hand on the title begins again after its end, and how far out its jelly comes in. */
 const AGAIN = 2.2, SHOW = { first: 2.2, from: 2.2, to: 2.35 };
 
@@ -154,8 +156,16 @@ addEventListener("keydown", ({ key, repeat, target }) => {
   if ((key === " " || key === "Enter") && flow.touch === "begin") begin();
   else if (key === "Escape" || key === "p") halt();
 });
-// No browser plays anything before the first of these, and some stop again.
-for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => sound.unlock(), { capture: true });
+// No browser plays anything before the first of these, and some stop again. The sound takes a device that is still silent at the
+// next press for a broken one and opens another. But Safari needs a third of a second, and then both of them would run.
+let unlocked = -Infinity;
+for (const type of ["pointerdown", "keydown"]) {
+  addEventListener(type, ({ timeStamp }) => {
+    if (timeStamp - unlocked < PATIENT) return;
+    unlocked = timeStamp;
+    sound.unlock();
+  }, { capture: true });
+}
 /** The settings, and in a run the pause. While they are open nothing goes on, and nothing is heard but what somebody sets there. */
 function halt(): void {
   sound.pause();
