@@ -4,7 +4,7 @@ import { createFlatWorld, HOLE, STUFF, type FlatWorld, type Stuff } from "./flat
 
 const FRAME = 1 / 60, CALM: Hole = { ...HOLE, drain: 0 };
 /** Hard as wood, so that nothing but the cut moves its middle. */
-const WOOD: Stuff = { ...STUFF, firm: 20000, damping: 20 };
+const WOOD: Stuff = { ...STUFF, firm: 40, damping: 10 };
 type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
 const only = <K extends GameEvent["kind"]>(events: readonly GameEvent[], kind: K) => events.filter((event): event is Of<K> => event.kind === kind);
 const far = ({ x, y }: Spot) => Math.hypot(x, y);
@@ -54,15 +54,15 @@ test("the drain brings it nearer, twice as fast as it takes the speed", () => {
 });
 
 test("what is kept is thrown out as far as the formula says, some seven times as far as its middle has moved", () => {
-  for (const [r, nearer] of [[3.5, 0.4], [3, 0.3], [3, 0.05], [2.4, 0.2]] as const) {
+  for (const [r, nearer] of [[3.5, 0.3], [3, 0.2], [3, 0.05], [2.4, 0.2]] as const) {
     const world = launch(r, { stuff: WOOD }), points = world.jelly!.x.filter((_, i) => i % 2).map((y) => y - r), kept = points.filter((y) => y > -nearer), d = kept.reduce((sum, y) => sum + y, 0) / kept.length;
     const [cut] = only(swipe(world, nearer), "cut"), [top] = only(run(world, 20), "top");
     expect(cut!.tail).toBeCloseTo(1 - kept.length / points.length, 6);
     expect(cut!.high / formula(r, d)).toBeCloseTo(1, 1);
     expect(top!.high / cut!.high).toBeCloseTo(1, 1);
     // Seven times for a small way, and more for a larger one.
-    if (d < 0.1) expect((cut!.high - r) / d).toBeGreaterThan(7);
-    if (d < 0.1) expect((cut!.high - r) / d).toBeLessThan(9);
+    if (d < 0.1) expect((cut!.high - r) / d).toBeGreaterThan(6.3);
+    if (d < 0.1) expect((cut!.high - r) / d).toBeLessThan(8.5);
   }
 });
 
@@ -115,7 +115,7 @@ test("a cut in time saves it, and the tail is eaten", () => {
 test("cutting off the far end is told apart, and so is a swipe at nothing", () => {
   const world = launch(2.6);
   run(world, 0.3);
-  const [past] = only(swipe(world, -0.4), "past");
+  const [past] = only(swipe(world, -0.22), "past");
   expect(past!.outer).toBe(true);
   expect(world.flight!.mass).toBeGreaterThan(0.7);
   const [miss] = only(swipe(world, 2), "past");

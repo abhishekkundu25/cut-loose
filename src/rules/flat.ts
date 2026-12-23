@@ -1,7 +1,7 @@
 /**
  * The world without jelly, for tests, for players made of code and for flat.html. A handful of points on springs flies around
  * the hole, and each point gets the pull at its own place. That is all: tide, throw and tumbling follow from it, as they do
- * in real jelly.
+ * in real jelly. `node scripts/rules-fit.mjs` brings it to that.
  */
 import type { Flight, GameEvent, Hole, Spot, World } from "../contract.ts";
 
@@ -9,25 +9,28 @@ import type { Flight, GameEvent, Hole, Spot, World } from "../contract.ts";
 export interface Stuff {
   /** Radius of a whole jelly at rest, in metres. */
   readonly size: number;
-  /** How hard its springs pull back, per metre and mass. */
+  /** How hard it is to draw out: the square of the speed at which a tug runs along it. */
   readonly firm: number;
   /** How much of the speed between two neighbours is lost in a second. */
   readonly damping: number;
 }
-export const STUFF: Stuff = { size: 0.6, firm: 420, damping: 2 };
-export const HOLE: Hole = { rim: 0.45, pull: 40, drain: 0.03 };
+/** As the jelly of the real world is at the moment. */
+export const STUFF: Stuff = { size: 0.46, firm: 1.5, damping: 4 };
+export const HOLE: Hole = { rim: 0.4, pull: 20, drain: 0.02 };
 
 /** A piece of jelly, to be drawn: two numbers for each point, and pairs of points that hold each other. */
 export interface Lump {
   x: Float64Array;
   v: Float64Array;
-  links: Uint16Array;
   /** The same points at rest. */
   home: Float64Array;
+  links: Uint16Array;
+  /** How long each link is at rest. */
+  rest: Float64Array;
   /** How far it reaches around its links. */
   readonly skin: number;
-  /** It has touched the hole, and falls in. */
-  caught: boolean;
+  /** For how many seconds the hole has had hold of it. */
+  held: number;
 }
 
 export interface FlatWorld extends World {
@@ -40,26 +43,26 @@ export interface FlatWorld extends World {
 /** Points from the middle of a whole jelly to its edge. */
 const RINGS = 4;
 /** The longest step of the simulation, in seconds. */
-const STEP = 1 / 240;
-/** How many seconds are looked ahead to know how long there is left. */
-const AHEAD = 4;
+const STEP = 1 / 120;
+/** How many seconds are looked ahead to know how long there is left, and to find the farthest point of a throw. */
+const AHEAD = 4, FARTHEST = 20;
 /** The blade is looked at so often on its way, and has to go through this part of the jelly when it is lifted inside. */
 const NEAR = 0.05, ENOUGH = 0.6;
 /** When less than this stays outside, it was the far end that was cut off. */
 const LEAST_KEPT = 0.25;
-/** What the hole has caught loses its speed so fast. */
-const CATCH = 9;
+/** As in the real world: what is inside of the rim sinks this fast, what hangs on it loses its way, and after so long nothing can be saved. */
+const SINK = 5, REEL = 10, HELD = 0.2;
 
 export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
   let time = 0, pace = 1, goal = 1, change = 0, events: GameEvent[] = [];
   let from = HOLE, to = HOLE, since = 0, over = 0;
   let jelly: Lump | null = null, tails: Lump[] = [], laps = 0, angle = 0;
-  /** Where a throw is: right after the cut the jelly may still sink a little before it rises. */
-  let thrown: "no" | "cut" | "rises" = "no";
   /** Mass of one point, and 1 when it flies against the clock. */
   let grain = 0, way = 1;
+  /** Where a throw is: right after the cut the jelly may still sink a little before it rises. */
+  let thrown: "no" | "cut" | "rises" = "no";
   /** Flies ahead of the jelly as if nobody cut any more. */
-  let ghost: { readonly lump: Lump; time: number } | null = null;
+  let ghost: Ghost | null = null;
   let stroke = 0, blade: Spot | null = null, went = 0, hits = 0, clock = 0;
   /** Where the blade came into the jelly, seen from the middle of that, and when. */
   let entry: (Spot & { readonly at: number }) | null = null;
@@ -67,67 +70,91 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
 
   function holeAt(when: number): Hole {
     const t = over > 0 ? Math.min(1, (when - since) / over) : 1, mix = (a: number, b: number) => a + (b - a) * t;
-    return t === 1 ? to : { rim: mix(from.rim, to.rim), pull: mix(from.pull, to.pull), drain: mix(from.drain, to.drain) };
+    return t === 1 ? to : { ...to, rim: mix(from.rim, to.rim), pull: mix(from.pull, to.pull), drain: mix(from.drain, to.drain) };
   }
 
-  function launch(distance: number, whole: number, clockwise: boolean): void {
-    const { points, links, skin } = ball(stuff.size * Math.cbrt(whole)), turn = (clockwise ? -1 : 1) * Math.sqrt(holeAt(time).pull / distance ** 3);
-    const x = points.map((p, i) => (i % 2 ? p + distance : p));
-    jelly = { x, v: x.map((_, i) => (i % 2 ? turn * x[i - 1]! : -turn * x[i + 1]!)), links, home: points, skin, caught: false };
-    [grain, way, laps, angle, thrown, tails] = [(2 * whole) / x.length, clockwise ? -1 : 1, 0, Math.PI / 2, "no", []];
-    foresee();
-    events.push({ kind: "launched", time, at: { x: 0, y: distance }, mass: whole });
+  function launch(distance: number, mass: number, clockwise: boolean): void {
+    const ball = roundOne(stuff.size * Math.cbrt(mass)), turn = (clockwise ? -1 : 1) * Math.sqrt(holeAt(time).pull / distance ** 3), x = ball.home.map((p, i) => (i % 2 ? p + distance : p));
+    jelly = { ...ball, x, v: x.map((_, i) => (i % 2 ? turn * x[i - 1]! : -turn * x[i + 1]!)), held: 0 };
+    [grain, way, laps, angle, thrown, tails] = [(2 * mass) / x.length, clockwise ? -1 : 1, 0, Math.PI / 2, "no", []];
+    ghost = ghostOf(jelly);
+    events.push({ kind: "launched", time, at: { x: 0, y: distance }, mass });
   }
 
   const massOf = (one: Lump) => (grain * one.x.length) / 2;
+  const ghostOf = (one: Lump): Ghost => ({ lump: { ...one, x: one.x.slice(), v: one.v.slice() }, time });
 
-  function foresee(): void {
-    ghost = jelly && !jelly.caught ? { lump: { ...jelly, x: jelly.x.slice(), v: jelly.v.slice() }, time } : null;
+  /** Lets a ghost fly on for a moment. Returns whether it still flies. */
+  function haunt(ghost: Ghost): boolean {
+    if (ghost.lump.held > HELD) return false;
+    move(ghost.lump, holeAt(ghost.time), stuff, STEP);
+    ghost.time += STEP;
+    return true;
   }
 
   function left(): number {
-    if (!ghost) return jelly ? 0 : Infinity;
-    while (!ghost.lump.caught && ghost.time < time + AHEAD) {
-      const hole = holeAt(ghost.time);
-      move(ghost.lump, hole, stuff, STEP);
-      ghost.time += STEP;
-      ghost.lump.caught = nearest(ghost.lump) < hole.rim;
+    if (!ghost) return Infinity;
+    while (ghost.time < time + AHEAD && haunt(ghost));
+    return ghost.lump.held > HELD ? Math.max(0, ghost.time - time) : Infinity;
+  }
+
+  /**
+   * How far out the middle of something gets that flies on like this. What is drawn out is pulled more than a point at its
+   * middle would be, so no formula tells it, but a flight ahead does.
+   */
+  function highest(one: Lump): number {
+    const flies = ghostOf(one);
+    let last = far(middle(one.x)), most = last, rises = false;
+    while (flies.time < time + FARTHEST && haunt(flies)) {
+      const now = far(middle(flies.lump.x));
+      if (rises && now < last) return most;
+      // It may still be on its way in.
+      rises ||= now > last && flies.time > time + 0.1;
+      [last, most] = [now, Math.max(most, now)];
     }
-    return ghost.lump.caught ? Math.max(0, ghost.time - time) : Infinity;
+    return rises && flies.lump.held === 0 ? Infinity : most;
   }
 
   function flight(): Flight | null {
     if (!jelly) return null;
     const { near, far } = ends(jelly), { x, home, skin } = jelly, [nx, ny] = [x[near]!, x[near + 1]!], out = Math.hypot(nx, ny) || 1;
     const long = Math.hypot(x[far]! - nx, x[far + 1]! - ny), rest = Math.hypot(home[far]! - home[near]!, home[far + 1]! - home[near + 1]!);
-    const tip = { x: nx * (1 - skin / out), y: ny * (1 - skin / out) };
-    return { at: middle(x), speed: middle(jelly.v), mass: massOf(jelly), stretch: (long + 2 * skin) / (rest + 2 * skin), tip, gap: Math.max(0, out - skin - holeAt(time).rim), laps, left: left() };
+    return {
+      at: middle(x), speed: middle(jelly.v), mass: massOf(jelly), stretch: (long + 2 * skin) / (rest + 2 * skin), tip: { x: nx * (1 - skin / out), y: ny * (1 - skin / out) },
+      gap: Math.max(0, out - skin - holeAt(time).rim), laps,
+      // Worked out only for those who ask.
+      get left() {
+        return left();
+      },
+    };
   }
 
   /** Cuts along the line through two places that are seen from the middle of the jelly. */
   function cut(a: Spot, b: Spot, speed: number): void {
-    const one = jelly!, { x, v } = one, { x: cx, y: cy } = middle(x);
+    const one = jelly!, { x } = one, { x: cx, y: cy } = middle(x);
     const side = (i: number) => (b.x - a.x) * (x[i + 1]! - cy - a.y) - (b.y - a.y) * (x[i]! - cx - a.x) > 0;
     const parts = [part(one, side), part(one, (i) => !side(i))].filter(({ x }) => x.length > 0);
     if (parts.length < 2) return;
     hits++;
     const [inner, outer] = parts.sort((p, q) => far(middle(p.x)) - far(middle(q.x))) as [Lump, Lump], share = inner.x.length / x.length;
-    const line = through(one, { x: cx + a.x, y: cy + a.y }, { x: cx + b.x, y: cy + b.y }), at = { x: (line.from.x + line.to.x) / 2, y: (line.from.y + line.to.y) / 2 }, isWrong = 1 - share < LEAST_KEPT, { stretch, gap, left } = flight()!, { pull } = holeAt(time);
-    const before = highest(middle(x), middle(v), pull);
+    const line = through(one, { x: cx + a.x, y: cy + a.y }, { x: cx + b.x, y: cy + b.y }), at = { x: (line.from.x + line.to.x) / 2, y: (line.from.y + line.to.y) / 2 };
+    const isWrong = 1 - share < LEAST_KEPT, { stretch, gap, left } = flight()!, rim = holeAt(time).rim;
     jelly = isWrong ? inner : outer;
     tails.push(isWrong ? outer : inner);
+    // What was not in the hole is free again.
+    if (nearest(jelly) > rim) jelly.held = 0;
     const now = middle(jelly.x);
     angle = Math.atan2(now.y, now.x);
-    foresee();
+    ghost = ghostOf(jelly);
     if (isWrong) return void events.push({ kind: "past", time, stroke, at, outer: true });
     thrown = "cut";
-    events.push({ kind: "cut", time, stroke, at, ...line, speed, tail: share, mass: massOf(jelly), stretch, gap, left, high: highest(now, middle(jelly.v), pull), before });
+    events.push({ kind: "cut", time, stroke, at, ...line, speed, tail: share, mass: massOf(jelly), stretch, gap, left, high: highest(jelly), before: highest(one) });
   }
 
   /** Follows the blade from one place to the next, in steps so short that it cannot jump over anything. */
   function follow(a: Spot, b: Spot, dt: number): void {
     const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / NEAR));
-    for (let i = 1; i <= steps && jelly && !jelly.caught; i++) {
+    for (let i = 1; i <= steps && jelly; i++) {
       const { x, y } = middle(jelly.x), at = { x: a.x + ((b.x - a.x) * i) / steps - x, y: a.y + ((b.y - a.y) * i) / steps - y }, when = clock + (dt * i) / steps;
       const isOver = touches(jelly, at.x + x, at.y + y);
       if (isOver && !entry) entry = { ...at, at: when };
@@ -141,8 +168,8 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
 
   /** The blade is lifted inside: most of the way through is as good as through. */
   function lift(spot: Spot): void {
-    if (!jelly || jelly.caught || !entry) return;
-    const { x: cx, y: cy } = middle(jelly.x), at = { x: spot.x - cx, y: spot.y - cy }, dx = at.x - entry.x, dy = at.y - entry.y, long = Math.hypot(dx, dy);
+    if (!jelly || !entry) return;
+    const { x: cx, y: cy } = middle(jelly.x), at = { x: spot.x - cx, y: spot.y - cy }, long = Math.hypot(at.x - entry.x, at.y - entry.y);
     if (long < 2 * NEAR) return;
     const { from, to } = through(jelly, { x: cx + entry.x, y: cy + entry.y }, spot);
     if (long > ENOUGH * Math.hypot(to.x - from.x, to.y - from.y)) cut(entry, at, long / Math.max(1e-3, clock - entry.at));
@@ -165,34 +192,25 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       blade = at;
       if (phase !== "end") continue;
       lift(at);
-      if (!hits && went > 0.3 && jelly && !jelly.caught) events.push({ kind: "past", time, stroke, at, outer: false });
+      if (!hits && went > 0.3 && jelly) events.push({ kind: "past", time, stroke, at, outer: false });
       events.push({ kind: "stroke", time, stroke, phase, at });
       [blade, entry] = [null, null];
     }
     moves = [];
   }
 
-  /** What is caught goes in point by point. Returns whether something is still outside. */
-  function sink(one: Lump, hole: Hole, dt: number): boolean {
-    move(one, hole, stuff, dt);
-    Object.assign(one, part(one, (i) => Math.hypot(one.x[i]!, one.x[i + 1]!) > hole.rim), { caught: true });
-    return one.x.length > 0;
-  }
-
   function fly(dt: number): void {
     const hole = holeAt(time);
     time += dt;
     tails = tails.filter((one) => {
-      if (one.caught) return sink(one, hole, dt);
-      move(one, hole, stuff, dt);
-      if (nearest(one) < hole.rim) {
-        one.caught = true;
-        events.push({ kind: "fed", time, at: middle(one.x), mass: massOf(one) });
-      }
-      return true;
+      const isNew = one.held === 0;
+      move(one, hole, stuff, dt, REEL);
+      if (one.held === 0) return true;
+      if (isNew) events.push({ kind: "fed", time, at: middle(one.x), mass: massOf(one) });
+      Object.assign(one, part(one, (i) => Math.hypot(one.x[i]!, one.x[i + 1]!) > hole.rim));
+      return one.x.length > 0;
     });
-    if (jelly?.caught && !sink(jelly, hole, dt)) jelly = null;
-    if (!jelly || jelly.caught) return;
+    if (!jelly) return;
     const before = far(middle(jelly.x));
     move(jelly, hole, stuff, dt);
     const at = middle(jelly.x), now = Math.atan2(at.y, at.x), whole = Math.floor(laps);
@@ -204,11 +222,10 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       thrown = "no";
       events.push({ kind: "top", time, at, high: before });
     }
-    if (nearest(jelly) < hole.rim) {
-      jelly.caught = true;
-      ghost = null;
-      events.push({ kind: "swallowed", time, at, mass: massOf(jelly) });
-    }
+    if (jelly.held < HELD) return;
+    events.push({ kind: "swallowed", time, at, mass: massOf(jelly) });
+    tails.push(jelly);
+    jelly = ghost = null;
   }
 
   return {
@@ -223,7 +240,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       return flight();
     },
     get aim() {
-      if (!jelly || jelly.caught || !entry || !blade) return null;
+      if (!jelly || !entry || !blade) return null;
       const { x, y } = middle(jelly.x), begin = { x: x + entry.x, y: y + entry.y };
       return Math.hypot(blade.x - begin.x, blade.y - begin.y) > 2 * NEAR ? through(jelly, begin, blade) : null;
     },
@@ -237,7 +254,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       if (command.kind === "launch") launch(command.distance, command.mass, command.clockwise);
       else if (command.kind === "hole") {
         [from, to, since, over] = [holeAt(time), command.hole, time, command.over];
-        foresee();
+        ghost = jelly && ghostOf(jelly);
       } else if (command.kind === "time") {
         goal = command.pace;
         change = Math.abs(goal - pace) / Math.max(command.over, 1e-6);
@@ -252,7 +269,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       pace = pace < goal ? Math.min(goal, pace + change * real) : Math.max(goal, pace - change * real);
       // As in the real world the cut comes first, so that it is in the next picture.
       strokes(real);
-      const dt = (real * (before + pace)) / 2, steps = Math.ceil(dt / STEP);
+      const dt = (real * (before + pace)) / 2, steps = Math.ceil(dt / STEP - 1e-6);
       for (let i = 0; i < steps; i++) fly(dt / steps);
       const happened = events;
       events = [];
@@ -261,10 +278,9 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
   };
 }
 
-/** How far out something gets that is here and this fast: the farthest point of its orbit. Infinity when it never comes back. */
-export function highest({ x, y }: Spot, { x: vx, y: vy }: Spot, pull: number): number {
-  const energy = (vx * vx + vy * vy) / 2 - pull / Math.hypot(x, y), spin = x * vy - y * vx;
-  return energy < 0 ? (-pull / (2 * energy)) * (1 + Math.sqrt(Math.max(0, 1 + (2 * energy * spin * spin) / (pull * pull)))) : Infinity;
+interface Ghost {
+  readonly lump: Lump;
+  time: number;
 }
 
 const far = ({ x, y }: Spot): number => Math.hypot(x, y);
@@ -285,42 +301,41 @@ function ends({ x }: Lump): { readonly near: number; readonly far: number } {
   }
   return { near, far };
 }
-function nearest({ x, skin }: Lump): number {
-  let least = Infinity;
-  for (let i = 0; i < x.length; i += 2) least = Math.min(least, x[i]! * x[i]! + x[i + 1]! * x[i + 1]!);
-  return Math.sqrt(least) - skin;
+function nearest(one: Lump): number {
+  const { near } = ends(one);
+  return Math.hypot(one.x[near]!, one.x[near + 1]!) - one.skin;
 }
 
-/** A round piece of a grid of triangles, `size` in radius. */
-function ball(size: number): { readonly points: Float64Array; readonly links: Uint16Array; readonly skin: number } {
+/** A round piece of a grid of triangles, `size` in radius, around 0. */
+function roundOne(size: number): Pick<Lump, "home" | "links" | "rest" | "skin"> {
   const wide = size / (RINGS + 0.5), points: number[] = [], links: number[] = [];
   for (let row = -RINGS; row <= RINGS; row++) {
     const many = 2 * RINGS + 1 - Math.abs(row);
     for (let i = 0; i < many; i++) points.push(wide * (i - (many - 1) / 2), (wide * row * Math.sqrt(3)) / 2);
   }
   for (let i = 0; i < points.length; i += 2) for (let k = 0; k < i; k += 2) if (Math.hypot(points[i]! - points[k]!, points[i + 1]! - points[k + 1]!) < 1.1 * wide) links.push(k, i);
-  return { points: Float64Array.from(points), links: Uint16Array.from(links), skin: wide / 2 };
+  return { home: Float64Array.from(points), links: Uint16Array.from(links), rest: new Float64Array(links.length / 2).fill(wide), skin: wide / 2 };
 }
 
 /** The points for which `takes` is true, with the links between them. */
-function part({ x, v, home, links, skin }: Lump, takes: (i: number) => boolean): Lump {
-  const from: number[] = [], to = new Map<number, number>(), kept: number[] = [];
+function part({ x, v, home, links, rest, skin, held }: Lump, takes: (i: number) => boolean): Lump {
+  const from: number[] = [], to = new Map<number, number>(), pairs: number[] = [], long: number[] = [];
   for (let i = 0; i < x.length; i += 2) if (takes(i)) to.set(i, from.length), from.push(i, i + 1);
   for (let k = 0; k < links.length; k += 2) {
     const a = to.get(links[k]!), b = to.get(links[k + 1]!);
-    if (a !== undefined && b !== undefined) kept.push(a, b);
+    if (a !== undefined && b !== undefined) pairs.push(a, b), long.push(rest[k / 2]!);
   }
   const pick = (list: Float64Array) => Float64Array.from(from, (i) => list[i]!);
-  return { x: pick(x), v: pick(v), home: pick(home), links: Uint16Array.from(kept), skin, caught: false };
+  return { x: pick(x), v: pick(v), home: pick(home), links: Uint16Array.from(pairs), rest: Float64Array.from(long), skin, held };
 }
 
 /** The line through two places, from where it comes into the jelly to where it leaves it. */
 function through({ x, links, skin }: Lump, a: Spot, b: Spot): { readonly from: Spot; readonly to: Spot } {
   const long = Math.hypot(b.x - a.x, b.y - a.y) || 1, dx = (b.x - a.x) / long, dy = (b.y - a.y) / long;
+  const off = (n: number) => dx * (x[n + 1]! - a.y) - dy * (x[n]! - a.x), along = (n: number) => dx * (x[n]! - a.x) + dy * (x[n + 1]! - a.y);
   let first = Infinity, last = -Infinity;
   for (let k = 0; k < links.length; k += 2) {
-    const i = links[k]!, j = links[k + 1]!, off = (n: number) => dx * (x[n + 1]! - a.y) - dy * (x[n]! - a.x), along = (n: number) => dx * (x[n]! - a.x) + dy * (x[n + 1]! - a.y);
-    const oi = off(i), oj = off(j);
+    const i = links[k]!, j = links[k + 1]!, oi = off(i), oj = off(j);
     if (oi > 0 === oj > 0) continue;
     const t = along(i) + ((along(j) - along(i)) * oi) / (oi - oj);
     [first, last] = [Math.min(first, t - skin), Math.max(last, t + skin)];
@@ -338,23 +353,33 @@ function touches({ x, links, skin }: Lump, px: number, py: number): boolean {
   return false;
 }
 
-/** Half of the way, all that pulls, and the other half. */
-function move({ x, v, links, home, caught }: Lump, { pull, drain }: Hole, { firm, damping }: Stuff, dt: number): void {
-  const half = dt / 2, keeps = Math.exp(-(caught ? CATCH : drain) * dt);
-  for (let i = 0; i < x.length; i++) x[i]! += half * v[i]!;
-  for (let i = 0; i < x.length; i += 2) {
-    const px = x[i]!, py = x[i + 1]!, d = Math.hypot(px, py), a = (dt * pull) / (d * d * d);
+/** Half of the way, all that pulls, and the other half. `reel` is how fast what the hole holds loses its way around it. */
+function move(one: Lump, { pull, drain, thins = 0, rim }: Hole, { firm, damping }: Stuff, dt: number, reel = 0): void {
+  const { x, v, links, rest, skin, held } = one, many = x.length, half = dt / 2, { x: mx, y: my } = middle(x);
+  const keeps = Math.exp(-dt * (drain / Math.hypot(mx, my) ** thins + (held > 0 ? reel : 0))), hard = (dt * firm) / (4 * skin * skin), soft = dt * damping, edge = (rim + skin) ** 2;
+  let isHeld = false;
+  for (let i = 0; i < many; i++) x[i]! += half * v[i]!;
+  for (let i = 0; i < many; i += 2) {
+    const px = x[i]!, py = x[i + 1]!, square = px * px + py * py;
+    if (square < edge) {
+      isHeld = true;
+      if (square < rim * rim) {
+        [v[i], v[i + 1]] = [(-SINK * px) / rim, (-SINK * py) / rim];
+        continue;
+      }
+    }
+    const a = (dt * pull) / (square * Math.sqrt(square));
     v[i] = keeps * (v[i]! - a * px);
     v[i + 1] = keeps * (v[i + 1]! - a * py);
   }
-  for (let k = 0; k < links.length; k += 2) {
-    const a = links[k]!, b = links[k + 1]!, dx = x[b]! - x[a]!, dy = x[b + 1]! - x[a + 1]!, long = Math.hypot(dx, dy) || 1e-9;
-    const rest = Math.hypot(home[b]! - home[a]!, home[b + 1]! - home[a + 1]!), fast = ((v[b]! - v[a]!) * dx + (v[b + 1]! - v[a + 1]!) * dy) / long;
-    const f = (dt * (firm * (long - rest) + damping * fast)) / long;
+  for (let k = 0, n = 0; k < links.length; k += 2, n++) {
+    const a = links[k]!, b = links[k + 1]!, dx = x[b]! - x[a]!, dy = x[b + 1]! - x[a + 1]!, square = dx * dx + dy * dy || 1e-12, long = Math.sqrt(square);
+    const f = hard * (1 - rest[n]! / long) + (soft * ((v[b]! - v[a]!) * dx + (v[b + 1]! - v[a + 1]!) * dy)) / square;
     v[a]! += f * dx;
     v[a + 1]! += f * dy;
     v[b]! -= f * dx;
     v[b + 1]! -= f * dy;
   }
-  for (let i = 0; i < x.length; i++) x[i]! += half * v[i]!;
+  for (let i = 0; i < many; i++) x[i]! += half * v[i]!;
+  if (isHeld || held > 0) one.held += dt;
 }
