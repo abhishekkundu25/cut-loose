@@ -1,4 +1,8 @@
 import { build } from "vite";
+import { createPlayer, HANDS } from "../rules/players.ts";
+import { random } from "../rules/random.ts";
+import { createRules } from "../rules/rules.ts";
+import { PICTURES } from "../rules/runs.ts";
 import { FRAME, Shown, swipe, wayFor } from "../../scripts/world-lab.mjs";
 
 const at = { x: -1.2, y: 1.5 };
@@ -36,17 +40,50 @@ const shots = {
 };
 
 const shotsOnly = [...Object.keys(shots), "button", "denied"];
-export const takes = ["escape", "missed", "journey", "sweets", "early", "late", "lost", "again", "run", "music", "effects", "hole", "hot", "stress", ...shotsOnly];
+export const takes = ["ring", "ten", "escape", "missed", "journey", "sweets", "early", "late", "lost", "again", "run", "music", "effects", "hole", "hot", "stress", ...shotsOnly];
 
 let lab;
-async function trace(name) {
+async function makeWorld(scene) {
   if (!lab) {
     await build({ configFile: false, logLevel: "error", build: {
       ssr: "src/world/lab.ts", target: "es2023", outDir: ".builds/sound/lab",
     } });
     lab = await import("../../.builds/sound/lab/lab.js");
   }
-  const scene = new Shown(), world = new lab.JellyWorld(scene);
+  return new lab.JellyWorld(scene);
+}
+
+// Keep the flight data without evaluating the lazy free getter in every frame.
+function snapshot(flight) {
+  if (!flight) return null;
+  const { at, speed, tip, mass, laps, stretch, gap, left } = flight;
+  return { at, speed, tip, mass, laps, stretch, gap, left };
+}
+
+// One real minute including the approach, the opening and the escape.
+async function ten() {
+  const world = await makeWorld(new Shown());
+  world.resize(PICTURES.computer);
+  const seed = 1000;
+  const game = createRules({ read: () => JSON.stringify({ runs: 99, guests: ["pearl", "comet"] }), write() {} });
+  const hand = createPlayer(HANDS.mouse.good, { by: "gap", at: 0.2, takes: 0.3, small: 0.4, free: 0.1 }, random(seed, 7));
+  game.start(seed, PICTURES.computer);
+  const frames = [];
+  for (let i = 0; i < 60 * 60; i++) {
+    hand.play(world, FRAME);
+    const happened = world.step(FRAME);
+    const { commands, events } = game.step(FRAME, happened, world.flight);
+    for (const command of commands) world.do(command);
+    hand.hear(events);
+    frames.push({ events: [...happened, ...events], flight: snapshot(world.flight) });
+  }
+  const all = frames.flatMap(f => f.events);
+  if (!all.some(e => e.kind === "escape" && e.comes === 1) || !all.some(e => e.kind === "arrived")) throw Error("Check the ten-lap run");
+  return frames;
+}
+
+async function trace(name) {
+  const scene = new Shown(), world = await makeWorld(scene);
   const long = ["run", "music", "effects"].includes(name);
   const chance = name === "missed" || name === "escape";
   // Seconds to the rim and fraction left behind. After six throws, let the tip fall in.
@@ -106,8 +143,7 @@ async function trace(name) {
       events.push(attempt ? { ...over, nearest: attempt } : over);
       if (name === "again") launch = i + 16;
     }
-    // Do not carry the lazy free getter across the browser boundary.
-    frames.push({ events, flight: flight && { ...flight, free: undefined } });
+    frames.push({ events, flight: snapshot(flight) });
   }
   if (chance && !attempt) throw Error("No opening for an escape");
   if (long) {
@@ -141,6 +177,17 @@ async function passage(long) {
 
 export async function script(name) {
   if (!takes.includes(name)) throw Error("No take " + name);
+  if (name === "ten") return ten();
+  if (name === "ring") {
+    // Isolate the marks from the hole, the hand and the music. Each lap lasts 50 frames.
+    return Array.from({ length: 600 }, (_, i) => {
+      const comes = Math.min(1, i / 500);
+      const events = i ? [] : [start];
+      if (i && i <= 500 && i % 50 === 0) events.push({ ...shots.lap, time: i / 60, laps: i / 50 });
+      events.push({ kind: "escape", comes, near: 0, least: 1, most: 0 });
+      return { events, flight: null };
+    });
+  }
   if (name === "escape" || name === "journey") return passage(name === "journey");
   if (shotsOnly.includes(name) || name === "sweets") {
     const frames = Array.from({ length: 180 }, () => ({ events: [], flight: null }));
