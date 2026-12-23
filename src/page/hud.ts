@@ -1,6 +1,7 @@
-import type { GameEvent, Spot } from "../contract.ts";
+import type { GameEvent, Memory, Spot } from "../contract.ts";
 import { add } from "./dom.ts";
 import { play, spring } from "./motion.ts";
+import { toBeat } from "./words.ts";
 
 /** How long a number stands in the hole in place of the laps, in milliseconds. */
 const TOLD = 1300;
@@ -34,14 +35,15 @@ export class Hud {
     if (wide !== this.wide) this.root.style.setProperty("--rim", `${(this.wide = wide)}px`);
   }
 
-  hear(events: readonly GameEvent[]): void {
+  hear(events: readonly GameEvent[], memory: Memory | undefined): void {
     for (const event of events) {
-      if (event.kind === "run" && event.phase === "ready") this.begin(event.best);
+      if (event.kind === "run" && event.phase === "ready") this.begin(toBeat(event.best, event.day, event.counts ? null : (memory?.day?.laps ?? null)));
+      else if (event.kind === "run" && event.phase === "over") this.best.innerHTML = toBeat(event.best);
       else if (event.kind === "launched") this.line.style.transform = `rotate(${Math.atan2(event.at.x, event.at.y)}rad)`;
       else if (event.kind === "lap") this.count(this.before + event.laps);
       else if (event.kind === "record" && event.what === "laps") {
-        this.crown();
-        this.show(event.value);
+        this.root.classList.add("record");
+        this.best.innerHTML = toBeat(event.value);
       } else if (event.kind === "record" && event.what === "throw") this.tell(event.value.toFixed(1), "m high", true);
       else if (event.kind === "close") this.tell(event.seconds.toFixed(2), "s left", events.some((other) => other.kind === "best" && other.what === "late"));
       else if (event.kind === "escaped") add(this.holes, "", "i");
@@ -49,20 +51,12 @@ export class Hud {
     }
   }
 
-  private begin(best: number): void {
+  private begin(best: string): void {
     this.before = 0;
     this.number.textContent = "";
     this.root.classList.remove("record");
     this.holes.replaceChildren();
-    this.show(best);
-  }
-
-  private show(best: number): void {
-    this.best.innerHTML = best > 0 ? `Best <b>${best}</b>` : "";
-  }
-
-  private crown(): void {
-    this.root.classList.add("record");
+    this.best.innerHTML = best;
   }
 
   private count(laps: number): void {

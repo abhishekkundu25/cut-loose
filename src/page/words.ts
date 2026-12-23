@@ -23,7 +23,8 @@ export const ARRIVALS: Readonly<Record<Change, string>> = { hungrier: "Cut soone
 
 /** What a run was, as far as it tells what to do better. */
 export interface Ended {
-  readonly cuts: number;
+  /** What about cutting was not done, if anything. */
+  readonly missed: "cut" | "inner" | null;
   readonly why: NonNullable<Extract<GameEvent, { kind: "run" }>["why"]>;
   readonly isBest: boolean;
   readonly nearest: Nearest | null;
@@ -33,6 +34,11 @@ export interface Ended {
 const NAMES: Readonly<Record<string, string>> = { dragon: "dragon fruit", marble: "berry swirl", mint: "mint chip", duo: "lime twist" };
 /** The name of a jelly as one says it. */
 export const nameOf = (flavour: string): string => NAMES[flavour] ?? flavour;
+/** What stands above a run, as HTML: the best run, or for that of the day how far one got when it counted. That is null while this is the go that counts. */
+export function toBeat(best: number, day?: string, counted: number | null = null): string {
+  if (day !== undefined) return counted === null ? "Make today's run count" : `Beat <b>${counted}</b> in today's run`;
+  return best > 0 ? `Best <b>${best}</b>` : "";
+}
 export const inLaps = (many: number): string => `${many} ${many === 1 ? "lap" : "laps"}`;
 
 /** What was nearest at the end of a run, or null when there is nothing to compare it with. */
@@ -42,14 +48,14 @@ export function nearTo({ isBest, nearest, flavour }: Ended): string | null {
   const { what, got, goal } = nearest, off = Math.abs(goal - got);
   return {
     laps: `${inLaps(off)} short of a new best`, jelly: `${inLaps(off)} short of your best ${nameOf(flavour)}`, throw: `${Math.max(0.1, off).toFixed(1)} m short of your highest throw`,
-    late: `${Math.max(0.01, off).toFixed(2)} s off your latest cut`, escape: `${Math.max(0.1, off).toFixed(1)} m short of an escape`, size: "One bite too small to escape",
+    late: `${Math.max(0.01, off).toFixed(2)} s off your closest cut`, escape: `${Math.max(0.1, off).toFixed(1)} m short of an escape`, size: "One bite too small to escape",
   }[what];
 }
 
 const BETTER = { late: "cut sooner", small: "eat before you cut", far: "cut off less" } as const;
 /** What to do in the next run, and how that begins. */
-export function toDo({ cuts, why, nearest }: Ended, hand: Hand): string {
-  if (cuts === 0) return `${tap(hand)}, then ${lessonFor("cut", hand).toLowerCase()}`;
+export function toDo({ missed, why, nearest }: Ended, hand: Hand): string {
   // The gold shows where a cut gets away.
-  return `${tap(hand)}, and ${nearest?.what === "escape" || nearest?.what === "size" ? "cut in the gold" : BETTER[why]}`;
+  const better = missed ? lessonFor(missed, hand).toLowerCase() : nearest?.what === "escape" || nearest?.what === "size" ? "cut in the gold" : BETTER[why];
+  return `${tap(hand)}, and ${better}`;
 }

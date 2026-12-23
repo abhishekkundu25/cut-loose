@@ -10,6 +10,8 @@ const SMALL = 0.62, LARGE = 0.9;
 export class Teacher {
   /** What to show right now, if anything. */
   lesson: Lesson | null = null;
+  /** How to cut, if that was not done when the run ended. */
+  missed: "cut" | "inner" | null = null;
   private left = 0;
   private hasCut = false;
   /** What this run has shown already. */
@@ -22,6 +24,7 @@ export class Teacher {
     if ((this.left -= real) <= 0) this.lesson = null;
     for (const event of events) {
       if (event.kind === "run") {
+        this.missed = event.phase === "over" && (this.lesson === "cut" || this.lesson === "inner") ? this.lesson : null;
         this.shown.clear();
         this.hasCut = false;
         this.lesson = null;

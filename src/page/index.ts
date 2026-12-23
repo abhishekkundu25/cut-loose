@@ -4,7 +4,8 @@ import { add, addButton } from "./dom.ts";
 import type { Phase } from "./flow.ts";
 import { Hud } from "./hud.ts";
 import { Shelf } from "./shelf.ts";
-import { ARRIVALS, lessonFor, nearTo, toDo, toPlay, type Hand, type Lesson } from "./words.ts";
+import type { Teacher } from "./teacher.ts";
+import { ARRIVALS, lessonFor, nearTo, toDo, toPlay, type Hand } from "./words.ts";
 import "./page.css";
 
 export interface PageHooks {
@@ -32,10 +33,11 @@ export class Page {
   private readonly shelf: Shelf;
   private readonly day: HTMLButtonElement;
   private readonly menu: HTMLButtonElement;
-  private cuts = 0;
   /** Until when the text of a new hole stays. */
   private until = 0;
   private text = "";
+  /** What was remembered when the phase began. */
+  private memory: Memory | undefined;
 
   constructor(private readonly root: HTMLElement, private readonly hand: () => Hand, hooks: PageHooks) {
     this.hud = new Hud(root);
@@ -52,6 +54,7 @@ export class Page {
   /** Where the game is. The style shows what belongs to that. */
   show(phase: Phase, memory: Memory | undefined, flavour: string | null = null): void {
     this.root.dataset.phase = phase;
+    this.memory = memory;
     this.menu.setAttribute("aria-label", phase === "flying" || phase === "escaped" ? "Pause" : "Open the settings");
     if (phase === "title") this.say(null, toPlay(this.hand()));
     if (!memory || (phase !== "title" && phase !== "over")) return;
@@ -66,25 +69,17 @@ export class Page {
     this.hud.look(half, rim);
   }
 
-  /** The colour of the jelly for CSS. */
-  paint(color: string): void {
-    this.root.style.setProperty("--jelly", color);
-  }
-
-  /** `lesson` is what somebody has to learn right now, if anything. */
-  hear(events: readonly GameEvent[], lesson: Lesson | null): void {
-    this.hud.hear(events);
+  hear(events: readonly GameEvent[], { lesson, missed }: Pick<Teacher, "lesson" | "missed">): void {
+    this.hud.hear(events, this.memory);
     const now = performance.now();
     for (const event of events) {
-      if (event.kind === "cut") this.cuts++;
-      else if (event.kind === "arrived") {
+      if (event.kind === "arrived") {
         this.say(null, ARRIVALS[event.change]);
         this.until = now + READS;
       } else if (event.kind === "run") {
         this.until = 0;
-        if (event.phase === "ready") this.cuts = 0;
-        else if (event.phase === "over") {
-          const ended = { cuts: this.cuts, why: event.why ?? "late", isBest: this.root.classList.contains("record"), nearest: event.nearest ?? null, flavour: event.flavour ?? "" };
+        if (event.phase === "over") {
+          const ended = { missed, why: event.why ?? "late", isBest: this.root.classList.contains("record"), nearest: event.nearest ?? null, flavour: event.flavour ?? "" };
           this.say(nearTo(ended), toDo(ended, this.hand()));
         }
       }

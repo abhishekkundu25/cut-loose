@@ -451,7 +451,7 @@ class Show implements Picture {
     carried.at.set(now.jelly.x, now.jelly.y);
     carried.size = now.jelly.size * (1 + (scaleAt(lands) - 1) * now.jelly.much);
     carried.much = now.jelly.much;
-    overlay.rush.set(now.far.x, now.far.y, overlay.rush.z + feel.PASSAGE.rushes * now.speed * dt, now.speed);
+    overlay.rush.set(now.far.x, now.far.y, overlay.rush.z + feel.PASSAGE.rushes * now.speed * dt, this.still ? 0 : now.speed);
     if (!now.isThere) return;
     hole.tint = far.tint;
     if (!wasThere) this.travel();

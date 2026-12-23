@@ -38,9 +38,9 @@ export const PROMISE = { light: 1.9, dim: 0.66, sure: 1.05 } as const;
 /** The way of a throw: how soon it shoots out from the jelly to its top, and how soon it is gone afterwards. */
 export const WAY = { shoots: 0.34, goes: 5 } as const;
 /**
- * After a cut the hole pulls harder on the jelly than on a point until it is round again. So the dots begin as if the jelly sank
+ * After a cut the hole pulls harder on the jelly than on a point until it is round again. So its light begins as if the jelly sank
  * by so many metres in a second more than it does, and that is over in so many. Found by a comparison with 108 throws of real
- * jelly: the dots are 0.08 m off in the middle and 0.13 in 80 of 100, instead of 0.40 without it.
+ * jelly: it is 0.08 m off in the middle and 0.13 in 80 of 100, instead of 0.40 without it.
  */
 export const SINKS = { speed: 0.14, over: 0.8 } as const;
 

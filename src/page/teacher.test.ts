@@ -46,9 +46,13 @@ describe("the lessons", () => {
     }
   });
 
-  it("say nothing after the end", () => {
+  it("say nothing after the end, but tell what was not done", () => {
     const teacher = new Teacher(new Set());
     teacher.hear([ready, over], null, 0.1);
-    expect(teacher.lesson).toBe(null);
+    expect([teacher.lesson, teacher.missed]).toEqual([null, "cut"]);
+    teacher.hear([ready, cut, over], null, 0.1);
+    expect(teacher.missed).toBe(null);
+    teacher.hear([ready, cut, past(true), over], null, 0.1);
+    expect(teacher.missed).toBe("inner");
   });
 });

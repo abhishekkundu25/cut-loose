@@ -91,7 +91,6 @@ function advance(real: number, gap = real): void {
     if (command.kind !== "launch") continue;
     flavour = command.flavour;
     picture.flavour = FLAVOURS.find(({ id }) => id === flavour) ?? FLAVOURS[0]!;
-    page.paint(picture.flavour.swatch);
   }
   if (isTitle) failed ||= events.some((event) => event.kind === "run" && event.phase === "over") ? real : 0;
   else {
@@ -101,7 +100,7 @@ function advance(real: number, gap = real): void {
     flow.hear(events, real);
     // It has left the finger behind.
     if (flow.phase !== "flying") fingers.forgetAll();
-    page.hear(events, teacher.lesson);
+    page.hear(events, teacher);
     photo.hear(events);
     sound.follow(world.flight, real);
     sound.hear(events, real);

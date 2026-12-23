@@ -13,7 +13,7 @@ const CUT: Extract<GameEvent, { kind: "cut" }> = { kind: "cut", time: 1, stroke:
 function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
   const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 }, { value: 0.4 });
   const mood: Mood = {
-    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0 }, lap: new THREE.Vector4(0, 0, 0, 0), lapColor: new THREE.Color(), title: { since: 0, torn: 0, letters: [] }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, way: 1, turn: 1, lean: new THREE.Vector2(), meals: [{ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) }], wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(), auraColor: new THREE.Color(), danger: 0, stretch: 0, flash: 0, gloom: 0,
+    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0 }, lap: new THREE.Vector4(0, 0, 0, 0), lapColor: new THREE.Color(), title: { since: 0, torn: 0, letters: [0, 1, 2, 3, 4, 5, 6] }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, way: 1, turn: 1, lean: new THREE.Vector2(), meals: [{ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) }], wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(), auraColor: new THREE.Color(), danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: [0, 1].map(() => ({ at: new THREE.Vector3(), color: new THREE.Color(0) })),
   };
   const now = { hole: { rim: 0.4, pull: 20, drain: 0 }, flight: FLIGHT as Flight | null, aim: null as World["aim"], time: 0, ...world };
@@ -107,13 +107,56 @@ describe("the picture", () => {
     expect(mood.place).toBe(0);
   });
 
+  it("shows the way out while a cut can do it, and not before", () => {
+    const { mood, overlay, go } = open(), escape = (near: number): GameEvent => ({ kind: "escape", near, least: 0.3, most: 0.5 });
+    go(1, [escape(0.6)]);
+    expect(overlay.frees).toBeLessThan(0.02);
+    const before = mood.far.calls;
+    expect(before).toBeGreaterThan(0);
+    go(0.5, [escape(1)]);
+    expect(overlay.frees).toBeGreaterThan(0.9);
+    expect(mood.far.calls).toBeGreaterThan(2 * before);
+    // Between the tip and the other end of the jelly, the least nearer to the tip than the most.
+    expect(overlay.zone.x).toBeGreaterThan(FLIGHT.tip.x);
+    expect(overlay.zone.z).toBeGreaterThan(overlay.zone.x);
+    expect(overlay.zone.z).toBeLessThan(2 * FLIGHT.at.x - FLIGHT.tip.x);
+  });
+
+  it("carries a jelly that gets away to the next hole, which has another colour and another sky", () => {
+    const { mood, go } = open(), { tint } = mood.hole;
+    go(0.5, [{ kind: "launched", time: 0, at: { x: 0, y: 2 }, mass: 1 }]);
+    const { place } = mood;
+    go(1.8, [{ kind: "escaped", at: { x: 2, y: 0 }, mass: 0.6, holes: 1, laps: 3, flavour: "melon", isHome: true }]);
+    expect(mood.carried.much).toBe(1);
+    go(1.6);
+    expect([mood.hole.tint === tint, mood.place === place, mood.hole.size > 0.95]).toEqual([false, false, true]);
+    go(1, [{ kind: "launched", time: 0, at: { x: 0, y: 2 }, mass: 1 }, { kind: "arrived", number: 2, change: "hungrier", hunger: 0.2, laps: 3 }]);
+    expect(mood.carried.much).toBe(0);
+    expect([mood.hole.at.length(), mood.hole.size]).toEqual([0, 1]);
+  });
+
+  it("puts the name of the game around the hole until that takes it in", () => {
+    const { picture, mood, go } = open();
+    picture.showName();
+    go(2);
+    expect([mood.title.since > 1.5, mood.title.torn]).toEqual([true, 0]);
+    picture.sweepName();
+    go(0.3);
+    expect(mood.title.torn).toBeGreaterThan(0.2);
+    go(1);
+    expect(mood.title.since).toBe(0);
+  });
+
   it("holds the sky and the light still for somebody whom motion makes sick", () => {
-    const { picture, mood, go } = open({ flight: { ...FLIGHT, left: 0.1 } });
+    const { picture, mood, overlay, go } = open({ flight: { ...FLIGHT, left: 0.1 } });
     picture.still = true;
     go(1, [CUT, { kind: "swallowed", time: 1, at: { x: 0, y: 0.4 }, mass: 1 }]);
     expect(mood.drift.length()).toBe(0);
     expect(mood.wave.w).toBe(0);
     expect(mood.bend).toBe(1);
     expect(mood.shiver).toBe(0);
+    go(1, [{ kind: "launched", time: 3, at: { x: 0, y: 2 }, mass: 1 }]);
+    go(0.7, [{ kind: "escaped", at: { x: 2, y: 0 }, mass: 0.6, holes: 1, laps: 3, flavour: "melon", isHome: true }]);
+    expect(overlay.rush.w).toBe(0);
   });
 });
