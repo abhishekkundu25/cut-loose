@@ -3,7 +3,7 @@
 // rim is, and what goes over it is gone.
 in vec2 vUv;
 out vec4 outColor;
-uniform sampler2D uSource;
+uniform sampler2D uSource; // its alpha tells the jelly from the sky
 uniform sampler2D uBloom;
 uniform vec2 uHalf;
 uniform float uPoint;

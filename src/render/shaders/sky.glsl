@@ -3,6 +3,7 @@
 uniform sampler2D uMist;
 uniform vec2 uHalf; // of the picture, in metres
 uniform float uPoint; // metres in a pixel of the page
+uniform float uDot; // and in one of the picture that is drawn, which can be larger on a slow machine
 uniform float uRim; // how far the hole reaches, in metres
 uniform float uBend; // the radius of that ring
 uniform vec2 uDrift; // how far the sky has gone by, in metres
@@ -21,10 +22,10 @@ vec3 starsAt(vec2 from, vec2 out2, vec2 flat2, float cell, float share, float mo
   vec2 q = from / cell, id = floor(q), h = hash22(id + 17.0), g = hash22(id + 71.0);
   if (h.x > share * (0.35 + 1.3 * river)) return vec3(0.0);
   vec2 d = (q - id - 0.5 - 0.56 * (g - 0.5)) * cell;
-  float bright = h.y * h.y * h.y * h.y, size = uPoint * mix(0.62, most, bright);
+  float bright = h.y * h.y * h.y * h.y, wanted = uPoint * mix(0.62, most, bright), size = max(wanted, 0.8 * uDot);
   // A star is a point. But one that the hole draws out is a bow, so it has some width across the way from the hole.
   vec2 off = vec2(dot(d, out2) / (size * flat2.x), dot(d, vec2(-out2.y, out2.x)) / max(size * flat2.y, 1.1 * size));
-  float light = exp(-1.6 * dot(off, off)) * mix(0.10, 1.9, bright) * min(1.0 / max(flat2.x * flat2.y, 0.25), 2.2);
+  float light = exp(-1.6 * dot(off, off)) * mix(0.10, 1.9, bright) * min(1.0 / max(flat2.x * flat2.y, 0.25), 2.2) * wanted / size;
   return light * mix(vec3(0.55, 0.74, 1.0), vec3(1.0, 0.78, 0.58), g.x * g.x);
 }
 

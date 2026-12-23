@@ -124,9 +124,14 @@ vec3 behindIt(vec3 at, vec3 dir, float blur) { return skyAt(project(at + dir * 0
 void main() {
   ivec2 texel = ivec2(gl_FragCoord.xy);
   vec4 front = texelFetch(uFront, texel, 0);
-  vec3 normal = unpacked(front.xy);
-  float turn = 2.0 * max(length(dFdx(normal)), length(dFdy(normal)));
   if (front.w > NOTHING) discard;
+  vec3 normal = unpacked(front.xy);
+  // How much the surface turns from here to the next pixels.
+  float turn = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 next = texelFetch(uFront, texel + ivec2(i == 0 ? 1 : i == 1 ? -1 : 0, i == 2 ? 1 : i == 3 ? -1 : 0), 0);
+    if (next.w < NOTHING) turn = max(turn, 2.0 * distance(unpacked(next.xy), normal));
+  }
   vec4 rest = texelFetch(uFrontRest, texel, 0);
   int code = int(rest.w + 0.5), kind = code & 3, medium = code >> 2;
   vec3 ray = vec3(0.0, 0.0, -1.0) + uRayX * (vUv.x * 2.0 - 1.0) + uRayY * (vUv.y * 2.0 - 1.0);
@@ -134,7 +139,8 @@ void main() {
   vec3 view = ray / stretch, point = uEye + view * eyeDistance;
   if (dot(normal, view) > -0.06) normal = normalize(normal - (dot(normal, view) + 0.06) * view);
 
-  float shine = fresnel(-dot(normal, view), IOR);
+  // At its edge a pixel sees many directions at once, and only some of them mirror all light. Or the edge would be a hair that flickers.
+  float shine = fresnel(max(-dot(normal, view), 0.4 * turn), IOR);
   vec3 reflection = min(mirrored(reflect(view, normal), max(kind == 1 ? 0.0 : 0.6, log2(max(turn, 1e-5) * 420.0))), vec3(16.0));
   // A flat face would show the window as a white sheet, so there it only adds a sheen.
   if (kind == 1) reflection *= min(1.0, 0.16 / (shine * luminance(reflection) + 1e-3));
@@ -173,4 +179,6 @@ void main() {
   float cool = smoothstep(0.0, 1.0, away / uRim - 1.0), hot = pow(near, 4.5);
   light = light * mix(vec3(1.0, 0.34, 0.10), vec3(1.0), cool) + uFire * hot * (0.15 + 1.7 * turned * turned) * front.z;
   outColor = developed(max(light, 0.0));
+  // Its outline is to be smoothed, and not every bubble in it.
+  outColor.a = 0.6 + 0.15 * outColor.a;
 }

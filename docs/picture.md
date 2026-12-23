@@ -30,7 +30,7 @@ Its faces are drawn first (the nearest, and the one by which a line of sight lea
 ## Moments
 Everything that answers to an event is in `src/picture/index.ts`, and its numbers are in `feel.ts`.
 
-- **A cut**: the line flashes, sparks leave it on both sides, the fresh faces glow, a wave goes through the stars, and the world stands nearly still for three frames (`pace`), then the jelly springs apart by itself. In the same moment dots run ahead to the top of the throw. That way is worked out from place and speed of the jelly alone (`way.ts`), and a test compares it with a point that flies. It leaves out the drain, so at the top the last dot comes a little nearer while the jelly flies.
+- **A cut**: the line flashes, sparks leave it on both sides, the fresh faces glow, a wave goes through the stars, and the world stands nearly still for three frames (`pace`), then the jelly springs apart by itself. In the same moment dots run ahead to the top of the throw. They follow a point that is pulled by the hole and loses speed to the gas around it, and that sets off just so much slower than the jelly that it turns at the `high` which the world tells with the cut (`way.ts`). The hole pulls harder on a jelly that is drawn out than on a point, so the plain formula would promise up to twice as much as is flown. A throw that does not come out of it has no dots.
 - **The tail** goes dark and falls. When the hole has it, the rim flares up, more the larger the tail was, and a ring runs out.
 - **The flight** has a wake, which is stronger while it goes up, so that the eyes can follow it. A small ring marks the top.
 - **The end**: the jelly goes in like a noodle, the rim flares, the hole bends more for a moment, and it gets dark behind the text.
@@ -42,8 +42,8 @@ There are three texts (`words.ts`), and each says what to do next:
 
 | When | Text |
 |---|---|
-| Until the first good cut in this browser | Swipe across the end that points to the hole (mouse: Press and drag across ...) |
-| After a cut on the wrong side | Cut on the side of the hole, and the far end flies free |
+| Until the first good cut in this browser | Swipe off the side next to the hole (mouse: Press and drag to cut off ...) |
+| After a cut on the wrong side | Cut off the side next to the hole, and the rest flies free |
 | After a run | Cut before the tip touches the ring. Tap to go again (mouse: Click ...) |
 
 As long as the first two show, a light runs along a line on the jelly that would be a good cut, so that nobody has to read. After the end a touch anywhere starts the next run at once. Only in the first quarter of a second it does nothing, because the hand that has just cut may still be moving.
@@ -51,7 +51,7 @@ As long as the first two show, a light runs along a line on the jelly that would
 Before the page opens it makes three cuts that nobody sees, because the first ones take many times as long as any other.
 
 ## Slow machines
-`DETAILS` in `stage.ts` has five steps, and all they take away is the size of the picture in which jelly and sky are drawn. Rim, blade, dots and texts always have every pixel. `src/app/governor.ts` goes down after 0.6 seconds of late frames. Phones begin at the second step.
+`DETAILS` in `stage.ts` has five steps, and all they take away is the size of the picture in which jelly and sky are drawn. Rim, blade, dots and texts always have every pixel. `src/app/governor.ts` goes down after 0.6 seconds of late frames.
 
 ## Look at it, and measure it
 `node src/page/play.mjs` builds the page and lets a hand made of code play it, with real strokes. With `--film name` it goes frame by frame and lays pictures side by side, without it it tells what a frame costs. The options are at its top.

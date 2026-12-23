@@ -109,8 +109,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
 
   const half = new THREE.Vector2(1, 1);
   let moved = true, detail: number = DETAILS[0], screen: Parameters<Stage["resize"]> = [1, 1, 1];
-  /** Phones begin a step lower. Nobody can see that at arm's length, and it spares them the first late frames. */
-  const governor = new Governor<number>(DETAILS, PATIENCE, matchMedia("(pointer: coarse)").matches ? 1 : 0);
+  const governor = new Governor<number>(DETAILS, PATIENCE);
   let isFree = true;
   const faces = () => floatTarget({ depthBuffer: true, count: 2, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const front = faces(), back = faces(), picture = floatTarget({ type: THREE.UnsignedByteType });
@@ -118,7 +117,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const bloom = Array.from({ length: 4 }, () => floatTarget());
 
   const shared = {
-    uHalf: { value: half }, uPoint: { value: 0.01 }, uClock: { value: 0 }, uDrift: { value: mood.drift }, uWave: { value: mood.wave },
+    uHalf: { value: half }, uPoint: { value: 0.01 }, uDot: { value: 0.01 }, uClock: { value: 0 }, uDrift: { value: mood.drift }, uWave: { value: mood.wave },
     uRim: { value: 1 }, uBend: { value: BEND }, uFlare: { value: 1 }, uGloom: { value: 0 }, uFresh: { value: 0 }, uFire: { value: FIRE.clone() },
     uMist: { value: mist.texture }, uRoom: { value: room.target.texture }, uToKey: { value: TO_KEY }, uSize: { value: SIZE },
     uGlowAt: { value: mood.glows.map(({ at }) => at) }, uGlow: { value: mood.glows.map(({ color }) => color) },
@@ -155,6 +154,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     shared.uViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 
     const w = Math.max(2, Math.round(wide * detail)), h = Math.max(2, Math.round(high * detail));
+    shared.uDot.value = (2 * half.x) / w;
     for (const target of [front, back, picture]) target.setSize(w, h);
     bloom.forEach((target, i) => target.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2))));
   }

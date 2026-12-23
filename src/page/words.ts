@@ -6,10 +6,10 @@
 export type Hand = "finger" | "mouse";
 
 /** Before the first cut. */
-export const begin = (hand: Hand): string => `${hand === "finger" ? "Swipe" : "Press and drag"} across the end that points to the hole`;
+export const begin = (hand: Hand): string => `${hand === "finger" ? "Swipe off" : "Press and drag to cut off"} the side next to the hole`;
 
-/** After the far end was cut off, which is the part that would have flown away. */
-export const turnAround = (): string => "Cut on the side of the hole, and the far end flies free";
+/** After the far side was cut off, which is the part that would have flown away. */
+export const turnAround = (): string => "Cut off the side next to the hole, and the rest flies free";
 
 /** After a run: what would have made it longer, and how to go on. */
 export const again = (hand: Hand): string => `Cut before the tip touches the ring. ${hand === "finger" ? "Tap" : "Click"} to go again`;
