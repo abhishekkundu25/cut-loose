@@ -8,7 +8,7 @@ it("all sounds fit the output range and a stopped sound leaves no edge", () => {
     for (const take of takes) {
       const peak = take.reduce((a, b) => Math.max(a, Math.abs(b)), 0);
       expect(peak, name).toBeCloseTo(1);
-      if (["wire", "hole", "throat", "air"].includes(name)) {
+      if (["wire", "hole", "throat", "air", "call"].includes(name)) {
         const step = take.reduce((a, b, i) => Math.max(a, Math.abs(b - take[i - 1] || 0)), 0);
         expect(Math.abs(take.at(-1)! - take[0]), name).toBeLessThan(step);
       } else {

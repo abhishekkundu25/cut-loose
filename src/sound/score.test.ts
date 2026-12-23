@@ -107,3 +107,43 @@ it("the last half second has the same landmark whatever the length and mass", ()
   expect(large.fifth).toBe(small.fifth);
   expect(frame(4, { left: 0.12 }, cut).fifth).toBe(0);
 });
+
+const escape = { kind: "escape", near: 1, least: 0.48, most: 0.55 } as const;
+const escaped = { kind: "escaped", at, mass: 0.5, holes: 1, laps: 3, flavour: "mint", isHome: true } as const;
+const arrived = { kind: "arrived", number: 2, hunger: 0.2, change: "hungrier", laps: 3 } as const;
+
+it("lets the far hole swell, calls once when a cut can escape and falls back with a missed chance", () => {
+  const { frame, cues } = play();
+  const far = frame(0.1, {}, { ...escape, near: 0.23 });
+  const near = frame(0.2, {}, { ...escape, near: 0.87 });
+  expect(near.call).toBeGreaterThan(far.call);
+  expect(cues()).toEqual([]);
+  const open = frame(0.3, {}, escape);
+  expect(open.call).toBeGreaterThan(near.call);
+  frame(0.31, {}, escape);
+  frame(0.32, {}, { ...escape, near: 0.97 });
+  frame(0.33, {}, escape);
+  expect(cues()).toEqual(["tine"]);
+  expect(frame(0.4, {}, { ...escape, near: 0 }).call).toBe(0);
+  expect(cues()).not.toContain("sunrise");
+});
+
+it("holds after a single snap, resolves and keeps the old hole quiet until arrival", () => {
+  const { frame, out, cues } = play();
+  const first = frame(0.1, {});
+  const free = frame(1, {}, cut, { ...escape, near: 0 }, escaped);
+  expect(cues().filter(n => n === "snap")).toHaveLength(1);
+  expect(out.play.mock.calls.find(([n]) => n === "sunrise")![1]).toBeCloseTo(1.2);
+  expect(free.pull + free.call + free.bass).toBe(0);
+  const before = cues();
+  const middle = frame(2.8, {}, { kind: "swallowed", at, mass: 1, time: 2 }, { kind: "lap", at, laps: 4, time: 2 });
+  expect(middle.bass).toBe(0);
+  expect(cues()).toEqual(before);
+  expect(frame(4.1, {}).bass).toBeGreaterThan(0);
+  const next = frame(4.4, {}, arrived);
+  expect(next.root).toBeLessThan(first.root);
+  expect(next.throat).toBeGreaterThan(first.throat);
+  frame(4.42, {}, { kind: "launched", time: 3, mass: 1, at });
+  expect(cues()).not.toContain("recoil");
+  expect(frame(5, {}, start).root).toEqual(first.root);
+});

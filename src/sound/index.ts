@@ -42,7 +42,13 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
         pending.clear();
         opening = undefined;
       }
-      if (e.kind === "run" || e.kind === "heat" || e.kind === "dare") pending.set(e.kind, e);
+      if (e.kind === "arrived") {
+        pending.delete("heat");
+        pending.delete("escape");
+      }
+      if (e.kind === "run" || e.kind === "heat" || e.kind === "dare" || e.kind === "escape" || e.kind === "arrived") {
+        pending.set(e.kind, e);
+      }
     }
   }
 

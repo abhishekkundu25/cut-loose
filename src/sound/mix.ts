@@ -16,9 +16,11 @@ export interface Levels {
   muted: boolean;
 }
 
-type Part = "music" | "throw" | "record";
+type Part = "music" | "throw" | "record" | "goal" | "passage";
 
 export interface Tide {
+  root: number;
+  call: number;
   bass: number;
   throat: number;
   pitch: number;
@@ -111,6 +113,7 @@ export class Mixer implements Output {
   private readonly tail: AudioParam;
   private readonly hole;
   private readonly throat;
+  private readonly call;
   private readonly wire;
   private readonly echo;
   private readonly fifth;
@@ -132,7 +135,7 @@ export class Mixer implements Output {
     levels: Levels = { music: 1, effects: 1, muted: false }) {
     this.variants = random(seed);
     for (const name of Object.keys(bank) as Patch[]) {
-      if (worklet && !["air", "bead", "tine", "hole", "wire", "throat"].includes(name)) continue;
+      if (worklet && !["air", "bead", "tine", "hole", "wire", "throat", "call"].includes(name)) continue;
       this.clips.set(name, bank[name].map(samples => {
         const b = ctx.createBuffer(1, samples.length, rate);
         b.copyToChannel(samples, 0);
@@ -172,6 +175,7 @@ export class Mixer implements Output {
     this.air = repeat("air");
     this.hole = repeat("hole");
     this.throat = repeat("throat");
+    this.call = repeat("call");
     this.wire = repeat("wire");
     this.echo = repeat("wire");
     this.fifth = repeat("wire");
@@ -314,9 +318,13 @@ export class Mixer implements Output {
   follow(time: number, tide: Tide) {
     time += this.offset;
     if (this.silent) {
-      ease(this.tail, 1, time, 0.34);
+      ease(this.tail, 1, time + 0.20, 0.27);
       this.silent = false;
     }
+    this.hole.speed.setTargetAtTime(tide.root, time, 0.024);
+    this.throat.speed.setTargetAtTime(tide.root, time, 0.024);
+    this.call.speed.setTargetAtTime(tide.root, time, 0.024);
+    this.call.gain.setTargetAtTime(tide.call, time, 0.022);
     this.hole.gain.setTargetAtTime(tide.bass, time, 0.054);
     this.throat.gain.setTargetAtTime(tide.throat, time, 0.035);
     this.wire.speed.setTargetAtTime(tide.pitch, time, 0.023);
@@ -335,7 +343,7 @@ export class Mixer implements Output {
     this.voices.length = 0;
     this.blade(time, 0, 0);
     time += this.offset;
-    for (const loop of [this.hole, this.throat, this.wire, this.echo, this.fifth]) ease(loop.gain, 0, time, 0.004);
+    for (const loop of [this.hole, this.throat, this.call, this.wire, this.echo, this.fifth]) ease(loop.gain, 0, time, 0.004);
     // Shut the return, so neither an old echo nor the final gulp can fill the silence.
     ease(this.tail, 0, time, 0.009);
     this.silent = true;

@@ -115,6 +115,40 @@ function halo(t: Tape) {
   wind(t, 0, 420, 3400, 0.32, 0.34, 0.1, 2.7);
 }
 
+// An unstruck ninth hanging above the drone. Its octave and fifth shine through the bow.
+function call(t: Tape) {
+  for (let i = 0; i < t.samples.length; i++) {
+    const a = turn * i / t.samples.length, p = 1728 * a + 0.05 * sin(9 * a);
+    t.samples[i] = 0.75 * sin(p) + 0.27 * sin(p + 3 * a) + 0.34 * sin(2304 * a + 0.1 * sin(7 * a))
+      + 0.19 * sin(2 * p) + 0.08 * sin(3 * p + 4 * a);
+  }
+}
+
+// The ninth finally climbs to a major third. The lower voices open first.
+function sunrise(t: Tape) {
+  let high = 0;
+  for (let i = 0; i < t.samples.length; i++) {
+    const s = i / rate, bend = 1 - Math.exp(-18 * s);
+    high += turn * (864 + 96 * bend * bend) / rate;
+    const root = turn * 48 * s, air = 0.28 * sin(14 * s);
+    const low = sin(root) + 0.55 * sin(2 * root) + 0.47 * sin(3 * root) + 0.41 * sin(4 * root);
+    const open = sin(5 * root + air) + 0.56 * sin(6 * root) + 0.48 * sin(10 * root + air)
+      + 0.51 * sin(high) + 0.24 * sin(2 * high) + 0.16 * sin(3 * high + air);
+    t.samples[i] = (1 - Math.exp(-s / 0.015)) * Math.exp(-s / 0.36) * low
+      + 0.59 * bend * Math.exp(-s / 0.49) * open;
+  }
+  wind(t, 0, 710, 110, 0.025, 0.088, 0.14);
+}
+
+// A stream of passing stars. Each streak drops in pitch as it crosses the ear.
+function rush(t: Tape) {
+  wind(t, 0, 180, 3100, 0.36, 0.31, 0.26, 1.4);
+  for (let i = 0; i < 21; i++) {
+    const at = between(t.random, 0.04, 0.91), hz = between(t.random, 720, 3800);
+    wind(t, at, hz, hz * 0.39, 0.025, 0.036, 0.12, 16);
+  }
+}
+
 export function makeBank(seed: number) {
   const r = random(seed);
   const patch = (seconds: number, count: number, render: (t: Tape) => void, loop = false) =>
@@ -153,6 +187,7 @@ export function makeBank(seed: number) {
       ring(t, 1550, 0.19, 0.002, 0.032);
     }),
     miss: patch(0.31, 3, t => wind(t, 0, 2400, 230, 0.024, 0.053, 1)),
+    call: patch(2, 1, call, true), sunrise: patch(1.19, 1, sunrise), rush: patch(1.25, 2, rush),
   };
 }
 
