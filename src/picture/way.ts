@@ -4,6 +4,8 @@ import type { Hole, Spot } from "../contract.ts";
 const STEP = 1 / 60, STEPS = 540;
 /** How much slower or faster than the jelly the point may set off, and how often that is halved to find it. */
 const SLOWEST = 0.6, FASTEST = 1.1, HALVES = 15;
+/** The world says hardly more than how far out the jelly is already when it does not come out of it. */
+const RISES = 1.03;
 
 const been = new Float32Array(2 * STEPS);
 
@@ -16,7 +18,7 @@ const been = new Float32Array(2 * STEPS);
  * than `most` metres from the hole, and none when it does not come out of it.
  */
 export function wayOut(hole: Hole, at: Spot, speed: Spot, high: number, most: number, out: Float32Array): number {
-  if (high <= Math.hypot(at.x, at.y)) return 0;
+  if (high < RISES * Math.hypot(at.x, at.y)) return 0;
   let slow = SLOWEST, fast = FASTEST;
   for (let i = 0; i < HALVES; i++) {
     const middle = (slow + fast) / 2;

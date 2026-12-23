@@ -32,7 +32,7 @@ Its faces are drawn first (the nearest, and the one by which a line of sight lea
 ## Moments
 Everything that answers to an event is in `src/picture/index.ts`, and its numbers are in `feel.ts`.
 
-- **A cut**: the line flashes, sparks fly on from where the blade comes out, the fresh faces glow, a wave goes through the stars, and the world stands nearly still for three frames (`pace`), then the jelly springs apart by itself. In the same moment dots run ahead to the top of the throw. They follow a point that is pulled by the hole and loses speed to the gas around it, and that sets off just so much slower than the jelly that it turns at the `high` which the world tells with the cut (`way.ts`). The hole pulls harder on a jelly that is drawn out than on a point, so the plain formula would promise up to twice as much as is flown. A throw that does not come out of it has no dots.
+- **A cut**: the line flashes, sparks fly on from where the blade comes out, the fresh faces glow, a wave goes through the stars, and the world stands nearly still for three frames (`pace`), then the jelly springs apart by itself. In the same moment dots run ahead to the top of the throw. They follow a point that is pulled by the hole and loses speed to the gas around it, and that sets off just so much slower than the jelly that it turns at the `high` which the world tells with the cut (`way.ts`). The hole pulls harder on a jelly that is drawn out than on a point, so the plain formula would promise up to twice as much as is flown. In 108 throws of real jelly it then flew within 0.08 m of the dots in the middle, 0.13 m in 80 of 100 and 0.4 m in 95. What is left is mostly at the top of low throws, where the jelly turns a little later than the last dot says. A throw that does not come out of it has no dots.
 - **The tail** loses its colour and has only the light of the rim, so it falls like an ember. When the hole has it, the rim flares up, more the larger the tail was, and a ring runs out.
 - **The flight** has a wake, which is stronger while it goes up, so that the eyes can follow it. A small ring marks the top.
 - **The end**: the jelly goes in like a noodle, the rim flares, the hole bends more for a moment, and it gets dark behind the text.
@@ -54,6 +54,17 @@ Before the page opens it makes three cuts that nobody sees, because the first on
 
 ## Slow machines
 `DETAILS` in `stage.ts` has five steps, and all they take away is the size of the picture in which jelly and sky are drawn. Rim, blade, dots and texts always have every pixel. `src/app/governor.ts` goes down after 0.6 seconds of late frames.
+
+## What it costs
+Milliseconds of script in a frame with world, rules, picture and page, played by itself for 20 seconds in a plain build, paced at 60 in a second, on an M6 on which others were computing as well. The worst frame is always that of a cut, and most of it is the world that flies ahead to know how high the throw goes.
+
+| | Runs | Mean | 95% | Worst |
+|---|---|---|---|---|
+| 1280 x 800, double | 6 | 0.5 to 0.8 | 1.3 to 2.5 | 7.0 to 8.0, and 20.8 in one run |
+| 390 x 844, triple | 3 | 0.4 to 0.7 | 1.2 to 1.8 | 4.9 to 5.3 |
+| 390 x 844, triple, processor four times slower | 2 | 1.8 and 1.9 | 5.0 and 5.4 | 21.1 |
+
+One frame came late in all of these, on the slow processor. The GPU needs 2 ms for a picture of 2560 x 1600 at its full clock, and 5 when it rests between two frames. The page is open after 0.1 seconds, or 0.33 on the slow processor, once its files are there (245 kB).
 
 ## Look at it, and measure it
 `node src/page/play.mjs` builds the page and lets a hand made of code play it, with real strokes. With `--film name` it goes frame by frame and lays pictures side by side, without it it tells what a frame costs. The options are at its top.

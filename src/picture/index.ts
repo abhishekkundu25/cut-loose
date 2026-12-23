@@ -226,7 +226,11 @@ class Show implements Picture {
   /** Where the throw goes, from the jelly to its top. */
   private course(dt: number): void {
     const { stage: { overlay, half }, world: { flight, hole }, way } = this, { shoots, goes } = feel.WAY;
-    const many = this.isThrown && flight ? wayOut(hole, flight.at, flight.speed, this.high, 1.1 * Math.hypot(half.x, half.y), way) : 0;
+    let many = 0;
+    if (this.isThrown && flight) {
+      const { at, speed } = flight, sinks = (feel.SINKS.speed * Math.exp(-this.since / feel.SINKS.over)) / Math.hypot(at.x, at.y);
+      many = wayOut(hole, at, { x: speed.x - sinks * at.x, y: speed.y - sinks * at.y }, this.high, 1.1 * Math.hypot(half.x, half.y), way);
+    }
     if (many > 1) {
       const t = Math.min(1, this.since / shoots);
       overlay.way = 1;

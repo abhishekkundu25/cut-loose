@@ -58,7 +58,7 @@ describe("the way of a throw", () => {
   });
 
   it("is none for a throw that does not come out of it", () => {
-    expect(wayOf(HOLE, { x: 0, y: 1.6 }, { x: 3.2, y: 0.4 }, 1.5)).toHaveLength(0);
+    for (const high of [1.5, 1.61]) expect(wayOf(HOLE, { x: 0, y: 1.6 }, { x: 3.2, y: 0.4 }, high)).toHaveLength(0);
   });
 
   it("is none for something that falls straight in", () => {
