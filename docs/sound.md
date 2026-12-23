@@ -25,6 +25,8 @@ The cut drops the tension, snaps the string and leaves a low wobble. Three brigh
 
 ## Getting away
 
+The ten marks around the far hole borrow the five strikes that answer the opening horn. They follow the ring clockwise, down the right and back up the left, a little louder on the return. Each whole mark of `escape.comes` takes the place of the ordinary lap sound. At one, a low pulse shakes the ring and a short wave of air spreads to both sides. This happens once per hole. A valid cut can still be some way off.
+
 As escape comes within reach, a high, steady ninth rises over the moving strings. As soon as `escape.near` reaches one, a single tine strikes the same note. The call fades if the window closes. The effects slider controls this cue, so it remains when the music is off.
 
 An escape takes the place of the ordinary throw. The picture and score share these times from the cut.
@@ -50,16 +52,27 @@ Only the strongest record in a frame answers. A throw lost in space leaves a hig
 Run `timeout 120 npx vitest run src/sound` for the logic. The following commands build into `.builds/sound/` and use a guarded headless browser on port 5540. They render 48 kHz stereo WAV files with OfflineAudioContext and measure with FFmpeg. Nothing is played.
 
 ```sh
+node src/sound/listen.mjs --plots ring ten
 node src/sound/listen.mjs --plots escape missed journey
 node src/sound/listen.mjs --plots early late lost again
 node src/sound/listen.mjs --plots run music effects
 node src/sound/listen.mjs --check cut rescue small
 node src/sound/listen.mjs --pace journey stress
+node src/sound/listen.mjs --pace ring ring
 ```
 
 Without names the script renders all the takes, including individual cues. `--webkit` selects WebKit, `--native` uses buffer sources instead of the worklet, and `--seed=103` changes the sounds. The default seed is 34777. The plots show the first 1600 Hz. The WAVs retain the full bandwidth.
 
-The takes use real jelly motion and scripted rule events at 60 frames per second. They test the sound independently of the live game's pacing and rules.
+### The ten marks
+
+- `ring` isolates all ten, one every 50 frames, with the wave at 8.33 s. Each strike lifted the level at least 11.6 dB over the preceding 120 ms, measured over the same duration.
+- `ten` plays a minute of real jelly under the current rules with the good mouse player, game seed 1000, 60 frames per second and no camera slow motion. The ring closes at 27.52 s. The first window opens at 27.82 s. The player gets away at 31.53 s and arrives at 34.95 s.
+
+Across sound seeds 103, 799 and 34777, `ten` measured −15.9 to −15.8 LUFS and −1.9 dBTP. The isolated tenth mark was 7.3 to 8.5 dB below the escape chord, comparing stereo RMS over 460 ms from the mark and from 220 ms after the cut. With the default seed Chrome, its native fallback and WebKit all measured −23.7 LUFS and −5.5 dBTP for `ring`, −15.8 LUFS and −1.9 dBTP for `ten`.
+
+### Fixed comparisons
+
+These takes use real jelly motion and scripted rule events at 60 frames per second. They keep the earlier 9 m edge and immediate eligibility so the mix can be compared across changes to the game.
 
 - `escape` and `missed` start with the same full jelly. The call begins at 3.40 s. The window opens at 4.00 s. Both cuts land at 4.067 s with 83 ms to spare. One throw reaches 10.52 m, beyond the 9 m edge. The other reaches 6.24 m. The jelly falls back and is swallowed at 15.53 s.
 - `journey` follows the successful cut with a second orbit, six more cuts, two guests and a line of sweets. The second orbit runs a little faster to fit a minute.
@@ -96,6 +109,7 @@ Two passes in Chrome at 60 Hz gave these times in ms per frame. Each range spans
 
 | Take | Page mean | Page worst | Sampler mean | Sampler worst |
 | --- | ---: | ---: | ---: | ---: |
+| Isolated marks and wave | 0.013–0.014 | 0.540 | 0.024–0.026 | 1.665 |
 | First ten seconds through arrival | 0.023–0.045 | 0.680 | 0.019–0.045 | 1.540 |
 | Ten cuts a second | 0.023–0.040 | 0.300 | 0.064–0.149 | 1.000 |
 
