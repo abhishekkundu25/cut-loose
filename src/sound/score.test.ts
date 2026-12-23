@@ -42,7 +42,7 @@ it("the snap is immediate, the strands let go and only the rescue gets the answe
   expect(out.play.mock.calls[0].slice(0, 2)).toEqual(["snap", 0.1]);
   expect(early.pull).toBe(0);
   expect(cues()).not.toContain("tine");
-  frame(0.2, flight, { ...cut, left: 0.16 });
+  frame(0.2, flight, { ...cut, left: 0.16 }, { kind: "close", seconds: 0.16, at });
   expect(cues().filter(name => name === "tine")).toHaveLength(3);
 });
 
@@ -146,4 +146,64 @@ it("holds after a single snap, resolves and keeps the old hole quiet until arriv
   frame(4.42, {}, { kind: "launched", time: 3, mass: 1, at });
   expect(cues()).not.toContain("recoil");
   expect(frame(5, {}, start).root).toEqual(first.root);
+});
+
+it("uses the real seconds in close for a finer, quicker answer and never guesses from the forecast", () => {
+  const { out, frame, cues } = play();
+  frame(0.12, {}, { ...cut, left: 0.02 });
+  expect(cues()).not.toContain("tine");
+  function answer(seconds: number) {
+    out.play.mockClear();
+    frame(0.18, {}, { kind: "close", seconds, at });
+    const notes = out.play.mock.calls.filter(([n]) => n === "tine");
+    return { pitch: notes[2][3], span: notes[2][1] - notes[0][1] };
+  }
+  const earlier = answer(0.26), later = answer(0.035);
+  expect(later.pitch).toBeGreaterThan(earlier.pitch);
+  expect(later.span).toBeLessThan(earlier.span);
+});
+
+it("answers records once in play and recalls the nearest goal only after the swallow", () => {
+  const { frame, out, score } = play();
+  const best = { kind: "best", what: "jelly", value: 8, before: 7, flavour: "mint" } as const;
+  frame(0.1, {}, best, { ...best, what: "late", value: 0.02, before: 0.05 });
+  const records = out.play.mock.calls.filter(c => c[6] === "record");
+  expect(records).toHaveLength(3);
+  const end = { ...start, phase: "over", nearest: { what: "escape", got: 8.5, goal: 9 } } as const;
+  score.hear([{ kind: "swallowed", at, time: 1, mass: 1 }, end], 1, null);
+  const goal = out.play.mock.calls.filter(c => c[6] === "goal");
+  expect(goal).toHaveLength(2);
+  expect(goal[0][1]).toBeGreaterThan(1.6);
+  frame(1.26, {}, start);
+  expect(out.cancel).toHaveBeenCalledWith("goal", 1.26);
+});
+
+it("links guests to their bites by id, steps up a run of sweets and resets on a break", () => {
+  const { out, frame } = play();
+  const guest = { kind: "guest", what: "pearl", isNew: true, id: 11 } as const;
+  const ate = { kind: "ate", at, time: 0.2, id: 11, mass: 0.2 } as const;
+  frame(0.1, {}, guest, { ...guest, what: "comet", id: 22 });
+  out.play.mockClear();
+  frame(0.2, {}, { ...ate, id: 22 }, ate);
+  const [one, comet, two, pearl] = out.play.mock.calls;
+  expect(comet[0]).toBe("wing");
+  expect(pearl[0]).toBe("halo");
+  expect(two[1]).toBeGreaterThan(one[1]);
+  expect(two[3]).toBeGreaterThan(one[3]);
+  frame(1.5, {}, { ...ate, id: 33 });
+  expect(out.play.mock.calls[4][3]).toEqual(one[3]);
+});
+
+it("the day has its own opening, once per start and softer on a replay", () => {
+  function opening(day: string, counts: boolean) {
+    const { score, out } = play();
+    const daily = { ...start, day, counts };
+    score.hear([{ ...daily, phase: "ready" }, daily], 0, null);
+    return out.play.mock.calls;
+  }
+  const first = opening("2026-12-24", true), second = opening("2026-12-24", false);
+  expect(first).toHaveLength(4);
+  expect(first.map(c => c[3])).toEqual(second.map(c => c[3]));
+  expect(first[0][2]).toBeGreaterThan(second[0][2]);
+  expect(first.map(c => c[3])).not.toEqual(opening("2026-12-25", true).map(c => c[3]));
 });

@@ -2,6 +2,7 @@ import type { Flight, GameEvent, Spot } from "../contract";
 import { type Output, unit } from "./mix";
 import { random } from "./random";
 import { crossing, ground, leave } from "./passage";
+import { almost, celebrate, close, daily, priority, type RecordKind, Sweets } from "./cues";
 
 type Cut = Extract<GameEvent, { kind: "cut" }>;
 const pan = ({ x }: Spot) => 0.65 * Math.tanh(x / 2.4);
@@ -19,6 +20,7 @@ const phrases = [
 
 export class Score {
   private readonly rand;
+  private readonly sweets;
   private phrase = phrases[0];
   private step = 0;
   private next = 0;
@@ -37,6 +39,7 @@ export class Score {
 
   constructor(private readonly out: Output, seed: number) {
     this.rand = random(seed);
+    this.sweets = new Sweets(out);
   }
 
   button(time: number, allowed: boolean) {
@@ -58,7 +61,7 @@ export class Score {
       crossing(out, t, t - this.leftAt, this.root);
       return;
     }
-    let record: "score" | "laps" | "throw" | undefined;
+    let record: RecordKind | undefined;
     for (const e of events) {
       if (this.phase === "escaped" && e.kind !== "arrived" && e.kind !== "run") continue;
       if (this.phase === "over" && e.kind !== "run" && e.kind !== "launched") continue;
@@ -66,10 +69,13 @@ export class Score {
         case "run":
           if (e.phase === "over") {
             if (this.phase === "start") this.end(t, e.why === "far");
+            if (e.nearest) almost(out, t, this.root, e.nearest);
           } else {
             if (this.phase === "escaped") out.quiet(t);
+            out.cancel("goal", t);
             this.phase = e.phase;
             this.enter(t, 1, 0);
+            if (e.phase === "start" && e.day) daily(out, t, e.day, !!e.counts);
           }
           break;
         case "escape":
@@ -109,6 +115,9 @@ export class Score {
         case "cut":
           this.cut(t, e);
           break;
+        case "close":
+          close(out, t, this.root, e.seconds, pan(e.at));
+          break;
         case "past":
           if (e.outer) {
             out.play("snap", t, 0.47, 0.64, pan(e.at), 4);
@@ -131,11 +140,14 @@ export class Score {
           if (e.gain > 0) out.play("bead", t, 0.13, e.word ? 2.25 : 1.5, pan(e.at), 2);
           break;
         case "record":
-          if (!record || e.what === "score") record = e.what;
+        case "best":
+          if (!record || priority[e.what] > priority[record]) record = e.what;
+          break;
+        case "guest":
+          this.sweets.guest(t, this.root, e);
           break;
         case "ate":
-          out.play("bead", t, 0.42, 0.83, pan(e.at), 3);
-          out.play("bead", t + 0.063, 0.31, 1.25, pan(e.at), 3);
+          this.sweets.eat(t, this.root, e.id, pan(e.at));
           break;
         case "swallowed":
           this.end(t);
@@ -143,15 +155,12 @@ export class Score {
       }
     }
     if (this.phase !== "start") return;
-    if (record) {
-      out.cancel("record", t);
-      const notes = { score: [1, 1.5, 2.25, 2], laps: [0.75, 1, 1.5], throw: [1.5, 2.25, 3] }[record];
-      notes.forEach((n, i) => out.play("tine", t + 0.086 + i * 0.115, 0.22, n, i % 2 ? 0.55 : -0.55, 3, "record"));
-    }
+    if (record) celebrate(out, t, this.root, record);
     if (flight) this.follow(t, flight);
   }
 
   private enter(t: number, number: number, hunger: number) {
+    this.sweets.clear();
     this.root = ground(number);
     this.hunger = hunger;
     this.near = this.step = this.heat = this.dare = this.high = 0;
@@ -179,12 +188,6 @@ export class Score {
     for (const side of [-1, 1]) {
       out.play("wing", t + 0.031 + side * 0.009, 0.24 - 0.084 * this.high, 1 + side * 0.014, side * wide, 4, "throw");
       out.play("halo", t + 0.15, 0.13 - 0.07 * this.high, (side < 0 ? 2 / 3 : 1) * this.root * overtone(this.high), side * wide, 2, "throw");
-    }
-    if (e.left <= 0.18 || e.gap <= 0.12) {
-      // Only a last-instant escape gets the bright major third.
-      for (const [i, n] of [1, 1.5, 2.5].entries()) {
-        out.play("tine", t + 0.044 + i * 0.059, 0.31 - i * 0.046, n, (i - 1) * 0.8, 4, "throw");
-      }
     }
   }
 
