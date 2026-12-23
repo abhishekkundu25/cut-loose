@@ -7,7 +7,7 @@ const doing = [...HANDS.flatMap((hand) => [toPlay(hand), ...(["cut", "inner", "e
 describe("the texts", () => {
   it("say what to do, in a few words", () => {
     for (const text of doing) {
-      expect(text).toMatch(/^(Tap|Click|Swipe|Drag|Cut|Throw|Wait|Follow|Take|Be|Catch)\b/);
+      expect(text).toMatch(/^(Tap|Click|Swipe|Drag|Cut|Throw|Wait|Follow|Take|Be|Catch|Eat)\b/);
       expect(text.split(" ").length).toBeLessThanOrEqual(7);
     }
   });

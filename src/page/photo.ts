@@ -16,6 +16,8 @@ interface Shot {
   readonly worth: number;
   readonly big: string;
   readonly small: string;
+  /** What to do for whoever gets it. */
+  readonly beat: string;
 }
 
 /** How far down on the card the place of interest is, since words stand below it, and how much of a wide picture's height it shows at most, so that there is something to move. */
@@ -58,16 +60,16 @@ export class Photo {
       else if (event.kind === "run" && event.phase === "over") {
         this.tally = { laps: event.laps, holes: event.holes ?? 0, day: event.day };
         this.show();
-      } else if (event.kind === "record" && event.what === "throw") this.take("throw", event.value, `${event.value.toFixed(1)} m`, "high");
-      else if (event.kind === "close") this.take("close", -event.seconds, `${event.seconds.toFixed(2)} s`, "left when I cut");
-      else if (event.kind === "escaped") this.take("escaped", event.holes, "", "");
+      } else if (event.kind === "record" && event.what === "throw") this.take("throw", event.value, `${event.value.toFixed(1)} m`, "high", "Throw it higher");
+      else if (event.kind === "close") this.take("close", -event.seconds, `${event.seconds.toFixed(2)} s`, "left when I cut", "Cut later than I did");
+      else if (event.kind === "escaped") this.take("escaped", event.holes, "", "", "");
     }
   }
 
-  private take(what: keyof typeof MOMENTS, worth: number, big: string, small: string): void {
+  private take(what: keyof typeof MOMENTS, worth: number, big: string, small: string, beat: string): void {
     const { rank, after } = MOMENTS[what], best = this.coming ?? this.shot;
     if (best && (best.rank > rank || (best.rank === rank && best.worth >= worth))) return;
-    this.coming = { rank, worth, big, small, wait: after };
+    this.coming = { rank, worth, big, small, beat, wait: after };
   }
 
   /** Call it right after the game was drawn, since its picture is gone when the frame is over. */
@@ -86,17 +88,17 @@ export class Photo {
     c.imageSmoothingQuality = "high";
     c.drawImage(this.taken[0], 0, EYE * CARD.height - CARD.width / 2, CARD.width, CARD.width, 0, 0, SMALL, SMALL);
     this.label.textContent = "Send it";
-    this.button.setAttribute("aria-label", `Send this picture: ${this.words.join(" ")}`);
+    this.button.setAttribute("aria-label", `Send this picture: ${this.words.slice(0, 2).join(" ")}`);
   }
 
   /** What stands on it. Whoever got away has more to tell than a single moment. */
-  private get words(): readonly [big: string, small: string] {
-    const { laps, holes } = this.tally;
-    return holes > 0 ? [inLaps(laps), `and away from ${holes === 1 ? "a black hole" : `${holes} black holes`}`] : [this.shot!.big, this.shot!.small];
+  private get words(): readonly [big: string, small: string, beat: string] {
+    const { laps, holes, day } = this.tally, { big, small, beat } = this.shot!, on = day ? `, on the run of ${day}` : "";
+    return holes > 0 ? [inLaps(laps), `and away from ${holes === 1 ? "a black hole" : `${holes} black holes`}${on}`, "Get farther than I did"] : [big, small + on, beat];
   }
 
   private draw(): HTMLCanvasElement {
-    const [canvas, c] = canvasOf(CARD.width, CARD.height), { width, height } = CARD, [big, small] = this.words, { day } = this.tally;
+    const [canvas, c] = canvasOf(CARD.width, CARD.height), { width, height } = CARD, [big, small] = this.words;
     c.drawImage(this.taken[0], 0, 0);
     const night = c.createLinearGradient(0, 0.56 * height, 0, height);
     night.addColorStop(0, "rgb(3 4 10 / 0)");
@@ -111,7 +113,7 @@ export class Photo {
       c.fillText(text, width / 2, y);
     };
     write(big, 1022, 150, "#ffcf78");
-    write(day ? `${small}, on the run of ${day}` : small, 1104, 46, "#eef3ff");
+    write(small, 1104, small.length > 40 ? 38 : 46, "#eef3ff");
     const wide = 560, high = (wide * this.name.naturalHeight) / Math.max(1, this.name.naturalWidth);
     if (high > 0) c.drawImage(this.name, (width - wide) / 2, 1168, wide, high);
     write(location.host + location.pathname.replace(/\/$/, ""), 1306, 28, "rgb(196 210 240 / 0.7)");
@@ -119,7 +121,7 @@ export class Photo {
   }
 
   private async send(): Promise<void> {
-    const text = `${this.words.join(" ")}. Cut later than I did: ${location.origin}${location.pathname}`, blob = await new Promise<Blob | null>((done) => this.draw().toBlob(done, "image/jpeg", 0.9));
+    const [big, small, beat] = this.words, text = `${big} ${small}. ${beat}: ${location.origin}${location.pathname}`, blob = await new Promise<Blob | null>((done) => this.draw().toBlob(done, "image/jpeg", 0.9));
     if (!blob) return;
     const file = new File([blob], "cut-loose.jpg", { type: "image/jpeg" });
     try {

@@ -22,7 +22,7 @@ export const lessonFor = (lesson: Lesson, hand: Hand): string =>
 export const ARRIVALS: Readonly<Record<Change, string>> = { hungrier: "Cut sooner here", around: "Follow it the other way", fewer: "Take every pearl", faster: "Be quicker here" };
 
 /** What is there for the first time. */
-export const GUESTS: Readonly<Record<Extract<GameEvent, { kind: "guest" }>["what"], string>> = { comet: "Catch the comet", pearl: "Catch the white pearl" };
+export const GUESTS: Readonly<Record<Extract<GameEvent, { kind: "guest" }>["what"], string>> = { comet: "Catch the comet", pearl: "Eat the whole string" };
 
 /** What a run was, as far as it tells what to do better. */
 export interface Ended {

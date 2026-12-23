@@ -25,7 +25,7 @@ Each says what to do next. All of them are in `words.ts`, but for those on butto
 | Throw it through the pearls | Once in a run for 5 seconds, when a cut has left less than 0.62 of a whole jelly, until somebody has eaten once |
 | Wait for gold, then cut | Once in a run for 5 seconds, when the jelly has grown to more than 0.9, until somebody has got away once |
 | Cut sooner here · Follow it the other way · Take every pearl · Be quicker here | For 3.6 seconds at a new hole that is hungrier, goes the other way round, has fewer pearls, is faster |
-| Catch the comet · Catch the white pearl | For 3.6 seconds when there is one for the first time on this device |
+| Catch the comet · Eat the whole string | For 3.6 seconds when there is one for the first time on this device |
 | Best 7 | Above a run, and golden from the lap on that beats it |
 | Make today's run count · Beat 7 in today's run | The same in the run of the day: in the go that counts, and in any other |
 | Play today's run | On the button for it, with the laps of the go that counted. From the fourth run on |
@@ -48,7 +48,7 @@ Each says what to do next. All of them are in `words.ts`, but for those on butto
 
 **Numbers** are no texts. They stand in the hole for 1.3 seconds in place of the laps, where they hide nothing: `0.08 s left` after a cut at the last moment, golden when none was ever closer, and `6.2 m high` for a new highest throw.
 
-**On buttons:** Send it, then "Saved, paste the link" or "Saved, send the file" where the browser cannot share. Music, Effects, Mute, Less movement, Vibration (where there is any), and "Go on" in a run or "Done" otherwise. On the picture that is sent: `0.16 s left when I cut`, `6.2 m high`, `16 laps and away from a black hole`. While the page loads and cannot: "A part of the game did not arrive. Tap to load it again." and "This browser cannot draw the game. Open it in a newer one that has WebGL 2."
+**On buttons:** Send it, then "Saved, paste the link" or "Saved, send the file" where the browser cannot share. Music, Effects, Mute, Less movement, Vibration (where there is any), and "Go on" in a run or "Done" otherwise. On the picture that is sent: `0.16 s left when I cut`, `6.2 m high`, `16 laps and away from a black hole`, in the run of the day with its date. With it goes the address, and what to do: "Cut later than I did", "Throw it higher", "Get farther than I did". While the page loads and cannot: "A part of the game did not arrive. Tap to load it again." and "This browser cannot draw the game. Open it in a newer one that has WebGL 2."
 
 ## The shelf
 All thirteen jellies. One that was never played is a shadow, one that was has the most laps with it, and one that has got away wears a golden ring. A tap plays that jelly. A touch anywhere else plays the next one that the rules deal. It is there on the title and at the end, once there was a run.
