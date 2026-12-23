@@ -5,6 +5,7 @@ import { createPage } from "./page/index.ts";
 import { keepStill } from "./page/phone.ts";
 import type { Hand } from "./page/words.ts";
 import { createPicture } from "./picture/index.ts";
+import { FLAVOURS } from "./render/index.ts";
 import { createRules } from "./rules/rules.ts";
 import { openWorld } from "./world/index.ts";
 
@@ -46,7 +47,10 @@ function advance(real: number, gap = real): void {
   const happened = world.step(real * picture.pace), { commands, events: told } = rules.step(real, happened, world.flight), events: readonly GameEvent[] = [...happened, ...told];
   for (const command of commands) {
     world.do(command);
-    if (command.kind === "launch") picture.flavour = command.flavour;
+    if (command.kind !== "launch") continue;
+    const flavour = FLAVOURS.find(({ id }) => id === command.flavour) ?? FLAVOURS[0]!;
+    picture.flavour = flavour;
+    page.paint(flavour.swatch);
   }
   if (over >= 0) over += real;
   for (const event of events) {
@@ -55,7 +59,7 @@ function advance(real: number, gap = real): void {
   }
   picture.hear(events, real);
   page.hear(events);
-  page.fit((innerWidth * world.hole.rim) / (2 * world.half.x));
+  page.look(world.half, world.hole.rim, world.flight?.at ?? null);
   stage.render(real, gap);
 }
 

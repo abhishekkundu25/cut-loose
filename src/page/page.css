@@ -59,6 +59,24 @@ body {
   display: block;
 }
 
+/* A drop at the edge that points to a jelly which has left the picture for a moment. */
+.mark {
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  visibility: hidden;
+}
+.mark.shown {
+  visibility: visible;
+}
+.mark svg {
+  display: block;
+  fill: var(--jelly);
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
 /* Where a lap begins and ends. It stands on the hole and turns around its middle. */
 .line {
   left: calc(50% - 1px);

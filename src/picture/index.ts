@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Flight, GameEvent, Listener, Spot, World } from "../contract.ts";
-import { FLAVOURS, Light, type Stage } from "../render/index.ts";
+import { FLAVOURS, Light, type Flavour, type Stage } from "../render/index.ts";
 import { PAST, STEPS } from "../render/overlay.ts";
 import * as feel from "./feel.ts";
 import { Trail } from "./trail.ts";
@@ -22,7 +22,7 @@ export interface Picture extends Listener {
    */
   shows: boolean;
   /** What the jelly is made of, by which its wake is coloured. */
-  flavour: string;
+  flavour: Flavour;
   /** How fast the world may go right now: 1 but for somebody new, and for a moment when a cut is made. */
   readonly pace: number;
   /** The way of the finger, at once. Call it before the picture is drawn, and it is in that picture. */
@@ -37,7 +37,7 @@ export function createPicture(stage: Pick<Stage, "mood" | "overlay" | "half">, w
 class Show implements Picture {
   still = false;
   shows = false;
-  flavour = "";
+  flavour: Flavour = FLAVOURS[0]!;
   private readonly trail = new Trail();
   /** Where the finger came down, for a world that does not know what it is going to cut. */
   private began: Spot = { x: 0, y: 0 };
@@ -217,9 +217,8 @@ class Show implements Picture {
     });
     const much = this.isThrown ? throws : flight ? circles : 0;
     this.glow += (much - this.glow) * nearer(6, dt);
-    const { swatch } = FLAVOURS.find(({ id }) => id === this.flavour) ?? FLAVOURS[0]!;
     // As the screen shows it, like all that is drawn over the picture.
-    overlay.wake.set(swatch).convertLinearToSRGB().multiplyScalar(this.glow);
+    overlay.wake.set(this.flavour.swatch).convertLinearToSRGB().multiplyScalar(this.glow);
     overlay.setWake(wake, been.length);
   }
   private glow = 0;

@@ -17,7 +17,7 @@ stage.render(real, gap);
 
 ## What one sees is what counts
 - **The view stands still.** Whatever flies is in the plane of the blade, and nothing moves that plane: no shake, no zoom. Only the sky behind the hole goes by, by 5 pixels in a second, which shows how the hole bends it.
-- **One flight fits every screen.** The nearest edge of the picture is always a quarter of the distance of the eye away from the hole (`REACH` in `stage.ts`), 4.5 m with an eye at 18 m, on an upright phone as on a wide screen.
+- **One flight fits every screen.** The nearest edge of the picture is always a quarter of the distance of the eye away from the hole (`REACH` in `stage.ts`), 4.5 m with an eye at 18 m, on an upright phone as on a wide screen. A late cut that gives up 40% throws farther than that for a second or two. Then a drop in the colour of the jelly goes along the edge and points to it (`src/page/mark.ts`), smaller the farther out it is.
 - **The rim is where it is drawn.** The last pass (`develop.frag.glsl`) has every pixel of the screen, whatever size the picture before it had. It lays the hole over everything, so what has gone in is gone. Measured in the finished picture in 360 directions, the edge of the black is between 0.8 pixels inside and 0.5 outside of `hole.rim`, on both screens and at all steps of detail.
 - **The finger is in the picture of the frame in which it moved**, and so is the straight cut that is going to be made (`world.aim`): bright where the blade has been, dotted to where it will come out and a little beyond, so that it shows on both sides of a thumb.
 
