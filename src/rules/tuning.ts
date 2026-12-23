@@ -27,6 +27,17 @@ export const TUNING = {
     /** Seconds from when one was eaten until another comes, at the beginning, and how much longer that gets in each second around a hole. This is what makes it hard. */
     every: 2, slower: 0.06,
   },
+  /** Something larger to eat, one kind at a time, where only a high throw gets. */
+  guests: {
+    /** What one is worth in all, in parts of a whole jelly. */
+    mass: 0.68,
+    /** Seconds of the world until the first one comes to a hole, and from when one was eaten until the next. */
+    first: 5, again: 15,
+    /** White pearls close behind each other on a round orbit: after so many runs they come for the first time, how many, how far out, and metres from one to the next. */
+    pearl: { since: 1, many: 4, out: 5, apart: 1 },
+    /** It comes in from far out and goes back there. After so many runs, and its nearest and its farthest point. */
+    comet: { since: 3, near: 3, far: 9 },
+  },
   /** A jelly that is thrown beyond the edge with enough left gets away. */
   escape: {
     /**

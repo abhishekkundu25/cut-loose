@@ -1,5 +1,6 @@
 import type { Change, Command, Flight, GameEvent, Hole, Memory, Rules, Spot, Wish } from "../contract.ts";
 import { CAUGHT } from "../world/feel.ts";
+import { createGuests, type Guests, type Kind } from "./guests.ts";
 import { createMemory, NOTHING, type Keep, type Tally } from "./memory.ts";
 import { nearestOf, type Try } from "./nearest.ts";
 import { random, type Random } from "./random.ts";
@@ -36,7 +37,9 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   let phase: "off" | "flying" | "escaped" | "over" = "off", half: Spot = { x: 1, y: 1 }, dice: Random = random(0), commands: Command[] = [], events: GameEvent[] = [];
   /** The world still tells of the last jelly in the step in which it gets the commands for a new one. */
   let isFresh = false;
-  let place: Place = placeOf(1, true), sky: Sky, flavour = "", ids = 0, pace = 1;
+  let place: Place = placeOf(1, true), sky: Sky, guests: Guests, flavour = "", ids = 0, pace = 1;
+  /** What all chance in this run comes from, and the guests that this device has seen. */
+  let seeds: readonly number[] = [0], seen = new Set<Kind>();
   /** The day whose run this is, and whether it is the go that counts. */
   let day: string | undefined, counts = false;
   let tally = NOTHING, tries: Try[] = [];
@@ -57,8 +60,10 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
 
   /** A new jelly around this hole, in place of whatever was there. */
   function come(distance: number, mass: number): void {
-    const { hole, clockwise, many } = place;
-    sky = createSky(tuning.sweets, { pull: hole.pull, clockwise, many }, dice, () => ids++);
+    const { number, hole, clockwise, many } = place, around = { pull: hole.pull, clockwise, many };
+    // Each with its own chance, so that nothing that happens around one hole changes what comes at the next.
+    sky = createSky(tuning.sweets, around, random(...seeds, number, 1), () => ids++);
+    guests = createGuests(tuning.guests, around, day === undefined ? memory.now.runs : null, seen, random(...seeds, number, 2), () => ids++);
     pace = place.pace;
     commands.push({ kind: "clear" }, { kind: "time", pace, over: 0 }, { kind: "hole", hole, over: 0 }, { kind: "launch", distance, mass, flavour, clockwise }, ...sky.open());
     [phase, isFresh, way] = ["flying", true, null];
@@ -84,7 +89,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   function end(why: "late" | "small" | "far"): void {
     if (phase !== "flying") return;
     phase = "over";
-    memory.add(tally, flavour, counts ? day : undefined);
+    memory.add(tally, flavour, [...seen], counts ? day : undefined);
     // Nothing hurries any more.
     if (pace !== place.pace) commands.push({ kind: "time", pace: (pace = place.pace), over: 0.2 });
     events.push({ kind: "dare", level: 0 }, { kind: "escape", near: 0, least: 1, most: 0 });
@@ -141,6 +146,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
 
   function fly(dt: number, happened: readonly GameEvent[], flight: Flight | null): void {
     sky.hear(dt * pace, happened);
+    guests.hear(dt * pace, happened);
     for (const event of happened) {
       if (event.kind === "lap") count({ laps: base + event.laps });
       else if (event.kind === "top") count({ throw: Math.max(tally.throw, event.high) });
@@ -151,6 +157,9 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     if (Math.hypot(flight.at.x, flight.at.y) > tuning.gone) return end("far");
     const sweets = sky.serve(flight);
     commands.push(...sweets);
+    const guest = guests.serve();
+    commands.push(...guest.commands);
+    events.push(...guest.events);
     if (sweets.length) events.push({ kind: "heat", level: sky.heat });
     events.push({ kind: "dare", level: Math.max(0, 1 - flight.left / tuning.near) });
     look(flight);
@@ -168,8 +177,9 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
       day = wish.day;
       counts = day !== undefined && memory.now.day?.day !== day;
       // The run of a day is the same for everybody, so nothing in it may hang on who plays or how often.
-      const own = day === undefined ? [seed] : [...day].map((letter) => letter.charCodeAt(0)), isFirst = memory.now.runs === 0 && day === undefined, round = Math.floor(memory.now.runs / JELLIES.length);
-      [half, dice, commands, events, tally, tries, before, base, ids] = [size, random(...own), [], [], NOTHING, [], memory.now, 0, 0];
+      const isFirst = memory.now.runs === 0 && day === undefined, round = Math.floor(memory.now.runs / JELLIES.length);
+      seeds = day === undefined ? [seed] : [...day].map((letter) => letter.charCodeAt(0));
+      [half, dice, commands, events, tally, tries, before, base, ids, seen] = [size, random(...seeds), [], [], NOTHING, [], memory.now, 0, 0, new Set(memory.now.guests)];
       // Each jelly comes once before any comes again.
       flavour = wish.flavour ?? (day === undefined ? random(31, round).shuffle(JELLIES)[memory.now.runs % JELLIES.length]! : dice.pick(JELLIES));
       place = placeOf(1, dice.chance(0.5));

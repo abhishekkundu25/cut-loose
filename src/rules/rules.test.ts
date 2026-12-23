@@ -235,6 +235,71 @@ describe("sweets", () => {
   });
 });
 
+describe("guests", () => {
+  const { mass, first, again, pearl, comet } = TUNING.guests, whole = flying(3, { mass: 1 }), away = ({ x, y }: Spot) => Math.hypot(x, y);
+  /** Those that come within so many seconds of the world, with what is told of them. */
+  function come(rules: Game, seconds: number) {
+    const all = go(rules, seconds / TUNING.pace, whole), told = events(all.events, "guest"), bodies = commands(all.commands, "morsel");
+    return { told, bodies: told.map(({ id }) => bodies.find((one) => one.id === id)!) };
+  }
+  const eat = (rules: Game, ids: readonly number[], time: number) => ids.forEach((id) => rules.step(0, [{ kind: "ate", time, id, at: { x: 5, y: 0 }, mass: 0.1 }], whole));
+  /** Of somebody who has played so many runs. */
+  const after = (runs: number, seen: readonly string[] = []) => createRules(memory(JSON.stringify({ runs, guests: seen })));
+
+  it("do not come before one knows the game, and then one new thing at a time", () => {
+    const kinds = (rules: Game) => new Set(come(begin(rules).rules, first + 1).told.map(({ what }) => what));
+    expect(kinds(after(pearl.since - 1))).toEqual(new Set());
+    expect(kinds(after(pearl.since))).toEqual(new Set(["pearl"]));
+    expect(kinds(after(comet.since, ["pearl"]))).toEqual(new Set(["comet"]));
+    // Somebody who has missed the first one still gets that before the other.
+    expect(kinds(after(comet.since))).toEqual(new Set(["pearl"]));
+  });
+
+  it("are new only once on a device, and only the first of a string", () => {
+    const keep = memory(JSON.stringify({ runs: 9 })), isNew = (seed: number) => {
+      const { rules } = begin(createRules(keep), seed), { told } = come(rules, first + 1);
+      rules.step(FRAME, [swallowed(0.9)], null);
+      return told.map(({ what, isNew }) => (isNew ? what : ""));
+    };
+    expect(isNew(1)).toEqual(["pearl", "", "", ""]);
+    expect(isNew(2)).toEqual(["comet"]);
+    for (let seed = 3; seed < 9; seed++) expect(isNew(seed).join("")).toBe("");
+  });
+
+  it("fly farther out than any sweet, so that only a high throw gets them, and are worth more than two", () => {
+    const string = come(begin(after(pearl.since)).rules, first + 1).bodies, [ice] = come(begin(after(comet.since, ["pearl"])).rules, first + 1).bodies;
+    expect(string).toHaveLength(pearl.many);
+    string.forEach(({ at, speed, stays }, i) => {
+      expect(stays).toBe(true);
+      expect(away(at)).toBeCloseTo(pearl.out, 6);
+      expect(away(speed)).toBeCloseTo(Math.sqrt(TUNING.hole.pull / pearl.out), 6);
+      if (i > 0) expect(away({ x: at.x - string[i - 1]!.at.x, y: at.y - string[i - 1]!.at.y })).toBeCloseTo(pearl.apart, 1);
+    });
+    expect(pearl.out).toBeGreaterThan(TUNING.sweets.out + TUNING.sweets.more + 0.5);
+    for (const much of [ice!.mass, string.reduce((sum, one) => sum + one.mass, 0)]) expect(much).toBeCloseTo(mass, 6);
+    expect(mass).toBeGreaterThanOrEqual(2 * TUNING.sweets.mass);
+    // By energy and turning it comes as near as it is meant to, and goes back to where it came from.
+    const { pull } = TUNING.hole, turning = ice!.at.x * ice!.speed.y - ice!.at.y * ice!.speed.x, half = 1 / (2 / away(ice!.at) - away(ice!.speed) ** 2 / pull), flat = Math.sqrt(1 - turning ** 2 / (pull * half));
+    expect(half * (1 - flat)).toBeCloseTo(comet.near, 6);
+    expect(half * (1 + flat)).toBeCloseTo(comet.far, 6);
+  });
+
+  it("take turns, and the next one comes some time after all of the last one was eaten", () => {
+    const { rules } = begin(after(20, ["pearl", "comet"])), seen: string[] = [];
+    let { told } = come(rules, first + 1);
+    for (let i = 0; i < 5; i++) {
+      seen.push(told[0]!.what);
+      const ids = told.map(({ id }) => id);
+      eat(rules, ids.slice(1), 10 + 20 * i);
+      if (ids.length > 1) expect(come(rules, again + 2).told).toEqual([]);
+      eat(rules, ids.slice(0, 1), 40 + 60 * i);
+      expect(come(rules, again - 1).told).toEqual([]);
+      ({ told } = come(rules, 2));
+    }
+    expect(seen.slice(1).map((what, i) => what !== seen[i])).toEqual([true, true, true, true]);
+  });
+});
+
 describe("time", () => {
   it("hurries while the jelly is out of the picture, on whichever side the picture ends", () => {
     const paces = (at: Spot, half: Spot) => {
@@ -323,12 +388,19 @@ describe("the end tells what was nearest, with true numbers", () => {
 });
 
 describe("the run of a day", () => {
-  it("is the same for everybody and different on other days", () => {
-    const keep = memory(), of = (rules: Game, seed: number, day: string) => begin(rules, seed, { day }).first.commands;
+  it("is the same for everybody and different on other days, and so is what comes later and at the next hole", () => {
+    const keep = memory(), of = (rules: Game, seed: number, day: string, waits: number) => {
+      const { first } = begin(rules, seed, { day }), later = go(rules, waits, flying(3, { mass: 1 }));
+      rules.step(FRAME, [cut({ tail: 0.5, mass: 0.5, high: Infinity })], flying(2));
+      const next = go(rules, TUNING.escape.leaves + 0.1, null);
+      return { first: first.commands, guests: commands(later.commands, "morsel").map(({ at }) => at), next: next.commands.filter(({ kind }) => kind !== "morsel"), sweets: commands(next.commands, "morsel").map(({ at }) => at) };
+    };
     for (let i = 0; i < 5; i++) play(keep, [lap(1)], i);
-    const day = of(createRules(memory()), 1, "2026-12-24");
-    expect(of(createRules(keep), 99, "2026-12-24")).toEqual(day);
-    expect(of(createRules(keep), 1, "2026-12-25")).not.toEqual(day);
+    const day = of(createRules(memory()), 1, "2026-12-24", 5), same = of(createRules(keep), 99, "2026-12-24", 9), other = of(createRules(keep), 1, "2026-12-25", 5);
+    expect(day.guests.length).toBeGreaterThan(0);
+    expect(day.sweets.length).toBeGreaterThan(0);
+    expect(same).toEqual(day);
+    for (const key of ["first", "guests", "sweets"] as const) expect(other[key]).not.toEqual(day[key]);
   });
 
   it("counts once, and whoever misses a day loses nothing", () => {

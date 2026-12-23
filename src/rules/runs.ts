@@ -1,6 +1,8 @@
 /** Plays a run without a page, on any world, and writes down what came of it. */
-import type { GameEvent, Spot, World } from "../contract.ts";
+import type { GameEvent, Spot, Wish, World } from "../contract.ts";
 import { createFlatWorld, type FlatWorld } from "./flat.ts";
+import { KINDS } from "./guests.ts";
+import type { Keep } from "./memory.ts";
 import type { Player } from "./players.ts";
 import { createRules } from "./rules.ts";
 import type { Tuning } from "./tuning.ts";
@@ -31,6 +33,8 @@ export interface Report {
     readonly high: number;
   }[];
   readonly ate: number;
+  /** Sweets that were no plain ones. */
+  readonly guests: number;
   /** Swipes that cut nothing or the wrong side. */
   readonly missed: number;
   /** Mean mass over the run, and how many sweets there were at a time, which only the flat world tells. */
@@ -39,11 +43,13 @@ export interface Report {
 }
 
 const FRAME = 1 / 60;
+/** Of somebody who has seen all that there is, since the first runs are not like the others. */
+const PLAYED: Keep = { read: () => JSON.stringify({ runs: 99, guests: KINDS }), write() {} };
 
-export function playRun(player: Player, seed: number, { tuning, picture = "computer", longest = 300, world = createFlatWorld(PICTURES[picture]) }: { tuning?: Tuning; picture?: Picture; longest?: number; world?: World } = {}): Report {
-  const rules = createRules(undefined, tuning), half = PICTURES[picture], cuts: Report["cuts"][number][] = [];
-  rules.start(seed, half);
-  let heard: readonly GameEvent[] = [], base = 0, laps = 0, holes = 0, tries = 0, near = 0, lasts = 0, away = 0, why: Report["why"] | null = null, ate = 0, missed = 0, mass = 0, sweets = 0, last = { time: 0, laps: 0 };
+export function playRun(player: Player, seed: number, { tuning, picture = "computer", longest = 300, world = createFlatWorld(PICTURES[picture]), keep = PLAYED, wish }: { tuning?: Tuning; picture?: Picture; longest?: number; world?: World; keep?: Keep; wish?: Wish } = {}): Report {
+  const known = new Set<number>(), rules = createRules(keep, tuning), half = PICTURES[picture], cuts: Report["cuts"][number][] = [];
+  rules.start(seed, half, wish);
+  let heard: readonly GameEvent[] = [], base = 0, laps = 0, holes = 0, tries = 0, near = 0, lasts = 0, away = 0, why: Report["why"] | null = null, ate = 0, guests = 0, missed = 0, mass = 0, sweets = 0, last = { time: 0, laps: 0 };
   while (!why && lasts < longest) {
     // As the page does it: the world moves, the rules hear of it, and their commands count from the next frame on.
     player.play(world, FRAME);
@@ -63,7 +69,8 @@ export function playRun(player: Player, seed: number, { tuning, picture = "compu
         if (near === 1) tries++;
         cuts.push({ after: lasts - last.time, laps: laps - last.laps, gap: event.gap, stretch: event.stretch, tail: event.tail, mass: event.mass, high: event.high });
         last = { time: lasts, laps };
-      } else if (event.kind === "ate") ate += event.mass;
+      } else if (event.kind === "guest") known.add(event.id);
+      else if (event.kind === "ate") (ate += event.mass), known.has(event.id) && guests++;
       else if (event.kind === "past") missed++;
       else if (event.kind === "escape") near = event.near;
       else if (event.kind === "escaped") holes++;
@@ -71,5 +78,5 @@ export function playRun(player: Player, seed: number, { tuning, picture = "compu
       else if (event.kind === "run" && event.phase === "over") why = event.why ?? "late";
     }
   }
-  return { laps, holes, tries, lasts, away, why: why ?? "time", cuts, ate, missed, mass: mass / lasts, sweets: sweets / lasts };
+  return { laps, holes, tries, lasts, away, why: why ?? "time", cuts, ate, guests, missed, mass: mass / lasts, sweets: sweets / lasts };
 }
