@@ -21,6 +21,6 @@ export const howTo = (hand: Hand): string => `${hand === "finger" ? "Swipe off" 
 
 /** After a run: what to do in the next one, and how that begins. */
 export function after({ cuts, mass }: Run, hand: Hand): string {
-  const advice = cuts === 0 ? howTo(hand) : mass < SMALL ? "Cut off less each time" : "Cut before the tip touches the ring";
+  const advice = cuts === 0 ? howTo(hand) : mass < SMALL ? "Cut off less each time" : "Cut before the tip touches the hole";
   return `${advice}. ${hand === "finger" ? "Tap" : "Click"} to go again`;
 }

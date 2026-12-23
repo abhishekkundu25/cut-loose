@@ -22,7 +22,7 @@ stage.render(real, gap);
 - **The finger is in the picture of the frame in which it moved**, and so is the straight cut that is going to be made (`world.aim`): bright where the blade has been, dotted to where it will come out and a little beyond, so that it shows on both sides of a thumb.
 
 ## The hole bends the sky
-`sky.glsl` works out for every pixel where the light in it comes from. At distance r from the hole one sees what lies at `r - bend² / r`, so inside of the ring with radius `bend` everything is on its other side and upside down, and a star right behind the hole becomes that ring. Stars are points of about a pixel, but their light may grow to bows, and a river of dust behind them shows the same on a large scale. A cut sends a wave through space that moves the stars for a moment.
+`sky.glsl` works out for every pixel where the light in it comes from. At distance r from the hole one sees what lies at `r - bend² / r`, so inside of the ring with radius `bend` everything is on its other side and upside down, and a star right behind the hole becomes that ring. Stars are points of about a pixel that the hole draws out to faint bows, and a river of dust behind them shows the same on a large scale. A cut sends a wave through space that moves the stars for a moment.
 
 Around the hole winds a thin gas, thicker near it and in the same direction as the jelly (`gasAt`). It is why the jelly slows down and sinks (`drain` and `thins` of the hole). It lies behind everything that flies, so it never hides the tip.
 
@@ -45,7 +45,7 @@ There are three pieces of advice (`words.ts`), and each says what to do next. Af
 | Text | When |
 |---|---|
 | Swipe off the side next to the hole (mouse: Press and drag to cut off ...) | Until the first good cut in this browser, after a cut on the wrong side, and after a run without any cut |
-| Cut before the tip touches the ring | After a run that ended with enough jelly left |
+| Cut before the tip touches the hole | After a run that ended with enough jelly left |
 | Cut off less each time | After a run that ended with less than 30% of a whole jelly |
 
 While somebody has to learn how to cut, a light runs along a line on the jelly that would be a good one, so that nobody has to read. After the end a touch anywhere starts the next run at once. Only in the first quarter of a second it does nothing, because the hand that has just cut may still be moving.

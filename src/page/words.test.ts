@@ -17,7 +17,7 @@ describe("the texts", () => {
 
   it("tell after a run what would have made it longer, and how to go on", () => {
     expect(after(RUNS["nobody cut"], "finger")).toBe("Swipe off the side next to the hole. Tap to go again");
-    expect(after(RUNS["cut too late"], "finger")).toMatch(/before the tip touches the ring\. Tap to go again$/);
+    expect(after(RUNS["cut too late"], "finger")).toMatch(/before the tip touches the hole\. Tap to go again$/);
     expect(after(RUNS["hardly anything left"], "mouse")).toMatch(/less each time\. Click to go again$/);
   });
 });
