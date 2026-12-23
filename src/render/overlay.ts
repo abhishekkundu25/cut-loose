@@ -15,7 +15,7 @@ type Rgb = readonly [number, number, number];
 export const Light = {
   /** A line, from `x`, `y` on along `dx`, `dy`, that closes to its middle. */
   Flash: 0,
-  /** A thin ring that gets as large as `size`. */
+  /** A thin ring that gets as large as `size`, from `dx` on. */
   Ring: 1,
   /** A streak that flies and gets slower. */
   Glint: 2,
@@ -27,7 +27,7 @@ export interface LightOptions {
   readonly kind: (typeof Light)[keyof typeof Light];
   readonly x: number;
   readonly y: number;
-  /** Metres in a second, or for a line where it ends, seen from its start. */
+  /** Metres in a second. Or for a line where it ends, seen from its start, and for a ring how large it begins. */
   readonly dx?: number;
   readonly dy?: number;
   readonly size: number;

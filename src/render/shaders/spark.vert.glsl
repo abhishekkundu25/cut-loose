@@ -24,7 +24,7 @@ void main() {
     at += 0.5 * aWay.zw;
     size = vec2(0.5 * way + aTime.z, aTime.z);
     vTime.y = size.x / size.y;
-  } else if (vKind == 1) size *= 1.0 - pow(1.0 - t, 3.0);
+  } else if (vKind == 1) size = vec2(mix(aWay.z, aTime.z, 1.0 - pow(1.0 - t, 3.0)));
   else if (vKind == 2) {
     vec2 fall = -aColor.w * normalize(aWay.xy + 1e-4);
     at += aWay.zw * (1.0 - exp(-4.0 * gone)) / 4.0 + 0.5 * fall * gone * gone;
