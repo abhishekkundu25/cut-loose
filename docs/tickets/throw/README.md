@@ -4,7 +4,7 @@ Spec: [../../specs/1-throw.md](../../specs/1-throw.md)
 
 | # | Ticket | Blocked by | Files | Status |
 |---|---|---|---|---|
-| 01 | [Real jelly on a real orbit](01-world.md) | none | `src/world/`, `src/arena`, `src/physics`, `src/geometry`, `src/wasm`, `native/`, `tests/world*`, `scripts/world*`, `world.html`, `docs/world.md` | running |
+| 01 | [Real jelly on a real orbit](01-world.md) | none | `src/world/`, `src/arena`, `src/physics`, `src/geometry`, `src/wasm`, `native/`, `tests/world*`, `scripts/world*`, `world.html`, `docs/world.md` | done, 7574cd3: throw 2.34 (2 wanted), 26% of the picture (25%), place 3.25 (1.5), smooth: pass |
 | 02 | [Is there a choice?](02-choice.md) | none | `src/rules/`, `scripts/rules*`, `flat.html`, `docs/rules.md` | running |
 | 03 | [A page to feel it](03-page.md) | 01 for its last step | `index.html`, `src/main.ts`, `src/page/`, `src/picture/`, `src/render/`, `docs/picture.md` | done, f746f38 |
 | 04 | Pass or stop | 01, 02, 03 | this folder, `docs/specs/`, `README.md` | after 03 |
