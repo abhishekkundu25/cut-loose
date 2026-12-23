@@ -116,6 +116,21 @@ test("a cut in time saves it, and the tail is eaten", () => {
   expect(only(events, "fed")[0]!.mass).toBeCloseTo(cut!.tail, 6);
 });
 
+test("one is told what a cut has to give up to get beyond the edge, and that is true", () => {
+  const near = (hole: Hole) => {
+    const world = launch(2.3, { hole });
+    while (world.flight!.left > 0.05) world.step(FRAME);
+    return world;
+  };
+  const hole = { ...HOLE, edge: 9 }, share = near(hole).flight!.free!, cuts = Array.from({ length: 30 }, (_, i) => only(swipe(near(hole), i / 30), "cut")[0]).filter((cut) => cut !== undefined);
+  expect(share).toBeGreaterThan(0.25);
+  expect(share).toBeLessThan(0.7);
+  // One point of the jelly more or less, since it is made of some sixty.
+  for (const { tail, high } of cuts) if (Math.abs(tail - share) > 0.04) expect(high > 9, `gives up ${tail}`).toBe(tail > share);
+  expect(near(HOLE).flight!.free).toBe(1);
+  expect(launch(3, { hole }).flight!.free).toBe(1);
+});
+
 test("cutting off the far end is told apart, and so is a swipe at nothing", () => {
   const world = launch(2.6);
   run(world, 0.3);

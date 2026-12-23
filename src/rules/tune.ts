@@ -80,7 +80,7 @@ export function describe(name: string, how: string, reports: readonly Report[], 
   return [
     name.padEnd(18), how.padEnd(18), `${mean(laps).toFixed(1).padStart(5)} ± ${error(laps).toFixed(1)} laps`, (mean(laps) / than).toFixed(2), `(${[0.1, 0.5, 0.9].map((share) => at(laps, share).toFixed(0)).join(" / ")})`.padEnd(15), `${mean(reports.map(({ lasts }) => lasts)).toFixed(0).padStart(3)} s`,
     `cuts ${mean(reports.map(({ cuts }) => cuts.length)).toFixed(1).padStart(4)}`, `every ${[0.1, 0.5, 0.9].map((share) => at(cuts.map(({ after }) => after), share).toFixed(1)).join(" / ")} s`, `high ${[0.5, 0.9].map((share) => at(cuts.map(({ high }) => high), share).toFixed(1)).join(" / ")}`,
-    `mass ${mean(reports.map(({ mass }) => mass)).toFixed(2)}`, `away ${(100 * mean(reports.map(({ away, lasts }) => away / lasts))).toFixed(0)}%`, `late ${ends("late")} small ${ends("small")} far ${ends("far")}${ends("time") ? ` NO END ${ends("time")}` : ""}`,
+    `mass ${mean(reports.map(({ mass }) => mass)).toFixed(2)}`, `free ${((100 * reports.filter(({ holes }) => holes > 0).length) / reports.length).toFixed(0)}% ${mean(reports.map(({ holes }) => holes)).toFixed(2)}`, `away ${(100 * mean(reports.map(({ away, lasts }) => away / lasts))).toFixed(0)}%`, `late ${ends("late")} small ${ends("small")} far ${ends("far")}${ends("time") ? ` NO END ${ends("time")}` : ""}`,
   ].join("  ");
 }
 

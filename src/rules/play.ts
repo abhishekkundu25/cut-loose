@@ -81,7 +81,7 @@ function show(events: readonly GameEvent[]): void {
   pen.textAlign = "center";
   pen.textBaseline = "middle";
   write(String(laps), high / 2, 0.7 * scale, "#fff", 600);
-  write(`best ${rules.records.best.laps}`, high / 2 + 0.45 * scale, 0.22 * scale, "#9aa5c4");
+  write(`best ${rules.memory.laps}`, high / 2 + 0.45 * scale, 0.22 * scale, "#9aa5c4");
   // Below all that flies, if there is room.
   const foot = Math.min(high - 58, high / 2 + 1.12 * NEAREST * scale);
   if (said) write(said, foot, 19, "#ffe2b0");
@@ -95,7 +95,9 @@ function frame(now: number): void {
   last = now;
   bot?.play(world, dt);
   heard = world.step(dt);
-  const { commands, events } = rules.step(dt, heard, world.flight), all = [...heard, ...events];
+  const { commands, events } = rules.step(dt, heard, world.flight);
+  bot?.hear(events);
+  const all = [...heard, ...events];
   for (const command of commands) world.do(command);
   if (over >= 0) over += dt;
   if (bot && over > 2) begin();

@@ -1,136 +1,190 @@
-import type { Command, Flight, GameEvent, MorselId, Rules, Spot } from "../contract.ts";
+import type { Command, Flight, GameEvent, Hole, Memory, Rules, Spot, Wish } from "../contract.ts";
+import { CAUGHT } from "../world/feel.ts";
+import { createMemory, NOTHING, type Keep, type Tally } from "./memory.ts";
+import { nearestOf, type Try } from "./nearest.ts";
 import { random, type Random } from "./random.ts";
-import { createRecords, type Best, type Keep, type Records } from "./records.ts";
-import { TUNING, type Tuning } from "./tuning.ts";
+import { createSky, type Sky } from "./sky.ts";
+import { JELLIES, TUNING, type Tuning } from "./tuning.ts";
+
+type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
 
 /** What the page may look at besides the events. */
 export interface Game extends Rules {
-  readonly records: Records;
+  readonly memory: Memory;
   /** What this run has brought so far. */
-  readonly tally: Best;
+  readonly tally: Tally;
 }
 
-export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
-  const { hole, sweets } = tuning, records = createRecords(keep);
-  let isOn = false, isFresh = false, half: Spot = { x: 1, y: 1 }, dice: Random = random(0), clockwise = true, tally = empty(), commands: Command[] = [], events: GameEvent[] = [];
-  /** What is to be beaten in this run. */
-  let bar = records.best;
-  /** Seconds of the world in this run, when it began, and when the next sweet may come. How fast time runs now. */
-  let time = 0, since = 0, next = 0, pace = 1;
-  /** The sweets that circle now: how far out each does, and at which angle it was at the beginning of the run, or would have been. Sweets so far. */
-  let ring = new Map<MorselId, { readonly out: number; readonly angle: number }>(), ids = 0;
+/** The hole that the jelly flies around now. */
+interface Place {
+  /** Counted from 1. */
+  readonly number: number;
+  readonly hole: Hole;
+  readonly clockwise: boolean;
+  /** So many sweets are within reach, and so fast time runs. */
+  readonly many: number;
+  readonly pace: number;
+}
 
-  /** Only the first time in a run, or every lap after that would be one. */
-  function beat(what: keyof Best, value: number): void {
-    if (records.runs > 0 && value > bar[what]) {
-      events.push({ kind: "record", what, value, before: bar[what] });
-      bar = { ...bar, [what]: Infinity };
-    }
-    tally = { ...tally, [what]: Math.max(tally[what], value) };
+/** What a cut has to give up right now to get away: at least and at most. */
+type Way = Readonly<Pick<Of<"escape">, "least" | "most">>;
+
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
+  const memory = createMemory(keep), { enough, edge, leaves, from } = tuning.escape;
+  let phase: "off" | "flying" | "escaped" | "over" = "off", half: Spot = { x: 1, y: 1 }, dice: Random = random(0), commands: Command[] = [], events: GameEvent[] = [];
+  /** The world still tells of the last jelly in the step in which it gets the commands for a new one. */
+  let isFresh = false;
+  let place: Place = placeOf(1, true), sky: Sky, flavour = "", ids = 0, pace = 1;
+  /** The day whose run this is, and whether it is the go that counts. */
+  let day: string | undefined, counts = false;
+  let tally = NOTHING, tries: Try[] = [];
+  /** Laps around the holes before this one. What is to be beaten in this run. */
+  let base = 0, before = memory.now;
+  /** What the last step has promised: a cut like this gets away. */
+  let way: Way | null = null;
+  /** Of a jelly that got away: what it takes along, and the real seconds until it arrives. */
+  let kept = 0, wait = 0;
+
+  function placeOf(number: number, clockwise: boolean): Place {
+    const { changes } = tuning, times = (what: (typeof changes)[number]) => Array.from({ length: number - 1 }, (_, i) => changes[i % changes.length]).filter((one) => one === what).length;
+    return {
+      number, clockwise: times("around") % 2 === 1 ? !clockwise : clockwise, many: Math.max(1, tuning.sweets.many - times("fewer")), pace: tuning.pace * tuning.faster ** times("faster"),
+      hole: { ...tuning.hole, drain: tuning.hole.drain * tuning.hungrier ** times("hungrier"), edge },
+    };
   }
 
-  const run = (phase: "ready" | "start") => events.push({ kind: "run", phase, score: tally.score, best: records.best.score, laps: tally.laps });
+  /** A new jelly around this hole, in place of whatever was there. */
+  function come(distance: number, mass: number): void {
+    const { hole, clockwise, many } = place;
+    sky = createSky(tuning.sweets, { pull: hole.pull, clockwise, many }, dice, () => ids++);
+    pace = place.pace;
+    commands.push({ kind: "clear" }, { kind: "time", pace, over: 0 }, { kind: "hole", hole, over: 0 }, { kind: "launch", distance, mass, flavour, clockwise }, ...sky.open());
+    [phase, isFresh, way] = ["flying", true, null];
+  }
+
+  /** Records are told when they fall, but not in the very first run, where each of them would fall all the time. */
+  function count(change: Partial<Tally>): void {
+    const was = tally, isFirst = before.runs === 0;
+    tally = { ...tally, ...change };
+    const own = before.jellies[flavour]?.laps ?? 0;
+    // Only the first time in a run. Every lap after that would be one.
+    const falls = (now: number, last: number, bar: number) => !isFirst && now > bar && last <= bar;
+    if (falls(tally.laps, was.laps, before.laps)) events.push({ kind: "record", what: "laps", value: tally.laps, before: before.laps });
+    else if (own > 0 && own < before.laps && falls(tally.laps, was.laps, own)) events.push({ kind: "best", what: "jelly", value: tally.laps, before: own, flavour });
+    if (falls(tally.throw, was.throw, before.throw)) events.push({ kind: "record", what: "throw", value: tally.throw, before: before.throw });
+    if (falls(tally.holes, was.holes, before.holes)) events.push({ kind: "best", what: "holes", value: tally.holes, before: before.holes, flavour });
+    // Less is better.
+    if (tally.late !== null && before.late !== null && falls(-tally.late, -(was.late ?? Infinity), -before.late)) events.push({ kind: "best", what: "late", value: tally.late, before: before.late, flavour });
+  }
+
+  const run = (phase: "ready" | "start") => events.push({ kind: "run", phase, score: 0, best: memory.now.laps, laps: 0, holes: 0, flavour, ...(day !== undefined && { day, counts }) });
 
   function end(why: "late" | "small" | "far"): void {
-    if (!isOn) return;
-    isOn = false;
-    records.add(tally);
+    if (phase !== "flying") return;
+    phase = "over";
+    memory.add(tally, flavour, counts ? day : undefined);
     // Nothing hurries any more.
-    if (pace > tuning.pace) commands.push({ kind: "time", pace: tuning.pace, over: 0.2 });
-    events.push({ kind: "dare", level: 0 }, { kind: "run", phase: "over", score: tally.score, best: records.best.score, laps: tally.laps, why });
-  }
-
-  /** How far something so far out has gone around the hole since the beginning of the run. All go the way of the jelly. */
-  const turned = (out: number) => (clockwise ? -1 : 1) * Math.sqrt(hole.pull / out ** 3) * time;
-  /** How far out a jelly of this mass gets hold of something when it dares. */
-  const reach = (mass: number) => sweets.out * Math.cbrt(mass);
-
-  /** Puts a sweet on a round orbit. */
-  function sweet(angle: number, out: number): void {
-    const x = Math.cos(angle), y = Math.sin(angle), fast = (clockwise ? 1 : -1) * Math.sqrt(hole.pull / out);
-    ring.set(ids, { out, angle: angle - turned(out) });
-    commands.push({ kind: "morsel", id: ids++, at: { x: out * x, y: out * y }, speed: { x: fast * y, y: -fast * x }, mass: sweets.mass, stays: true });
-  }
-
-  /** Where there are the fewest, so that there is something to be reached on every side. */
-  function widest(): number {
-    const all = [...ring.values()].map(({ out, angle }) => (((angle + turned(out)) % TAU) + TAU) % TAU).sort((a, b) => a - b);
-    let wide = 0, middle = dice.between(0, TAU);
-    all.forEach((angle, i) => {
-      const gap = (all[i + 1] ?? all[0]! + TAU) - angle;
-      if (gap > wide) [wide, middle] = [gap, angle + gap / 2];
+    if (pace !== place.pace) commands.push({ kind: "time", pace: (pace = place.pace), over: 0.2 });
+    events.push({ kind: "dare", level: 0 }, { kind: "escape", near: 0, least: 1, most: 0 });
+    events.push({
+      kind: "run", phase, score: tally.laps, best: memory.now.laps, laps: tally.laps, why, holes: tally.holes, flavour, nearest: nearestOf(tally, tries, before, flavour, tuning.escape), ...(day !== undefined && { day, counts }),
     });
-    return middle;
   }
 
-  /** Seconds until the next one may come, by now. */
-  const wait = () => sweets.every + sweets.slower * time;
+  function cut(event: Of<"cut">): void {
+    const { tail, mass, high, gap, left, at } = event, promise = way;
+    // Once the tip is in, it is real seconds that count. Before that they come on top.
+    const seconds = gap > 0 ? left / pace + CAUGHT : left;
+    if (seconds < tuning.close) {
+      events.push({ kind: "close", seconds, at });
+      count({ late: Math.min(tally.late ?? Infinity, seconds) });
+    }
+    // What was promised holds, also if the throw falls short by a little.
+    if (mass >= enough && (high >= edge || (promise && tail >= promise.least))) return escape(event);
+    if (promise) tries.push({ high, mass, gave: tail, needs: promise.least });
+    if (mass < tuning.least) end("small");
+  }
 
-  /** Lets another one come, if it is time for that and there is too little within reach. */
-  function serve({ at, mass }: Flight): void {
-    const out = reach(mass), near = [...ring.values()].filter((one) => one.out < out + sweets.more);
-    if (time < next || near.length >= sweets.many || ring.size >= sweets.most) return;
-    const angle = widest();
-    // Not right into the jelly.
-    if (Math.hypot(out * Math.cos(angle) - at.x, out * Math.sin(angle) - at.y) < 1.2) return;
-    sweet(angle, out);
-    const every = wait();
-    next = time + every;
-    events.push({ kind: "heat", level: 1 - sweets.every / every });
+  function escape({ mass, at }: Of<"cut">): void {
+    const isHome = !((before.jellies[flavour]?.holes ?? 0) > 0 || tally.holes > 0);
+    [phase, kept, wait, way] = ["escaped", mass, leaves, null];
+    events.push({ kind: "dare", level: 0 }, { kind: "escape", near: 0, least: 1, most: 0 });
+    count({ holes: tally.holes + 1 });
+    events.push({ kind: "escaped", at, mass, holes: tally.holes, laps: tally.laps, flavour, isHome });
+  }
+
+  /** The next hole takes it in, with its laps and its jelly. */
+  function arrive(): void {
+    const { changes } = tuning, number = place.number + 1;
+    place = placeOf(number, dice.chance(0.5));
+    base = tally.laps;
+    come(dice.between(tuning.distance.from, tuning.distance.to), Math.max(kept, tuning.escape.heals));
+    events.push({ kind: "arrived", number, change: changes[(number - 2) % changes.length]!, hunger: 1 - 0.8 ** (number - 1), laps: base });
+  }
+
+  /** Tells how near it is to getting away. Only a whole jelly can, and only near the hole, so only then the world is asked. */
+  function look(flight: Flight): void {
+    const most = 1 - enough / flight.mass, isLarge = flight.mass >= from, isSoon = isLarge && flight.gap < 1 && flight.stretch > 1.25, least = isSoon ? (flight.free ?? 1) : 1;
+    way = isLarge && least <= most ? { least, most } : null;
+    events.push({ kind: "escape", near: way ? 1 : isLarge ? 0.2 + 0.79 * clamp(1 - (least - most) / 0.25, 0, 1) : 0, least, most: Math.max(0, most) });
   }
 
   /** Nobody waits for a jelly that is out of sight. */
   function hurry({ at }: Flight): void {
-    const out = Math.max(Math.abs(at.x) / half.x, Math.abs(at.y) / half.y), wanted = Math.min(tuning.hurry, tuning.pace * Math.max(1, out * out));
+    const out = Math.max(Math.abs(at.x) / half.x, Math.abs(at.y) / half.y), wanted = Math.min(tuning.hurry, place.pace * Math.max(1, out * out));
     if (Math.abs(wanted / pace - 1) < 0.02) return;
     pace = wanted;
     commands.push({ kind: "time", pace, over: 0.15 });
   }
 
+  function fly(dt: number, happened: readonly GameEvent[], flight: Flight | null): void {
+    sky.hear(dt * pace, happened);
+    for (const event of happened) {
+      if (event.kind === "lap") count({ laps: base + event.laps });
+      else if (event.kind === "top") count({ throw: Math.max(tally.throw, event.high) });
+      else if (event.kind === "cut") cut(event);
+      else if (event.kind === "swallowed") end(event.mass < tuning.small ? "small" : "late");
+    }
+    if (phase !== "flying" || !flight) return;
+    if (Math.hypot(flight.at.x, flight.at.y) > tuning.gone) return end("far");
+    const sweets = sky.serve(flight);
+    commands.push(...sweets);
+    if (sweets.length) events.push({ kind: "heat", level: sky.heat });
+    events.push({ kind: "dare", level: Math.max(0, 1 - flight.left / tuning.near) });
+    look(flight);
+    hurry(flight);
+  }
+
   return {
-    records,
+    get memory() {
+      return memory.now;
+    },
     get tally() {
       return tally;
     },
-    start(seed, size) {
-      [isOn, isFresh, half, dice, tally, bar, events] = [true, true, size, random(seed), empty(), records.best, []];
-      [clockwise, ring, time, since, next, pace] = [dice.chance(0.5), new Map(), 0, 0, 0, tuning.pace];
-      commands = [{ kind: "clear" }, { kind: "time", pace, over: 0 }, { kind: "hole", hole, over: 0 }, { kind: "launch", distance: dice.between(tuning.distance.from, tuning.distance.to), mass: 1, flavour: "", clockwise }];
-      // The jelly comes in at the top, between two of them, or it would eat one before it needs any.
-      for (let i = 0; i < sweets.many; i++) sweet(Math.PI / 2 + (TAU * (i + 0.5 + dice.between(-0.15, 0.15))) / sweets.many, sweets.out);
+    start(seed, size, wish: Wish = {}) {
+      day = wish.day;
+      counts = day !== undefined && memory.now.day?.day !== day;
+      // The run of a day is the same for everybody, so nothing in it may hang on who plays or how often.
+      const own = day === undefined ? [seed] : [...day].map((letter) => letter.charCodeAt(0)), isFirst = memory.now.runs === 0 && day === undefined, round = Math.floor(memory.now.runs / JELLIES.length);
+      [half, dice, commands, events, tally, tries, before, base, ids] = [size, random(...own), [], [], NOTHING, [], memory.now, 0, 0];
+      // Each jelly comes once before any comes again.
+      flavour = wish.flavour ?? (day === undefined ? random(31, round).shuffle(JELLIES)[memory.now.runs % JELLIES.length]! : dice.pick(JELLIES));
+      place = placeOf(1, dice.chance(0.5));
+      const distance = dice.between(tuning.distance.from, tuning.distance.to);
+      come(isFirst ? tuning.distance.first : distance, tuning.mass);
       run("ready");
       run("start");
     },
-    step(dt, happened, seen) {
-      // What the world still tells of the last jelly does not count for the new one, which comes with the commands of this step.
-      const news = isOn && !isFresh ? happened : [], flight = isFresh ? null : seen;
-      isFresh = false;
-      time += dt * pace;
-      for (const event of news) {
-        if (event.kind === "launched") since = event.time;
-        // The picture can slow the world down on its own, so its events know better what time it is.
-        if ("time" in event) time = event.time - since;
-        if (event.kind === "ate") {
-          next = Math.max(next, time + wait());
-          ring.delete(event.id);
-        } else if (event.kind === "lap") (beat("laps", event.laps), beat("score", event.laps));
-        else if (event.kind === "top") beat("throw", event.high);
-        else if (event.kind === "cut" && event.mass < tuning.least) end("small");
-        else if (event.kind === "swallowed") end(event.mass < tuning.small ? "small" : "late");
-      }
-      if (isOn) {
-        if (flight) {
-          serve(flight);
-          events.push({ kind: "dare", level: Math.max(0, 1 - flight.left / tuning.near) });
-          if (Math.hypot(flight.at.x, flight.at.y) > tuning.gone) end("far");
-          else hurry(flight);
-        }
-      }
+    step(dt, happened, flight) {
+      if (isFresh) isFresh = false;
+      else if (phase === "flying") fly(dt, happened, flight);
+      else if (phase === "escaped" && (wait -= dt) <= 0) arrive();
       const out = { commands, events };
       [commands, events] = [[], []];
       return out;
     },
   };
 }
-
-const TAU = 2 * Math.PI, empty = (): Best => ({ score: 0, laps: 0, throw: 0 });

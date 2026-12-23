@@ -6,7 +6,7 @@ import { random } from "./random.ts";
 import { createRules } from "./rules.ts";
 import { PICTURES, playRun } from "./runs.ts";
 
-const FRAME = 1 / 60, RUNS = 20, LONGEST = 150;
+const FRAME = 1 / 60, RUNS = 24, LONGEST = 150;
 const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const seeds = Array.from({ length: RUNS }, (_, i) => 500 + i), { average, beginner } = HANDS.mouse;
 const laps = (nerve: Nerve, hand: Hand = average) => mean(seeds.map((seed) => playRun(createPlayer(hand, nerve, random(seed, 7)), seed, { longest: LONGEST }).laps));
@@ -37,15 +37,21 @@ describe("daring well is the best way to play", () => {
   }, 30_000);
 });
 
-/** How a run goes that begins with so much of a jelly, until it is over or `until` says so. */
-function follow(hand: Hand, seed: number, mass: number, until: (heard: readonly GameEvent[], mass: number) => boolean): boolean {
+it("one who goes for the edge gets away now and then, and one who cuts early never does", () => {
+  const part = (nerve: Nerve) => mean(seeds.map((seed) => (playRun(createPlayer(average, nerve, random(seed, 7)), seed, { longest: LONGEST }).holes > 0 ? 1 : 0)));
+  expect(part({ ...DARES, free: 0 })).toBeGreaterThan(0.1);
+  expect(part({ by: "stretch", at: 1.25, takes: 0.4 })).toBeLessThan(0.1);
+}, 30_000);
+
+/** Whether something happens in a run before it is over. */
+function follow(hand: Hand, seed: number, until: (heard: readonly GameEvent[]) => boolean): boolean {
   const world = createFlatWorld(PICTURES.computer), rules = createRules(), player = createPlayer(hand, DARES, random(seed, 7));
   rules.start(seed, PICTURES.computer);
   for (let time = 0; time < 90; time += FRAME) {
     player.play(world, FRAME);
     const heard = world.step(FRAME), { commands, events } = rules.step(FRAME, heard, world.flight);
-    for (const command of commands) world.do(command.kind === "launch" ? { ...command, mass } : command);
-    if (until(heard, world.flight?.mass ?? 0)) return true;
+    for (const command of commands) world.do(command);
+    if (until(heard)) return true;
     if (events.some((event) => event.kind === "run" && event.phase === "over")) return false;
   }
   return false;
@@ -54,10 +60,18 @@ const part = (tries: number, works: (seed: number) => boolean) => Array.from({ l
 
 describe("for a beginner", () => {
   it("the first cut nearly always throws the jelly", () => {
-    expect(part(60, (seed) => follow(beginner, seed, 1, (heard) => heard.some(({ kind }) => kind === "top")))).toBeGreaterThan(0.85);
+    expect(part(60, (seed) => follow(beginner, seed, (heard) => heard.some(({ kind }) => kind === "top")))).toBeGreaterThan(0.85);
   });
 
-  it("no size is hopeless: also from a third of a jelly one can get large again", () => {
-    for (const mass of [0.5, 0.33]) expect(part(80, (seed) => follow(beginner, seed, mass, (_, now) => now >= 0.6)), `from ${mass}`).toBeGreaterThan(0.3);
-  });
+  it("no size is hopeless: also one that was cut to a third often gets large again", () => {
+    let small = 0, large = 0;
+    for (let seed = 0; seed < 100; seed++) {
+      const { cuts } = playRun(createPlayer(beginner, DARES, random(seed, 7)), seed, { longest: LONGEST }), k = cuts.findIndex(({ mass }) => mass < 0.35 && mass > 0.2);
+      if (k < 0) continue;
+      small++;
+      if (cuts.slice(k + 1).some(({ mass, tail }) => mass / (1 - tail) > 0.6)) large++;
+    }
+    expect(small).toBeGreaterThan(50);
+    expect(large / small).toBeGreaterThan(0.3);
+  }, 30_000);
 });

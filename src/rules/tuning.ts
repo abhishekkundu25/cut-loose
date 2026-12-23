@@ -1,11 +1,17 @@
 /** Every number of the rules. docs/rules.md says why they are so, and `node src/rules/tune.ts` what they do. */
+import type { Change } from "../contract.ts";
 import { HOLE, LAUNCH } from "../world/feel.ts";
 
 export const TUNING = {
-  /** As the search in docs/world.md found it. The softness of the jelly belongs to it. */
+  /** The first one, as the search in docs/world.md found it. The softness of the jelly belongs to it. */
   hole: HOLE,
-  /** Where a jelly comes into its first orbit. It differs from run to run, so that nobody learns it by heart, and leaves four to six seconds until the first cut has to be made. */
-  distance: { from: LAUNCH + 0.1, to: LAUNCH + 0.4 },
+  /** So much of a whole jelly comes in. It has to eat before it is large enough to get away. */
+  mass: 0.7,
+  /**
+   * Where a jelly comes into its first orbit. It differs from run to run, so that nobody learns it by heart. In the very first
+   * run it is nearer to the hole, since the page runs at half speed there.
+   */
+  distance: { first: LAUNCH - 0.15, from: LAUNCH - 0.05, to: LAUNCH + 0.15 },
   /** What gives a jelly back what it was cut off. They circle far out until somebody eats them, so that one sees what a daring throw reaches and a small one does not. */
   sweets: {
     /** So many are within reach, and never more than so many in sight, or they would hide the way of a throw. */
@@ -18,9 +24,20 @@ export const TUNING = {
      * as within reach too.
      */
     out: 3.7, more: 0.3,
-    /** Seconds from when one was eaten until another comes, at the beginning, and how much longer that gets in each second of a run. This is what makes a run hard. */
+    /** Seconds from when one was eaten until another comes, at the beginning, and how much longer that gets in each second around a hole. This is what makes it hard. */
     every: 2, slower: 0.06,
   },
+  /** A jelly that is thrown beyond the edge with enough left gets away. */
+  escape: {
+    /** How far out it is, in metres, what has to be left, and how large the jelly has to be before the cut, in parts of a whole one. */
+    edge: 9, enough: 0.5, from: 0.95,
+    /** Real seconds from the cut until it is at the next hole, and how large it is by then at least. */
+    leaves: 3.4, heals: 1,
+  },
+  /** What is new at each hole after the first, in this order and then from the beginning. It adds up. */
+  changes: ["hungrier", "around", "fewer", "faster"] as readonly Change[],
+  /** How many times stronger the drain of a hungrier one is, and how many times as fast time runs at a faster one. */
+  hungrier: 1.2, faster: 1.1,
   /** How fast time runs. With 1 there would be a cut every six or seven seconds, which is too slow for a game. */
   pace: 1.4,
   /** Out of the picture time runs faster by the square of how far out the jelly is, so that nobody waits. But never faster than this. */
@@ -31,7 +48,10 @@ export const TUNING = {
   least: 0.2,
   /** One that is smaller than this when it falls in was too small to be thrown, and did not wait too long. */
   small: 0.3,
-  /** So many seconds before the end the danger begins to be felt. */
-  near: 2,
+  /** So many seconds before the end the danger begins to be felt, and a cut with fewer real seconds left than `close` was one at the last moment. */
+  near: 2, close: 0.3,
 };
 export type Tuning = typeof TUNING;
+
+/** All jellies there are, by their names in src/render/flavours.ts. */
+export const JELLIES = ["melon", "kiwi", "orange", "dragon", "rainbow", "marble", "galaxy", "mint", "lollipop", "egg", "soda", "duo", "strawberry"] as const;

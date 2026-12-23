@@ -3,7 +3,7 @@
  * where. What they see is a little wrong, and their hand is off in time and place. These are guesses about people, not
  * measurements.
  */
-import type { Flight, Spot, World } from "../contract.ts";
+import type { Flight, GameEvent, Spot, World } from "../contract.ts";
 import type { Random } from "./random.ts";
 
 export interface Hand {
@@ -47,9 +47,13 @@ export interface Nerve {
   readonly takes: number;
   /** The same for a jelly that is nearly gone, since a small one is thrown less. In between it takes something in between. */
   readonly small?: number;
+  /** Goes for the escape whenever the jelly is large enough: cuts when the tip is so near to the rim, and gives up what the rules say. */
+  readonly free?: number;
 }
 
 export interface Player {
+  /** What the rules tell everybody. */
+  hear(events: readonly GameEvent[]): void;
   /** Moves the blade for the next `dt` seconds. */
   play(world: World, dt: number): void;
 }
@@ -59,8 +63,21 @@ const SWIPE = 0.13, LONG = 2.6;
 /** The far end has to be this much farther from the hole than the tip, in lengths of the jelly, or one sees no tail. */
 const POINTS = 0.6;
 
+/** Where along a drawn out ball a cut goes that gives up this part of it, from the tip on. */
+function lengthFor(share: number): number {
+  let low = 0, high = 1;
+  for (let i = 0; i < 20; i++) {
+    const at = (low + high) / 2;
+    if (at * at * (3 - 2 * at) < share) low = at;
+    else high = at;
+  }
+  return low;
+}
+
 export function createPlayer(hand: Hand, nerve: Nerve, dice: Random): Player {
   let clock = 0, last = 0, lapped = 0, rests = 0, before: Pick<Flight, "at" | "gap" | "laps"> | null = null, closes = 0, seen = Infinity, stroke: { from: Spot; to: Spot; time: number } | null = null;
+  /** What a cut has to give up to get away, or 0 while the jelly is too small for that. */
+  let needs = 0;
   /** It was thrown, and has not cut at the farthest point yet. */
   let flies = false;
   /** How wrong it is this time. */
@@ -81,8 +98,9 @@ export function createPlayer(hand: Hand, nerve: Nerve, dice: Random): Player {
       flies = false;
       return true;
     }
-    if (nerve.by === "stretch") return stretch * error.sees >= nerve.at;
-    const isNear = (gap - closes * ahead) * error.sees <= nerve.at;
+    const wants = nerve.free !== undefined && needs > 0 ? nerve.free : nerve.at;
+    if (nerve.by === "stretch" && wants === nerve.at) return stretch * error.sees >= nerve.at;
+    const isNear = (gap - closes * ahead) * error.sees <= wants;
     flies ||= isNear;
     return isNear;
   }
@@ -92,7 +110,7 @@ export function createPlayer(hand: Hand, nerve: Nerve, dice: Random): Player {
     const ahead = SWIPE / 2, r2 = at.x ** 2 + at.y ** 2, turn = ((at.x * speed.y - at.y * speed.x) / r2) * ahead, cos = Math.cos(turn), sin = Math.sin(turn), out = 1 + ((at.x * speed.x + at.y * speed.y) / r2) * ahead;
     const spin = ({ x, y }: Spot): Spot => ({ x: out * (x * cos - y * sin), y: out * (x * sin + y * cos) }), middle = spin(at), end = spin(tip);
     const dx = middle.x - end.x, dy = middle.y - end.y, long = Math.hypot(dx, dy) || 1, ax = dx / long, ay = dy / long, side = dice.chance(0.5) ? 1 : -1;
-    const far = 2 * long * (nerve.takes + ((nerve.small ?? nerve.takes) - nerve.takes) * (1 - mass)), spot = (t: number): Spot => {
+    const takes = nerve.free !== undefined && needs > 0 ? lengthFor(needs) : nerve.takes + ((nerve.small ?? nerve.takes) - nerve.takes) * (1 - mass), far = 2 * long * takes, spot = (t: number): Spot => {
       const place = far + Math.SQRT2 * hand.off * dice.normal();
       return { x: end.x + place * ax - side * t * ay, y: end.y + place * ay + side * t * ax };
     };
@@ -100,6 +118,10 @@ export function createPlayer(hand: Hand, nerve: Nerve, dice: Random): Player {
   }
 
   return {
+    hear(events) {
+      // The middle of what does it. Before that is known, a little less than the most.
+      for (const event of events) if (event.kind === "escape") needs = event.near === 1 ? (event.least + event.most) / 2 : event.near > 0 ? event.most - 0.01 : 0;
+    },
     play(world, dt) {
       const { flight } = world;
       clock += dt;
@@ -143,6 +165,7 @@ export function createScribbler(dice: Random): Player {
     return { x: u * Math.cos(tilt) - v * Math.sin(tilt), y: u * Math.sin(tilt) + v * Math.cos(tilt) };
   };
   return {
+    hear() {},
     play(world, dt) {
       const turn = Math.floor((t * FAST) / Math.PI);
       if (turn > stroke) {

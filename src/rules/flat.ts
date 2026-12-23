@@ -63,7 +63,9 @@ const AHEAD = 4, FARTHEST = 20;
 const NEAR = 0.05, ENOUGH = 0.6;
 /** When less than this stays outside, it was the far end that was cut off. */
 const LEAST_KEPT = 0.25;
-/** As in the real world: what is inside of the rim sinks this fast, what hangs on it loses its way, and after so long nothing can be saved. */
+/** Giving up more than this sets nobody free that anybody would want to be. And when a throw is so far on its way to the edge it flies as a point. */
+const MOST_FREE = 0.7, OUT = 0.42;
+/** As in the real world: what is inside of the rim sinks this fast, what hangs on it loses its way, and after so many real seconds nothing can be saved. */
 const SINK = 7, REEL = 14, HELD = 0.15;
 
 export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
@@ -76,6 +78,8 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
   let thrown: "no" | "cut" | "rises" = "no";
   /** Flies ahead of the jelly as if nobody cut any more. */
   let ghost: Ghost | null = null;
+  /** The share that had to go in the frame before to set the jelly free, or 0. */
+  let free = 0;
   let stroke = 0, blade: Spot | null = null, went = 0, hits = 0, clock = 0;
   /** Where the blade came into the jelly, seen from the middle of that, and when. */
   let entry: (Spot & { readonly at: number }) | null = null;
@@ -96,18 +100,48 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
 
   const ghostOf = (one: Lump): Ghost => ({ lump: { ...one, x: one.x.slice(), v: one.v.slice() }, time });
 
-  /** Lets a ghost fly on for a moment. Returns whether it still flies. */
+  /** Lets a ghost fly on for a moment. Returns whether it still flies, and the hole has not got hold of it. */
   function haunt(ghost: Ghost): boolean {
-    if (ghost.lump.held > HELD) return false;
+    if (ghost.lump.held > 0) return false;
     move(ghost.lump, holeAt(ghost.time), stuff, STEP);
     ghost.time += STEP;
     return true;
   }
 
+  /** As the real world tells it: until the tip touches the rim, and from then on for how long a cut still counts. */
   function left(): number {
-    if (!ghost) return Infinity;
+    if (!ghost || !jelly) return Infinity;
+    if (jelly.held > 0) return Math.max(0, HELD - jelly.held / pace);
     while (ghost.time < time + AHEAD && haunt(ghost));
-    return ghost.lump.held > HELD ? Math.max(0, ghost.time - time) : Infinity;
+    return ghost.lump.held > 0 ? Math.max(0, ghost.time - time) : Infinity;
+  }
+
+  /** Whether what is left after a cut that gives up so many points, `order` from the tip on, gets beyond the edge. */
+  function reaches(one: Lump, order: readonly number[], many: number, edge: number): boolean {
+    const gone = new Set(order.slice(0, many)), flies = ghostOf(part(one, (i) => !gone.has(i)));
+    flies.lump.held = 0;
+    let last = far(middle(flies.lump.x));
+    while (flies.time < time + AHEAD && haunt(flies)) {
+      const at = middle(flies.lump.x), now = far(at);
+      if (now > OUT * edge && now > last) return orbitTop(at, middle(flies.lump.v), holeAt(time).pull) > edge;
+      last = now;
+    }
+    return false;
+  }
+
+  function freeShare(one: Lump): number {
+    const { edge = Infinity } = holeAt(time), { x } = one, at = middle(x), { near } = ends(one), many = x.length / 2, ax = at.x - x[near]!, ay = at.y - x[near + 1]!;
+    if (edge === Infinity) return 1;
+    const order = Array.from({ length: many }, (_, i) => 2 * i).sort((a, b) => ax * (x[a]! - x[b]!) + ay * (x[a + 1]! - x[b + 1]!)), most = Math.floor(MOST_FREE * many);
+    let [low, high] = free ? [Math.max(0, Math.round((free - 0.07) * many)), Math.min(most, Math.round((free + 0.03) * many))] : [0, most];
+    if (free && !reaches(one, order, high, edge)) [low, high] = [high, most];
+    if (high >= most && !reaches(one, order, most, edge)) return (free = 0), 1;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (reaches(one, order, middle, edge)) high = middle;
+      else low = middle;
+    }
+    return (free = high / many);
   }
 
   /**
@@ -137,6 +171,9 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       // Worked out only for those who ask.
       get left() {
         return left();
+      },
+      get free() {
+        return jelly ? freeShare(jelly) : 1;
       },
     };
   }
@@ -262,7 +299,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       thrown = "no";
       events.push({ kind: "top", time, at, high: before });
     }
-    if (jelly.held < HELD) return;
+    if (jelly.held < HELD * pace) return;
     events.push({ kind: "swallowed", time, at, mass });
     tails.push({ ...jelly, mass });
     jelly = ghost = null;
@@ -337,6 +374,12 @@ interface Ghost {
 }
 
 const far = ({ x, y }: Spot): number => Math.hypot(x, y);
+
+/** The farthest point of the orbit of something that is here and this fast. */
+function orbitTop({ x, y }: Spot, { x: vx, y: vy }: Spot, pull: number): number {
+  const energy = (vx * vx + vy * vy) / 2 - pull / Math.hypot(x, y), spin = x * vy - y * vx;
+  return energy < 0 ? (-pull / (2 * energy)) * (1 + Math.sqrt(Math.max(0, 1 + (2 * energy * spin * spin) / (pull * pull)))) : Infinity;
+}
 
 function middle(list: Float64Array): Spot {
   let x = 0, y = 0;
