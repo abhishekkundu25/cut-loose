@@ -169,8 +169,8 @@ void main() {
   light += uFresh * front.z * edge * vec3(2.6, 1.7, 0.8);
   // What was given up has no light of its own any more.
   light = mix(luminance(light) * vec3(0.30, 0.17, 0.15) + 0.5 * fire * absorb, light, front.z);
-  // Light that comes from close to the hole gets red and faint.
-  float deep = smoothstep(0.0, 1.1, away / uRim - 1.0);
-  light *= mix(vec3(0.95, 0.20, 0.05), vec3(1.0), deep) * mix(0.55, 1.0, deep);
+  // Close to the hole it gets red and hot, so that one sees by its tip how near the end is.
+  float cool = smoothstep(0.0, 1.0, away / uRim - 1.0), hot = pow(near, 4.5);
+  light = light * mix(vec3(1.0, 0.34, 0.10), vec3(1.0), cool) + uFire * hot * (0.15 + 1.7 * turned * turned) * front.z;
   outColor = developed(max(light, 0.0));
 }
