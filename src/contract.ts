@@ -89,7 +89,15 @@ export type GameEvent =
   | { readonly kind: "ate"; readonly time: number; readonly id: MorselId; readonly at: Spot; readonly mass: number }
   | { readonly kind: "swallowed"; readonly time: number; readonly at: Spot; readonly mass: number }
   /** From the rules. */
-  | { readonly kind: "run"; readonly phase: "ready" | "start" | "over"; readonly score: number; readonly best: number; readonly laps: number }
+  | {
+      readonly kind: "run";
+      readonly phase: "ready" | "start" | "over";
+      readonly score: number;
+      readonly best: number;
+      readonly laps: number;
+      /** Why it is over: the cut came too late, the jelly had got too small to be thrown, or it flew away for good. */
+      readonly why?: "late" | "small" | "far";
+    }
   | { readonly kind: "score"; readonly score: number; readonly gain: number; readonly at: Spot; readonly word: string | null }
   | { readonly kind: "record"; readonly what: "score" | "laps" | "throw"; readonly value: number; readonly before: number }
   /** 0 to 1: how near the end is. Music, light and heartbeat follow it. */
