@@ -73,5 +73,7 @@ export const END = { grips: 0.15, winds: 0.62, flash: 5.5, bursts: 0.24 } as con
 /** How dark it gets after that, how soon, and how soon it is light again. */
 export const GLOOM = { deep: 0.62, falls: 3, comes: 12 } as const;
 
-/** Metres in a second by which the sky goes by. Only what is behind the hole moves, and that shows how the hole bends it. */
-export const DRIFT = { x: 0.055, y: 0.021 } as const;
+/** The sky goes to and fro by so many metres, in so many seconds. Only what is behind the hole moves, and that shows how the hole bends it. */
+export const DRIFT = { far: 0.7, x: 71, y: 103 } as const;
+/** After so many laps one gets to another place. */
+export const TRAVELS = 4;

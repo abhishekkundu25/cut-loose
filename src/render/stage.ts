@@ -10,6 +10,7 @@ import type { Look } from "./look";
 import { Overlay, SWEETS } from "./overlay";
 import { drawsFloats, floatTarget, ScreenPass, shader, type Uniforms } from "./passes";
 import { paths } from "./paths";
+import { PAINTING, Places } from "./places";
 import toneChunk from "./shaders/tone.glsl?raw";
 import faceChunk from "./shaders/face.glsl?raw";
 import discChunk from "./shaders/disc.glsl?raw";
@@ -30,6 +31,9 @@ import developFragment from "./shaders/develop.frag.glsl?raw";
 export interface Mood {
   /** Seconds, for all that moves by itself. */
   clock: number;
+  /** Which of the far skies one sees, from 0 to PLACES - 1, and which one comes after that, so that it can be painted in good time. */
+  place: number;
+  next: number;
   /** How far the sky has gone by, in metres. What flies stays where it is, or nobody could aim. */
   readonly drift: THREE.Vector2;
   /** How far the hole reaches, in metres. What comes nearer is not seen any more. */
@@ -157,7 +161,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const mist = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const slices = new THREE.WebGLRenderTarget(COLUMNS * SLICE, COLUMNS * SLICE, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const mood: Mood = {
-    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(0, 0, 0, 0), auraColor: new THREE.Color(0), danger: 0, stretch: 0, flash: 0, gloom: 0,
+    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(0, 0, 0, 0), auraColor: new THREE.Color(0), danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
     meals: Array.from({ length: MEALS }, () => ({ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) })),
   };
@@ -166,7 +170,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   jelly.add(herd.mesh);
 
   const half = new THREE.Vector2(1, 1);
-  let moved = true, detail: number = DETAILS[0], screen: Parameters<Stage["resize"]> = [1, 1, 1];
+  let moved = true, isOther = false, detail: number = DETAILS[0], screen: Parameters<Stage["resize"]> = [1, 1, 1];
   const governor = new Governor<number>(DETAILS, PATIENCE);
   let isFree = true;
   const faces = () => floatTarget({ depthBuffer: true, count: 2, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -174,7 +178,9 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   /** From a quarter of the size on. */
   const bloom = Array.from({ length: 4 }, () => floatTarget());
 
+  const places = new Places({ value: half }, { value: mist.texture });
   const shared = {
+    ...places.uniforms,
     uHalf: { value: half }, uPoint: { value: 0.01 }, uDot: { value: 0.01 }, uClock: { value: 0 }, uDrift: { value: mood.drift }, uWave: { value: mood.wave },
     uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uDanger: { value: 0 }, uStretch: { value: 0 }, uFlash: { value: 0 }, uFire: { value: FIRE.clone() },
     uPaths: { value: light }, uLean: { value: new THREE.Vector4() }, uMeals: { value: mood.meals.map(() => new THREE.Vector4()) }, uMealColor: { value: mood.meals.map(({ color }) => color) },
@@ -191,7 +197,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const face = (side: THREE.Side, defines: Record<string, number> = {}) => shader({ vertex: facesVertex, fragment: `${faceChunk}\n${facesFragment}`, uniforms: shared, defines: { BODIES, ...defines }, side });
   const nearSide = face(THREE.FrontSide), farSide = face(THREE.BackSide, { BACK: 1 });
   const add = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
-  const defines = { LAMPS, MEALS, MEDIA: FLAVOURS.length, COLUMNS, WIDE };
+  const defines = { LAMPS, MEALS, MEDIA: FLAVOURS.length, COLUMNS, WIDE, ...PAINTING };
   const inside = new ScreenPass(slicesFragment, { uSlices: { value: FLAVOURS.map(({ slice }) => slice) } }, { defines });
   const sky = new ScreenPass([toneChunk, discChunk, skyChunk, skyFragment].join("\n"), shared, { defines });
   const body = new ScreenPass(["uniform float uSize; // metres", toneChunk, faceChunk, discChunk, skyChunk, lightChunk, jellyFragment].join("\n"), shared, { defines });
@@ -207,7 +213,9 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     if (canvas.width !== wide || canvas.height !== high) renderer.setSize(wide, high, false);
     screenPixels.value.set(wide, high);
     Object.assign(canvas.style, { width: `${width}px`, height: `${height}px` });
+    const before = half.x / half.y;
     half.set((eye * REACH * width) / least, (eye * REACH * height) / least);
+    isOther ||= Math.abs(half.x / half.y / before - 1) > 0.02;
     camera.aspect = width / height;
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(half.y / eye));
     camera.updateProjectionMatrix();
@@ -365,6 +373,10 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     shared.uStretch.value = stretch;
     shared.uFlash.value = flash;
     shared.uGloom.value = gloom;
+    // Another form of the picture, for which it is painted otherwise.
+    if (isOther) places.open(renderer, mood.place, BEND * rim);
+    else places.go(renderer, dt, mood.place, mood.next);
+    isOther = false;
     peel(front, nearSide, NOTHING_IN_FRONT);
     peel(back, farSide, -NOTHING_IN_FRONT);
     sky.draw(renderer, picture);
@@ -391,12 +403,13 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       herd.mesh.material = material;
       wait.push(renderer.compileAsync(jelly, camera));
     }
-    for (const { scene } of [room.pass, clouds, inside, sky, body, bloomDown, bloomUp, develop, overlay]) wait.push(renderer.compileAsync(scene, camera));
+    for (const { scene } of [room.pass, clouds, inside, places.pass, sky, body, bloomDown, bloomUp, develop, overlay]) wait.push(renderer.compileAsync(scene, camera));
     await Promise.all(wait);
     if (renderer.getContext().isContextLost()) return;
     room.draw(renderer);
     clouds.draw(renderer, mist);
     inside.draw(renderer, slices);
+    places.open(renderer, mood.place, BEND * mood.rim);
     isAlive = true;
   }
   const lose = () => void (isAlive = false), restore = () => void start();
@@ -448,7 +461,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       lose();
       canvas.removeEventListener("webglcontextlost", lose);
       canvas.removeEventListener("webglcontextrestored", restore);
-      for (const one of [herd, overlay, nearSide, farSide, room, clouds, inside, sky, body, bloomDown, bloomUp, develop, mist, slices, light, front, back, picture, ...bloom, renderer]) one.dispose();
+      for (const one of [herd, overlay, nearSide, farSide, room, clouds, inside, places, sky, body, bloomDown, bloomUp, develop, mist, slices, light, front, back, picture, ...bloom, renderer]) one.dispose();
     },
   };
 }

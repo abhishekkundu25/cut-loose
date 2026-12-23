@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Flight, GameEvent, Listener, Spot, World } from "../contract.ts";
 import { FLAVOURS, Light, type Flavour, type Stage } from "../render/index.ts";
 import { PAST, STEPS } from "../render/overlay.ts";
+import { PLACES } from "../render/places.ts";
 import { Drop, Drops } from "./drops.ts";
 import * as feel from "./feel.ts";
 import { Trail } from "./trail.ts";
@@ -132,6 +133,7 @@ class Show implements Picture {
         this.isGone = this.isOver = false;
         mood.torn = 0;
         this.stage.welcome();
+        this.travel(0);
         for (const meal of mood.meals) meal.age = Infinity;
         return;
       case "cut":
@@ -146,11 +148,15 @@ class Show implements Picture {
         return;
       case "lap":
         this.flare = Math.max(this.flare, feel.FLARE.lap);
+        this.travel(event.laps);
         return;
       case "swallowed":
         return this.lose(event);
       case "run":
-        if (event.phase !== "over" || this.lost < Infinity) return;
+        if (event.phase !== "over") return;
+        // The next run begins where they all do.
+        mood.next = 0;
+        if (this.lost < Infinity) return;
         if (event.why === "far") return this.twinkle();
         this.bursts = feel.END.bursts;
         return;
@@ -320,6 +326,14 @@ class Show implements Picture {
     this.isThrown = false;
   }
 
+  /** Every few laps one gets to another place, which spreads out from the hole. */
+  private travel(laps: number): void {
+    const { mood } = this.stage, place = Math.floor(laps / feel.TRAVELS) % PLACES;
+    if (place !== mood.place && laps > 0) this.shake({ x: 0, y: 0 }, feel.WAVE.fed);
+    mood.place = place;
+    mood.next = (place + 1) % PLACES;
+  }
+
   /** A wave goes through space and moves the stars by so many metres, unless there still is a stronger one. */
   private shake({ x, y }: Spot, much: number): void {
     const { wave } = this.stage.mood;
@@ -338,7 +352,7 @@ class Show implements Picture {
     const { stage: { mood, overlay }, trail, world, still, drops, flight } = this, { hole } = world;
     this.since += dt;
     mood.clock += dt;
-    if (!still) (mood.drift.x += feel.DRIFT.x * dt), (mood.drift.y += feel.DRIFT.y * dt);
+    if (!still) mood.drift.set(feel.DRIFT.far * Math.sin((6.283 * mood.clock) / feel.DRIFT.x), feel.DRIFT.far * Math.sin((6.283 * mood.clock) / feel.DRIFT.y));
     if (flight) mood.turn = flight.at.x * flight.speed.y > flight.at.y * flight.speed.x ? 1 : -1;
     mood.lean.set(feel.LEAN.back, -feel.LEAN.line * mood.turn);
     for (const meal of mood.meals) meal.age += gone;

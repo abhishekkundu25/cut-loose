@@ -8,6 +8,9 @@ uniform vec2 uDrift; // how far the sky has gone by, in metres
 uniform vec4 uWave; // space that shakes: where from, how far that has got, and how many metres it moves what one sees
 uniform float uFlare; // how much brighter than usual all shines that is next to the hole
 uniform float uStretch; // 0 to 1: how far the stars are drawn out, away from the hole
+uniform sampler2D uSky; // the place where one is, see places.ts
+uniform sampler2D uNext; // the next one
+uniform float uSpread; // how far from the hole that is seen already
 
 vec2 hash22(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -29,6 +32,12 @@ vec3 starsAt(vec2 from, vec2 out2, vec2 flat2, float cell, float share, float mo
   return light * mix(vec3(0.55, 0.74, 1.0), vec3(1.0, 0.78, 0.58), g.x * g.x);
 }
 
+// A painted sky, at a place of it in metres, and how much one sees of the stars there.
+vec4 farAt(sampler2D sky, vec2 at, float fine) {
+  vec4 root = textureLod(sky, at / (2.0 * REACHES) + 0.5, fine);
+  return vec4(root.rgb * root.rgb, root.a);
+}
+
 // What one sees at a place in metres from the hole. `stars` is how strongly the stars show.
 vec3 skyAt(vec2 p, float stars) {
   vec2 off = p - uWave.xy;
@@ -37,17 +46,13 @@ vec3 skyAt(vec2 p, float stars) {
   float r = max(length(p), 0.5 * uRim), bent = uBend * uBend / (r * r);
   vec2 out2 = p / r, from = p * (1.0 - bent), at = from + uDrift, flat2 = vec2(1.0 + bent, abs(1.0 - bent));
 
-  // A river of stars and dust from side to side, by which one sees how the light is bent.
-  vec2 m = at / 21.0;
-  vec4 wide = texture(uMist, m * 0.55 + vec2(0.13, 0.31)), near = texture(uMist, m * 1.25 + 0.12 * (wide.rb - 0.5));
-  float band = dot(m, vec2(-0.42, 0.91)) * 1.9 + 0.55 * (wide.r - 0.5) - 0.07, river = exp(-7.0 * band * band);
-  float veil = smoothstep(0.30, 0.82, near.r), threads = smoothstep(0.22, 0.85, near.g);
-  vec3 color = vec3(0.0022, 0.0030, 0.0085) + vec3(0.0016, 0.0022, 0.0060) * wide.b;
-  color += river * (0.22 + 0.78 * veil) * mix(vec3(0.010, 0.022, 0.066), vec3(0.052, 0.018, 0.060), smoothstep(0.34, 0.68, wide.b)) * 0.85;
-  color += river * threads * vec3(0.018, 0.030, 0.070) * 0.55;
+  // The place where one is, and the next one where that has spread to already.
+  float fine = max(0.0, log2(uDot * (1.0 + bent) * PIXELS / (2.0 * REACHES))), spread = uSpread > 0.0 ? smoothstep(uSpread + 0.16, uSpread - 0.16, r) : 0.0;
+  vec4 place = mix(spread < 1.0 ? farAt(uSky, at, fine) : vec4(0.0), spread > 0.0 ? farAt(uNext, at, fine) : vec4(0.0), spread);
+  vec3 color = place.rgb + 4.0 * spread * (1.0 - spread) * vec3(0.045, 0.060, 0.085);
 
-  vec3 lights = starsAt(at, out2, flat2, 118.0 * uPoint, 0.62, 1.75, 0.5) + starsAt(at + 31.0, out2, flat2, 47.0 * uPoint, 0.40, 1.15, river) + 0.55 * starsAt(at + 77.0, out2, flat2, 19.0 * uPoint, 0.42, 0.80, river);
-  color += stars * lights;
+  vec3 lights = starsAt(at, out2, flat2, 118.0 * uPoint, 0.62, 1.75, 0.5) + starsAt(at + 31.0, out2, flat2, 47.0 * uPoint, 0.40, 1.15, 0.45) + 0.55 * starsAt(at + 77.0, out2, flat2, 19.0 * uPoint, 0.42, 0.80, 0.45);
+  color += stars * place.a * lights;
 
   // The disc hides what is behind it, and shines the brighter the more the hole has to eat.
   vec4 disc = discAt(p);

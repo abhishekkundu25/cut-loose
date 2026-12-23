@@ -13,7 +13,7 @@ const CUT: Extract<GameEvent, { kind: "cut" }> = { kind: "cut", time: 1, stroke:
 function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
   const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 }, { value: 0.4 });
   const mood: Mood = {
-    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: 1, lean: new THREE.Vector2(), meals: [{ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) }], wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(), auraColor: new THREE.Color(), danger: 0, stretch: 0, flash: 0, gloom: 0,
+    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: 1, lean: new THREE.Vector2(), meals: [{ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) }], wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(), auraColor: new THREE.Color(), danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: [0, 1].map(() => ({ at: new THREE.Vector3(), color: new THREE.Color(0) })),
   };
   const now = { hole: { rim: 0.4, pull: 20, drain: 0 }, flight: FLIGHT as Flight | null, aim: null as World["aim"], time: 0, ...world };
@@ -95,6 +95,16 @@ describe("the picture", () => {
     expect(flareAfter(CUT)).toBeCloseTo(1, 1);
     expect(flareAfter({ kind: "fed", time: 1, at: { x: 0.4, y: 0 }, mass: 0.3 })).toBeGreaterThan(1.5);
     expect(flareAfter({ ...CUT, gap: 0 })).toBeGreaterThan(1.5);
+  });
+
+  it("gets to another place every few laps, and begins each run where they all do", () => {
+    const { mood, go } = open(), lap = (laps: number) => go(0.1, [{ kind: "lap", time: laps, laps, at: { x: 0, y: 2 } }]);
+    const seen = new Set<number>();
+    for (let laps = 1; laps <= 12; laps++) (lap(laps), seen.add(mood.place));
+    expect(seen.size).toBeGreaterThan(2);
+    expect(mood.next).not.toBe(mood.place);
+    go(0.1, [{ kind: "launched", time: 20, at: { x: 0, y: 2 }, mass: 1 }]);
+    expect(mood.place).toBe(0);
   });
 
   it("holds the sky and the light still for somebody whom motion makes sick", () => {
