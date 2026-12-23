@@ -40,13 +40,17 @@ export class Hud {
       if (event.kind === "run" && event.phase === "ready") this.begin(toBeat(event.best, event.day, event.counts ? null : (memory?.day?.laps ?? null)));
       else if (event.kind === "run" && event.phase === "over") this.best.innerHTML = toBeat(event.best);
       else if (event.kind === "launched") this.line.style.transform = `rotate(${Math.atan2(event.at.x, event.at.y)}rad)`;
-      else if (event.kind === "lap") this.count(this.before + event.laps);
+      // On its way to the next hole it still goes around the old one, for the world, and nobody counts that.
+      else if (event.kind === "lap") this.root.dataset.phase === "flying" && this.count(this.before + event.laps);
       else if (event.kind === "record" && event.what === "laps") {
         this.root.classList.add("record");
         this.best.innerHTML = toBeat(event.value);
       } else if (event.kind === "record" && event.what === "throw") this.tell(event.value.toFixed(1), "m high", true);
       else if (event.kind === "close") this.tell(event.seconds.toFixed(2), "s left", events.some((other) => other.kind === "best" && other.what === "late"));
-      else if (event.kind === "escaped") add(this.holes, "", "i");
+      else if (event.kind === "escaped") {
+        add(this.holes, "", "i");
+        for (const one of [this.told, this.laps]) for (const moves of one.getAnimations()) moves.cancel();
+      }
       else if (event.kind === "arrived") this.before = event.laps;
     }
   }

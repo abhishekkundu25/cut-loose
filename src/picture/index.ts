@@ -209,6 +209,8 @@ class Show implements Picture {
         this.breath = this.great;
         return;
       case "lap":
+        // On its way to the next hole it still goes around the old one, for the world.
+        if (this.away < Infinity) return;
         this.flare = Math.max(this.flare, feel.FLARE.lap);
         this.shake({ x: 0, y: 0 }, feel.WAVE.lap);
         mood.lap.w = Math.max(mood.lap.w, feel.LAP.full);

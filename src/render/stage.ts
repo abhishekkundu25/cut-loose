@@ -323,9 +323,10 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     return { x: hole.x + size * at.x, y: hole.y + size * at.y, size };
   }
 
+  /** The jelly does not fall back with a hole that it leaves behind. It flies on from where that was. */
   function jellyAt(at: Spot): { readonly x: number; readonly y: number; readonly size: number } {
-    const { at: there, size, much } = mood.carried, here = around(at), mix = THREE.MathUtils.lerp;
-    return much > 0 ? { x: mix(here.x, there.x, much), y: mix(here.y, there.y, much), size: mix(here.size, size, much) } : here;
+    const { at: there, size, much } = mood.carried, here = domeAt(at, half), mix = THREE.MathUtils.lerp;
+    return { x: mix(here * at.x, there.x, much), y: mix(here * at.y, there.y, much), size: mix(here, size, much) };
   }
 
   /** The last wound: which bodies have it, by which of their vertices, for how long, and how far it springs back at most. */

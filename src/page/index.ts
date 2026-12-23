@@ -57,6 +57,8 @@ export class Page {
     this.memory = memory;
     this.menu.setAttribute("aria-label", phase === "flying" || phase === "escaped" ? "Pause" : "Open the settings");
     if (phase === "title") this.say(null, toPlay(this.hand()));
+    // Nothing is to be read on the way to the next hole.
+    if (phase === "escaped") this.say(null, null);
     if (!memory || (phase !== "title" && phase !== "over")) return;
     this.shelf.fill(memory, flavour);
     const { day, runs } = memory, laps = day?.day === today() ? day.laps : null;
