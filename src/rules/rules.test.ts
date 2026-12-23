@@ -87,10 +87,18 @@ describe("a run", () => {
     expect(new Set(ways.map(({ distance }) => distance)).size).toBe(20);
   });
 
-  it("has each jelly once before any comes again, unless one was chosen", () => {
+  it("brings a new jelly every other time until all are known, and in between one that did not get far, unless one was chosen", () => {
     expect([...JELLIES].sort()).toEqual(FLAVOURS.map(({ id }) => id).sort());
-    const keep = memory(), seen = JELLIES.map((_, seed) => play(keep, [], seed).over.flavour);
-    expect(new Set(seen).size).toBe(JELLIES.length);
+    const keep = memory(), known = new Map<string, number>(), isNew: boolean[] = [];
+    for (let run = 1; known.size < JELLIES.length; run++) {
+      const { flavour = "", laps } = play(keep, Array.from({ length: (7 * run) % 13 }, (_, i) => lap(i + 1)), run).over, last = known.get(flavour);
+      isNew.push(last === undefined);
+      if (last !== undefined) expect(last).toBeLessThanOrEqual([...known.values()].sort((a, b) => a - b)[Math.ceil(known.size / 2) - 1]!);
+      known.set(flavour, Math.max(last ?? 0, laps));
+    }
+    expect(isNew.slice(0, 4)).toEqual([true, true, true, true]);
+    for (let i = 4; i < isNew.length; i++) expect(isNew[i]).toBe(!isNew[i - 1] || i === 4);
+    expect(play(keep, [], 1).over.flavour).not.toBe("");
     expect(play(keep, [], 1, { flavour: "kiwi" }).over.flavour).toBe("kiwi");
   });
 });

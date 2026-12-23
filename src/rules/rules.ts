@@ -27,6 +27,15 @@ interface Place {
   readonly pace: number;
 }
 
+/**
+ * The jelly of the next run. The first few are new ones, and then every other one is, as long as there are any. In between comes
+ * one of those that did not get far so far, since their best is the easiest to beat.
+ */
+function deal({ runs, jellies }: Memory, dice: Random): string {
+  const fresh = random(31).shuffle(JELLIES).filter((id) => !(id in jellies)), known = JELLIES.filter((id) => id in jellies).sort((a, b) => jellies[a]!.laps - jellies[b]!.laps);
+  return fresh.length > 0 && (known.length < 4 || runs % 2 === 0) ? fresh[0]! : dice.pick(known.slice(0, Math.ceil(known.length / 2)));
+}
+
 /** What a cut has to give up right now to get away: at least and at most. */
 type Way = Readonly<Pick<Of<"escape">, "least" | "most">>;
 
@@ -180,11 +189,10 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
       day = wish.day;
       counts = day !== undefined && memory.now.day?.day !== day;
       // The run of a day is the same for everybody, so nothing in it may hang on who plays or how often.
-      const isFirst = memory.now.runs === 0 && day === undefined, round = Math.floor(memory.now.runs / JELLIES.length);
+      const isFirst = memory.now.runs === 0 && day === undefined;
       seeds = day === undefined ? [seed] : [...day].map((letter) => letter.charCodeAt(0));
       [half, dice, commands, events, tally, tries, grown, before, base, ids, seen] = [size, random(...seeds), [], [], NOTHING, [], 0, memory.now, 0, 0, new Set(memory.now.guests)];
-      // Each jelly comes once before any comes again.
-      flavour = wish.flavour ?? (day === undefined ? random(31, round).shuffle(JELLIES)[memory.now.runs % JELLIES.length]! : dice.pick(JELLIES));
+      flavour = wish.flavour ?? (day === undefined ? deal(memory.now, random(seed, 3)) : dice.pick(JELLIES));
       place = placeOf(1, dice.chance(0.5));
       const distance = dice.between(tuning.distance.from, tuning.distance.to);
       come(isFirst ? tuning.distance.first : distance, tuning.mass);
