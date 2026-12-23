@@ -1,0 +1,148 @@
+import { expect, test } from "vitest";
+import type { GameEvent, Hole, Spot } from "../contract.ts";
+import { createFlatWorld, HOLE, STUFF, type FlatWorld, type Stuff } from "./flat.ts";
+
+const FRAME = 1 / 60, CALM: Hole = { ...HOLE, drain: 0 };
+/** Hard as wood, so that nothing but the cut moves its middle. */
+const WOOD: Stuff = { ...STUFF, firm: 20000, damping: 20 };
+type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
+const only = <K extends GameEvent["kind"]>(events: readonly GameEvent[], kind: K) => events.filter((event): event is Of<K> => event.kind === kind);
+const far = ({ x, y }: Spot) => Math.hypot(x, y);
+
+function launch(distance: number, { hole = CALM, stuff = STUFF, clockwise = true }: { hole?: Hole; stuff?: Stuff; clockwise?: boolean } = {}): FlatWorld {
+  const world = createFlatWorld({ x: 4.5, y: 4.5 }, stuff);
+  world.do({ kind: "hole", hole, over: 0 });
+  world.do({ kind: "launch", distance, mass: 1, flavour: "lime", clockwise });
+  return world;
+}
+function run(world: FlatWorld, seconds: number, seen?: () => void): GameEvent[] {
+  const events: GameEvent[] = [];
+  for (let t = 0; t < seconds; t += FRAME) events.push(...world.step(FRAME)), seen?.();
+  return events;
+}
+/** A swipe in one frame, across the line from the hole to the middle, so far nearer to the hole than that. */
+function swipe(world: FlatWorld, nearer: number): readonly GameEvent[] {
+  const { at } = world.flight!, d = far(at), out = { x: at.x / d, y: at.y / d }, spot = (t: number): Spot => ({ x: at.x - nearer * out.x - t * out.y, y: at.y - nearer * out.y + t * out.x });
+  world.stroke("start", spot(-3));
+  world.stroke("move", spot(3));
+  world.stroke("end", spot(3));
+  return world.step(FRAME);
+}
+/** The farthest point of the orbit of what is at distance `r + d` and turns around the hole as fast as something at `r`. */
+const formula = (r: number, d: number) => {
+  const near = 1 + d / r, half = 1 / (2 / near - near ** 2);
+  return r * (2 * half - near);
+};
+
+test("without a cut the middle flies as a point would, and nothing is lost", () => {
+  const world = launch(3, { stuff: WOOD }), lap = 2 * Math.PI * Math.sqrt(27 / HOLE.pull), away: number[] = [];
+  const laps = only(run(world, 5.02 * lap, () => away.push(far(world.flight!.at))), "lap");
+  expect(laps).toHaveLength(5);
+  // The hole pulls a little more on the near half than less on the far one.
+  expect(laps[4]!.time / (5 * lap)).toBeGreaterThan(0.95);
+  expect(laps[4]!.time / (5 * lap)).toBeLessThan(1);
+  expect(Math.min(...away)).toBeGreaterThan(2.85);
+  expect(Math.max(...away)).toBeLessThan(3.01);
+});
+
+test("the drain brings it nearer, twice as fast as it takes the speed", () => {
+  const drain = 0.02, world = launch(3, { stuff: WOOD, hole: { ...CALM, drain } });
+  run(world, 10);
+  let sum = 0, many = 0;
+  run(world, 4, () => ((sum += far(world.flight!.at)), many++));
+  expect(sum / many / 3).toBeCloseTo(Math.exp(-2 * drain * 12), 1);
+});
+
+test("what is kept is thrown out as far as the formula says, some seven times as far as its middle has moved", () => {
+  for (const [r, nearer] of [[3.5, 0.4], [3, 0.3], [3, 0.05], [2.4, 0.2]] as const) {
+    const world = launch(r, { stuff: WOOD }), points = world.jelly!.x.filter((_, i) => i % 2).map((y) => y - r), kept = points.filter((y) => y > -nearer), d = kept.reduce((sum, y) => sum + y, 0) / kept.length;
+    const [cut] = only(swipe(world, nearer), "cut"), [top] = only(run(world, 20), "top");
+    expect(cut!.tail).toBeCloseTo(1 - kept.length / points.length, 6);
+    expect(cut!.high / formula(r, d)).toBeCloseTo(1, 1);
+    expect(top!.high / cut!.high).toBeCloseTo(1, 1);
+    // Seven times for a small way, and more for a larger one.
+    if (d < 0.1) expect((cut!.high - r) / d).toBeGreaterThan(7);
+    if (d < 0.1) expect((cut!.high - r) / d).toBeLessThan(9);
+  }
+});
+
+test("the tide draws it out more the nearer it is, and points it at the hole", () => {
+  const stretch = [3.2, 2.7, 2.2].map((distance) => {
+    const world = launch(distance), seen: number[] = [];
+    run(world, 2, () => seen.push(world.flight!.stretch));
+    return Math.max(...seen);
+  });
+  expect(stretch[1]).toBeGreaterThan(1.03 * stretch[0]!);
+  expect(stretch[2]).toBeGreaterThan(1.05 * stretch[1]!);
+});
+
+test("nothing is added at a cut: speed and place of both parts together stay what they were", () => {
+  const world = launch(2.2);
+  run(world, 1);
+  const sums = () => [world.jelly!, ...world.tails].flatMap(({ x, v }) => [x, v]).reduce((all, list, i) => (list.forEach((a, k) => (all[2 * (i % 2) + (k % 2)]! += a)), all), [0, 0, 0, 0]);
+  const { at, speed } = world.flight!, many = world.jelly!.x.length / 2;
+  // One step long, as short as can be, so that nothing has moved yet.
+  const d = far(at), spot = (t: number): Spot => ({ x: at.x * (1 - 0.1 / d) - t * at.y, y: at.y * (1 - 0.1 / d) + t * at.x });
+  world.stroke("start", spot(-1));
+  world.stroke("move", spot(1));
+  expect(only(world.step(1e-9), "cut")).toHaveLength(1);
+  const after = sums().map((sum) => sum / many);
+  [at.x, at.y, speed.x, speed.y].forEach((was, i) => expect(after[i]).toBeCloseTo(was, 5));
+});
+
+test("too near is the end, and one is told how long there is left before", () => {
+  const world = launch(1.9, { hole: HOLE }), told: { readonly time: number; readonly left: number }[] = [];
+  const events = run(world, 9, () => world.flight && told.push({ time: world.time, left: world.flight.left })), [end] = only(events, "swallowed");
+  expect(end).toBeDefined();
+  const known = told.filter(({ time, left }) => left < Infinity && time < end!.time);
+  expect(known.length).toBeGreaterThan(30);
+  for (const { time, left } of known) expect(time + left).toBeCloseTo(end!.time, 0);
+  expect(world.flight).toBeNull();
+});
+
+test("a cut in time saves it, and the tail is eaten", () => {
+  const world = launch(1.9, { hole: HOLE });
+  while (world.flight!.left > 0.3) world.step(FRAME);
+  const { mass, gap } = world.flight!, [cut] = only(swipe(world, 0.2), "cut");
+  expect(cut!.mass).toBeCloseTo(mass * (1 - cut!.tail), 6);
+  expect(cut!.gap).toBeCloseTo(gap, 1);
+  expect(cut!.high).toBeGreaterThan(cut!.before);
+  const events = run(world, 1.5);
+  expect(only(events, "swallowed")).toEqual([]);
+  expect(only(events, "fed")[0]!.mass).toBeCloseTo(cut!.tail, 6);
+});
+
+test("cutting off the far end is told apart, and so is a swipe at nothing", () => {
+  const world = launch(2.6);
+  run(world, 0.3);
+  const [past] = only(swipe(world, -0.4), "past");
+  expect(past!.outer).toBe(true);
+  expect(world.flight!.mass).toBeGreaterThan(0.7);
+  const [miss] = only(swipe(world, 2), "past");
+  expect(miss!.outer).toBe(false);
+});
+
+test("one sees the cut that is about to be made", () => {
+  const world = launch(2.6), { x, y } = world.flight!.at;
+  world.stroke("start", { x: x - 1, y });
+  world.stroke("move", { x: x + 0.2, y });
+  world.step(1e-9);
+  const { from, to } = world.aim!;
+  expect(from.x).toBeCloseTo(x - STUFF.size, 1);
+  expect(to.x).toBeCloseTo(x + STUFF.size, 1);
+  world.stroke("move", { x: x + 1, y });
+  world.stroke("end", { x: x + 1, y });
+  const [cut] = only(world.step(1e-9), "cut");
+  expect(cut!.from.x).toBeCloseTo(from.x, 1);
+  expect(world.aim).toBeNull();
+});
+
+test("it can fly the other way round, and time can run slower", () => {
+  const right = launch(2.6), left = launch(2.6, { clockwise: false });
+  right.do({ kind: "time", pace: 0.5, over: 0 });
+  run(right, 2);
+  run(left, 1);
+  expect(right.flight!.at.x).toBeGreaterThan(1);
+  expect(left.flight!.at.x).toBeCloseTo(-right.flight!.at.x, 1);
+  expect(left.flight!.laps).toBeCloseTo(right.flight!.laps, 2);
+});
