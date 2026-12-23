@@ -20,6 +20,8 @@ const MUTED = "cut-loose.muted";
 const LONGEST = 1 / 30;
 /** Seconds after the end of a run in which a touch does nothing, because the hand that has just cut may still be moving. */
 const DEAF = 0.25;
+/** What flies far out flies into the depth and stays in the picture, so one sees well so many times as far as that is wide. */
+const SIGHT = 2;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!, ui = document.querySelector<HTMLElement>("#ui")!, asked = new URLSearchParams(location.search);
 // Before the world, since its instruments take a while, and opening a device during the first swipe would hold that up.
@@ -52,7 +54,7 @@ function stored<T>(use: () => T): T | null {
 let over = -1;
 function begin(): void {
   over = -1;
-  rules.start(Math.floor(Math.random() * 1e9), world.half);
+  rules.start(Math.floor(Math.random() * 1e9), { x: SIGHT * world.half.x, y: SIGHT * world.half.y });
 }
 
 /** Lets everything go on by so many seconds. The last picture was `gap` seconds ago, which can be longer. */
@@ -74,14 +76,15 @@ function advance(real: number, gap = real): void {
   sound.hear(events, real);
   picture.hear(events, real);
   page.hear(events);
-  page.look(world.half, world.hole.rim, world.flight?.at ?? null);
+  page.look(world.half, world.hole.rim);
   stage.render(real, gap);
 }
 
 const spotOf = ({ x, y }: Spot): Spot => ({ x: ((2 * x) / innerWidth - 1) * world.half.x, y: (1 - (2 * y) / innerHeight) * world.half.y });
 const fingers = new Fingers((phase, at) => {
-  const spot = spotOf(at);
-  world.stroke(phase, spot);
+  // The finger goes over the picture, and the blade through the jelly, which can be farther away than that.
+  const spot = spotOf(at), scale = world.flight ? stage.scaleAt(world.flight.at) : 1;
+  world.stroke(phase, { x: spot.x / scale, y: spot.y / scale });
   picture.stroke(phase, spot);
 });
 canvas.addEventListener("pointerdown", (event) => {

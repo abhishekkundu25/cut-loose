@@ -7,7 +7,7 @@ let next = 0;
 function jelly(vertices: number) {
   const numbers = (size: number) => Float32Array.from({ length: size * vertices }, () => next++);
   return {
-    position: numbers(3), normal: numbers(3), rest: numbers(3), code: numbers(1), life: numbers(1),
+    position: numbers(3), normal: numbers(3), rest: numbers(3), code: numbers(1),
     indices: Uint32Array.from({ length: 3 * (vertices - 2) }, (_, i) => Math.floor(i / 3) + (i % 3)),
   };
 }
@@ -19,7 +19,7 @@ function drawn({ mesh: { geometry } }: Herd): number[][] {
   return Array.from(geometry.index!.array.slice(start, start + count), (v) => corner(geometry.attributes as Record<string, THREE.BufferAttribute>, v));
 }
 const corner = (buffers: Record<string, { array: ArrayLike<number> }>, v: number) =>
-  ["position", "normal", "rest"].flatMap((name) => [0, 1, 2].map((c) => buffers[name]!.array[3 * v + c]!)).concat(["code", "life"].map((name) => buffers[name]!.array[v]!));
+  ["position", "normal", "rest"].flatMap((name) => [0, 1, 2].map((c) => buffers[name]!.array[3 * v + c]!)).concat([buffers.code!.array[v]!]);
 const expected = (jellies: Jelly[]) => jellies.flatMap(({ indices, ...buffers }) =>
   Array.from(indices, (v) => corner(Object.fromEntries(Object.entries(buffers).map(([name, array]) => [name, { array }])), v)));
 
@@ -37,8 +37,6 @@ describe("all jellies in one mesh", () => {
     herd.remove(1);
     b.position[4] = -1;
     herd.move(2);
-    c.life[2] = -2;
-    herd.changeLife(3);
     herd.update();
     expect(drawn(herd)).toEqual(expected([b, c]));
     herd.add(4, d);
@@ -82,12 +80,11 @@ describe("all jellies in one mesh", () => {
     herd.add(1, a);
     herd.add(2, b);
     herd.update();
-    const { position, life, rest } = herd.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
-    for (const buffer of [position!, life!, rest!]) buffer.clearUpdateRanges();
+    const { position, rest } = herd.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    for (const buffer of [position!, rest!]) buffer.clearUpdateRanges();
     herd.move(2);
     herd.update();
     expect(position!.updateRanges).toEqual([{ start: 18, count: 21 }]);
-    expect(life!.updateRanges).toEqual([]);
     expect(rest!.updateRanges).toEqual([]);
   });
 });

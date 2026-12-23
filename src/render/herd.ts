@@ -5,10 +5,8 @@ interface Member {
   position: Float32Array;
   normal: Float32Array;
   rest: Float32Array;
-  /** 4 times the number of the flavour, and the kind of the surface. */
+  /** What the shaders have to know of a vertex, see stage.ts. */
   code: Float32Array;
-  /** How much light is left in it, 0 to 1. */
-  life: Float32Array;
   indices: Uint32Array;
 }
 
@@ -18,7 +16,6 @@ interface Place {
   vertex: number;
   index: number;
   moved: boolean;
-  lifeChanged: boolean;
 }
 
 /** Buffers are made this much larger than needed, so that a few cuts fit without new ones. */
@@ -47,7 +44,7 @@ export class Herd {
   /** Later members are drawn later. */
   add(id: number, member: Member): void {
     this.remove(id);
-    this.places.set(id, { member, vertex: -1, index: -1, moved: true, lifeChanged: true });
+    this.places.set(id, { member, vertex: -1, index: -1, moved: true });
   }
 
   remove(id: number): void {
@@ -61,22 +58,17 @@ export class Herd {
     this.places.get(id)!.moved = true;
   }
 
-  changeLife(id: number): void {
-    this.places.get(id)!.lifeChanged = true;
-  }
-
   /** Copies what has changed. Call it before the mesh is drawn. */
   update(): void {
     if (!this.steady || !this.settle()) this.arrange();
-    const { position, normal, life } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    const { position, normal } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
     for (const place of this.places.values()) {
       const { member, vertex } = place;
       if (place.moved) {
         write(position!, member.position, 3 * vertex);
         write(normal!, member.normal, 3 * vertex);
       }
-      if (place.lifeChanged) write(life!, member.life, vertex);
-      place.moved = place.lifeChanged = false;
+      place.moved = false;
     }
   }
 
@@ -115,7 +107,7 @@ export class Herd {
   /** Writes what never changes of a member into its place. */
   private put(place: Place, vertex: number, index: number): void {
     const { member } = place, { geometry } = this.mesh, { rest, code } = geometry.attributes as Record<string, THREE.BufferAttribute>;
-    Object.assign(place, { vertex, index, moved: true, lifeChanged: true });
+    Object.assign(place, { vertex, index, moved: true });
     write(rest!, member.rest, 3 * vertex);
     write(code!, member.code, vertex);
     const all = geometry.index!.array;
@@ -160,7 +152,7 @@ function gapFor(length: number, taken: [number, number][], most: number): number
 function emptyGeometry(vertices: number, indices: number): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry(), numbers = (size: number) => new THREE.BufferAttribute(new Float32Array(size * vertices), size);
   // What changes while a jelly is there, and what does not.
-  for (const [name, size] of [["position", 3], ["normal", 3], ["life", 1]] as const) geometry.setAttribute(name, numbers(size).setUsage(THREE.DynamicDrawUsage));
+  for (const name of ["position", "normal"]) geometry.setAttribute(name, numbers(3).setUsage(THREE.DynamicDrawUsage));
   for (const [name, size] of [["rest", 3], ["code", 1]] as const) geometry.setAttribute(name, numbers(size));
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
   return geometry;

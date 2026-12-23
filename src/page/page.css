@@ -45,11 +45,11 @@ body {
   margin: 0;
 }
 
-/* The laps stand in the hole, where nothing else is ever seen, and where one looks anyway. */
+/* The laps stand in the hole, where one looks anyway, above the near side of the disc. */
 .laps {
   left: 50%;
-  top: 50%;
-  font-size: calc(var(--rim) * 0.95);
+  top: calc(50% - var(--rim) * 0.27);
+  font-size: calc(var(--rim) * 0.74);
   line-height: 1;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -57,24 +57,6 @@ body {
 }
 .laps span {
   display: block;
-}
-
-/* A drop at the edge that points to a jelly which has left the picture for a moment. */
-.mark {
-  left: -14px;
-  top: -14px;
-  width: 28px;
-  height: 28px;
-  visibility: hidden;
-}
-.mark.shown {
-  visibility: visible;
-}
-.mark svg {
-  display: block;
-  fill: var(--jelly);
-  stroke: #fff;
-  stroke-width: 1.5;
 }
 
 /* Where a lap begins and ends. It stands on the hole and turns around its middle. */
@@ -146,8 +128,8 @@ body {
 /* The one text. It stands where the jelly hardly ever gets. */
 .says {
   left: 50%;
-  bottom: max(9vh, calc(env(safe-area-inset-bottom) + 24px));
-  width: min(86vw, 30em);
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(92vw, 40em);
   transform: translateX(-50%);
   text-align: center;
   text-wrap: balance;

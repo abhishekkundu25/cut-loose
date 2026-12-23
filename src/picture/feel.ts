@@ -1,10 +1,23 @@
 /** Every number that makes how the picture answers, to be tuned by hand. Seconds are real, lengths are metres of the world. */
 
-/** The world stands nearly still for a moment when a cut is made, so that the eyes can take it in: how fast it goes then, for how long, and how soon it is back. */
-export const HOLD = { pace: 0.08, lasts: 0.045, back: 0.10 } as const;
+/** How the disc lies: how far it leans back from the picture, and by how much the line around which it does is turned, in radians. It is mirrored for a run the other way round, so that the side that comes nearer is always the upper one. */
+export const LEAN = { back: 1.22, line: 0.29 } as const;
 
+/** The world stands nearly still for a moment when a cut is made, so that the eyes can take it in: how fast it goes then, for how long after a usual cut and after one in the last moment, and how soon it is back. */
+export const HOLD = { pace: 0.08, lasts: 0.045, close: 0.13, back: 0.10 } as const;
 /** How fast the world goes for somebody who has yet to learn how to cut. */
 export const SLOWLY = 0.5;
+/** The last second: from so many seconds before the end on all closes in, and the world goes this much slower at the very end, which begins so many seconds before it. */
+export const DANGER = { from: 1.0, pace: 0.62, slows: 0.45, comes: 9, goes: 5 } as const;
+/** How many metres the skin of the jelly shivers at the very end. */
+export const SHIVER = 0.011;
+/** A held breath at the top of a great throw: how fast the world goes there, and in which part of the height it begins. */
+export const BREATH = { pace: 0.5, from: 0.93 } as const;
+
+/** A throw is good when it gets so many metres out, and as great as can be at the other number. */
+export const GREAT = { from: 3.1, to: 6 } as const;
+/** A cut is one in the last moment when there were less than so many seconds left. */
+export const CLOSE = 0.34;
 
 /** How soon the line of the aim is there, and gone. */
 export const AIM = { comes: 40, goes: 16 } as const;
@@ -21,24 +34,33 @@ export const SINKS = { speed: 0.14, over: 0.8 } as const;
 /** A line on the jelly that shows somebody new how to cut: which part of the way from the tip to the middle it lies away from the tip, half of its length, how often a light runs along it, and how long that takes. */
 export const SHOWN = { from: 0.62, long: 0.5, every: 1.3, takes: 0.55 } as const;
 
-/** The light that the jelly leaves behind: for how long, how wide on each side for a whole one, and how strong while it is thrown and while it circles. */
-export const WAKE = { lasts: 0.62, wide: 0.27, throws: 0.62, circles: 0.2 } as const;
+/** The light that the jelly leaves behind: for how long, how wide on each side for a whole one, and how strong while it is thrown as far as can be, thrown a little, and while it circles. */
+export const WAKE = { lasts: 0.62, wide: 0.27, great: 1.0, throws: 0.42, circles: 0.14 } as const;
 
 /** Light in the faces of a fresh cut goes out so fast. */
 export const FRESH = 3.4;
 
-/** The wave that a cut sends through space: how far it moves the stars for each part of the jelly that is given up, how fast it goes, and how soon it is over. */
-export const WAVE = { least: 0.10, most: 0.34, speed: 7.5, over: 4.2 } as const;
+/** The wave that goes through space: how far it moves the stars after a small and after a large cut, and when the hole eats all of a jelly, how fast it goes, and how soon it is over. */
+export const WAVE = { least: 0.10, most: 0.34, fed: 0.5, speed: 7.5, over: 4.2 } as const;
+/** How soon the stars that a great throw stretches are points again. */
+export const STRETCH = 1.7;
 
-/** How much brighter the rim gets for a moment, by what the hole has eaten, by a lap, and at the end, and how soon that is over. */
-export const FLARE = { fed: 2.2, lap: 0.7, end: 3.4, fades: 3.2 } as const;
-/** The rim grows with the danger. */
-export const DARE = { flare: 0.7, follows: 5 } as const;
+/** What comes out of a wound: so many beads at least, so many more for all of the jelly, so many sparks, and how fast beads part from it at most. */
+export const WOUND = { beads: 24, more: 90, sparks: 18, parts: 1.7 } as const;
+/** Drops in a second that the tip loses just before the end, and that a throw leaves behind, a small one and a great one. */
+export const DRIPS = 34, TRAILS = { small: 5, great: 70 } as const;
+
+/** How much brighter all is that shines around the hole, for a moment: by what it has eaten, by a lap, and at the end, and how soon that is over. */
+export const FLARE = { fed: 1.3, drop: 0.035, lap: 0.35, end: 3.2, fades: 2.6 } as const;
+/** It grows with the danger, and beats so many times in a second at the end. */
+export const DARE = { flare: 0.45, follows: 5, beats: 2.4 } as const;
 /** How much farther than usual the hole bends the light for a moment when it has eaten, and at the end. */
-export const GULP = { fed: 0.16, end: 0.42, fades: 3.6 } as const;
+export const GULP = { fed: 0.16, end: 0.5, fades: 3.6 } as const;
 
-/** How dark it gets at the end of a run, how soon, and how soon it is light again. */
-export const GLOOM = { deep: 0.75, falls: 4, comes: 12 } as const;
+/** The end: the jelly is wound up around the rim after so many seconds, and then comes the flash, which is gone so fast. */
+export const END = { winds: 0.85, flash: 5.5 } as const;
+/** How dark it gets after that, how soon, and how soon it is light again. */
+export const GLOOM = { deep: 0.62, falls: 3, comes: 12 } as const;
 
 /** Metres in a second by which the sky goes by. Only what is behind the hole moves, and that shows how the hole bends it. */
 export const DRIFT = { x: 0.055, y: 0.021 } as const;

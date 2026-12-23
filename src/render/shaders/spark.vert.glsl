@@ -2,7 +2,7 @@ precision highp float;
 precision highp int;
 in vec4 aWay; // where from, and which way
 in vec4 aTime; // when, how long, how large, what
-in vec4 aColor; // and how fast the hole draws it in
+in vec4 aColor;
 uniform vec2 uHalf;
 uniform float uTime;
 out vec2 vAt;
@@ -26,13 +26,7 @@ void main() {
     size = vec2(0.5 * way + aTime.z, aTime.z);
     vTime.y = size.x / size.y;
   } else if (vKind == 1) size = vec2(mix(aWay.z, aTime.z, 1.0 - pow(1.0 - t, 3.0)));
-  else if (vKind == 2) {
-    vec2 fall = -aColor.w * normalize(aWay.xy + 1e-4);
-    at += aWay.zw * (1.0 - exp(-4.0 * gone)) / 4.0 + 0.5 * fall * gone * gone;
-    vec2 speed = aWay.zw * exp(-4.0 * gone) + fall * gone;
-    along = speed / max(length(speed), 1e-3);
-    size = vec2(aTime.z + 0.022 * length(speed), aTime.z);
-  } else size *= 0.75 + 0.25 * (1.0 - pow(1.0 - t, 3.0));
+  else size *= 0.75 + 0.25 * (1.0 - pow(1.0 - t, 3.0));
   vAt = corner;
   vColor = aColor.rgb;
   vPlace = at + along * corner.x * size.x + vec2(-along.y, along.x) * corner.y * size.y;

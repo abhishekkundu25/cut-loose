@@ -3,6 +3,7 @@
 // metres wide it is.
 in vec2 vUv;
 out vec4 outColor;
+uniform vec3 uFire; // the light of the disc
 
 uniform sampler2D uFront;
 uniform sampler2D uFrontRest;
@@ -133,7 +134,7 @@ void main() {
     if (next.w < NOTHING) turn = max(turn, 2.0 * distance(unpacked(next.xy), normal));
   }
   vec4 rest = texelFetch(uFrontRest, texel, 0);
-  int code = int(rest.w + 0.5), kind = code & 3, medium = code >> 2;
+  int code = int(rest.w + 0.5), kind = code & 3, medium = (code >> 2) & 7;
   vec3 ray = vec3(0.0, 0.0, -1.0) + uRayX * (vUv.x * 2.0 - 1.0) + uRayY * (vUv.y * 2.0 - 1.0);
   float stretch = length(ray), eyeDistance = stretch * (front.w + uFocusZ), straight = max(texelFetch(uBack, texel, 0).w - front.w, 0.0) * stretch;
   vec3 view = ray / stretch, point = uEye + view * eyeDistance;

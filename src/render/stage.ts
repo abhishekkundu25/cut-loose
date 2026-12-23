@@ -1,14 +1,18 @@
 import * as THREE from "three";
 import type { BodyShape, DeformedSurface } from "../core/types";
+import type { Spot } from "../contract";
 import { Governor } from "../app/governor";
 import { BakedCube } from "./cube";
+import { domeAt } from "./dome";
 import { FLAVOURS, flavourIndex } from "./flavours";
 import { Herd } from "./herd";
 import type { Look } from "./look";
 import { Overlay } from "./overlay";
 import { drawsFloats, floatTarget, ScreenPass, shader, type Uniforms } from "./passes";
+import { paths } from "./paths";
 import toneChunk from "./shaders/tone.glsl?raw";
 import faceChunk from "./shaders/face.glsl?raw";
+import discChunk from "./shaders/disc.glsl?raw";
 import skyChunk from "./shaders/sky.glsl?raw";
 import lightChunk from "./shaders/light.glsl?raw";
 import facesVertex from "./shaders/faces.vert.glsl?raw";
@@ -34,10 +38,22 @@ export interface Mood {
   bend: number;
   /** Which way all goes around the hole: 1 against the clock, -1 with it. */
   turn: number;
+  /** How far the disc leans back from the picture, and by how much the line around which it does is turned, in radians. */
+  readonly lean: THREE.Vector2;
+  /** What the hole has eaten, which the disc wears for a while: from which side it came, how many seconds ago, how much of a whole jelly, and its colour. */
+  readonly meals: { from: number; age: number; much: number; readonly color: THREE.Color }[];
   /** Space that shakes: from where, how far that has got, and how many metres it moves what lies behind there. */
   readonly wave: THREE.Vector4;
   /** 0 to 1: how much light is still in the faces of the last cut. */
   fresh: number;
+  /** How many metres the skin of the jelly shivers. */
+  shiver: number;
+  /** 0 to 1: how near the end is. All loses its colour and gets dark from the edges, but for the jelly. */
+  danger: number;
+  /** 0 to 1: how far the stars are drawn out, away from the hole. */
+  stretch: number;
+  /** 0 to 1: light that fills all of the picture but the hole. */
+  flash: number;
   /** 0 to 1: how dark it is at the end of a run. */
   gloom: number;
   /** Small lights that jelly catches: the tip of the blade, and the last cut. */
@@ -50,6 +66,8 @@ export interface Stage {
   readonly overlay: Overlay;
   /** Half of the picture in the plane of the blade, in metres. */
   readonly half: THREE.Vector2;
+  /** How large something looks at a place of the world, and how far from the middle, since what flies far out flies into the depth: see dome.ts. */
+  scaleAt(at: Spot): number;
   /** Waits until the browser has compiled everything, without holding up the page, and draws it once. Before that `render` does nothing. */
   start(): Promise<void>;
   /** Whether there is a GPU. A phone takes it away from a page in the background. It comes back by itself, with everything in its place. */
@@ -73,16 +91,20 @@ const PATIENCE = 0.6;
 /** More pixels than this for each one of the page cannot be seen. */
 const MOST_RATIO = 2, MOST_PIXELS = 4.2e6;
 const LAMPS = 2;
+/** So many meals at most show in the disc at once. */
+const MEALS = 5;
 /** What is seen from the hole to the nearest edge of the picture, for each metre between the eye and the plane of the blade. */
-const REACH = 0.25;
+const REACH = 0.19;
 /** The radius in metres of a jelly for which the flavours are made. */
 const SIZE = 0.5;
 /** The ring in which one sees what is right behind the hole, in rims. */
 const BEND = 2.25;
 /** For all jelly at once, so that no buffer has to grow while somebody plays. */
 const ROOM = { vertices: 60_000, indices: 360_000 };
-/** What was given up loses its light in so many seconds and steps, since each step has to be sent. */
-const LOSES = { over: 0.45, steps: 8 } as const;
+/** What was given up loses its light in so many seconds. */
+const LOSES = 0.45;
+/** So many bodies at most are there at once: a jelly, what it has lost, and all that it can eat. */
+const BODIES = 64;
 /** Every so many vertices tell where in the picture there is jelly. */
 const SKIPS = 8;
 const NOTHING_IN_FRONT = 100;
@@ -96,16 +118,17 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: "high-performance" });
   if (!drawsFloats(renderer)) throw new Error("This GPU cannot draw the jelly");
   renderer.autoClear = false;
-  const camera = new THREE.PerspectiveCamera(30, 1, eye / 2, eye * 1.5);
+  const camera = new THREE.PerspectiveCamera(30, 1, eye / 2, eye * 8);
   camera.position.set(0, 0, eye);
 
   const room = new BakedCube(256, roomFragment), clouds = new ScreenPass(mistFragment, {});
   const mist = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const mood: Mood = {
-    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: -1, wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, gloom: 0,
+    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, shiver: 0, danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
+    meals: Array.from({ length: MEALS }, () => ({ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) })),
   };
-  const herd = new Herd(ROOM), bodies = new Map<number, { readonly position: Float32Array; readonly life: Float32Array; age: number }>(), jelly = new THREE.Scene();
+  const light = paths(), herd = new Herd(ROOM), bodies = new Map<number, { readonly slot: number; readonly position: Float32Array; readonly isLost: boolean; age: number }>(), jelly = new THREE.Scene();
   jelly.matrixWorldAutoUpdate = false;
   jelly.add(herd.mesh);
 
@@ -120,23 +143,26 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
 
   const shared = {
     uHalf: { value: half }, uPoint: { value: 0.01 }, uDot: { value: 0.01 }, uClock: { value: 0 }, uDrift: { value: mood.drift }, uWave: { value: mood.wave },
-    uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uFresh: { value: 0 }, uFire: { value: FIRE.clone() },
+    uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uDanger: { value: 0 }, uStretch: { value: 0 }, uFlash: { value: 0 }, uFresh: { value: 0 }, uFire: { value: FIRE.clone() },
+    uPaths: { value: light }, uLean: { value: new THREE.Vector4() }, uMeals: { value: mood.meals.map(() => new THREE.Vector4()) }, uMealColor: { value: mood.meals.map(({ color }) => color) },
     uMist: { value: mist.texture }, uRoom: { value: room.target.texture }, uToKey: { value: TO_KEY }, uSize: { value: SIZE },
     uGlowAt: { value: mood.glows.map(({ at }) => at) }, uGlow: { value: mood.glows.map(({ color }) => color) },
     uAbsorb: { value: FLAVOURS.map(({ absorb }) => new THREE.Vector3(...absorb)) }, uScatter: { value: FLAVOURS.map(({ scatter }) => new THREE.Vector3(...scatter)) },
     uGrain: { value: FLAVOURS.map(({ haze, anisotropy }) => new THREE.Vector2(haze, anisotropy)) },
     uViewProjection: { value: new THREE.Matrix4() }, uEye: { value: camera.position }, uRayX: { value: new THREE.Vector3() }, uRayY: { value: new THREE.Vector3() }, uFocusZ: { value: eye },
+    uBodies: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) },
     uFirst: { value: front.textures[0]! }, uFront: { value: front.textures[0]! }, uFrontRest: { value: front.textures[1]! }, uBack: { value: back.textures[0]! }, uBackRest: { value: back.textures[1]! },
   } satisfies Uniforms;
 
-  const face = (side: THREE.Side, defines: Record<string, number> = {}) => shader({ vertex: facesVertex, fragment: `${faceChunk}\n${facesFragment}`, uniforms: shared, defines, side });
+  const face = (side: THREE.Side, defines: Record<string, number> = {}) => shader({ vertex: facesVertex, fragment: `${faceChunk}\n${facesFragment}`, uniforms: shared, defines: { BODIES, ...defines }, side });
   const nearSide = face(THREE.FrontSide), farSide = face(THREE.BackSide, { BACK: 1 });
   const add = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
-  const sky = new ScreenPass([toneChunk, skyChunk, skyFragment].join("\n"), shared);
-  const body = new ScreenPass(["uniform float uSize; // metres", toneChunk, faceChunk, skyChunk, lightChunk, jellyFragment].join("\n"), shared, { defines: { LAMPS, MEDIA: FLAVOURS.length } });
+  const defines = { LAMPS, MEALS, MEDIA: FLAVOURS.length };
+  const sky = new ScreenPass([toneChunk, discChunk, skyChunk, skyFragment].join("\n"), shared, { defines });
+  const body = new ScreenPass(["uniform float uSize; // metres", toneChunk, faceChunk, discChunk, skyChunk, lightChunk, jellyFragment].join("\n"), shared, { defines });
   const bloomDown = new ScreenPass(bloomFragment, { uSource: { value: null }, uFirst: { value: false } });
   const bloomUp = new ScreenPass(bloomUpFragment, { uSource: { value: null }, uGain: { value: 0.8 } }, add);
-  const develop = new ScreenPass(developFragment, { ...shared, uSource: { value: picture.texture }, uBloom: { value: bloom[0]!.texture } });
+  const develop = new ScreenPass([toneChunk, discChunk, developFragment].join("\n"), { ...shared, uSource: { value: picture.texture }, uBloom: { value: bloom[0]!.texture } }, { defines });
   const overlay = new Overlay(shared.uHalf, shared.uPoint, shared.uRim);
 
   function resize(width: number, height: number, wantedRatio: number): void {
@@ -169,34 +195,31 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     renderer.render(jelly, camera);
   }
 
-  const area = new THREE.Vector4();
-  /** The part of the picture in which there is jelly, in its pixels, or null when there is none. */
-  function areaOfJelly(): THREE.Vector4 | null {
+  const area = new THREE.Vector4(), middle = new THREE.Vector2();
+  /**
+   * Finds how far behind the plane of the blade each body flies, and how much light is left in it. Returns the part of the picture
+   * in which there is jelly, in its pixels, or null when there is none.
+   */
+  function place(dt: number): THREE.Vector4 | null {
     let left = Infinity, low = Infinity, right = -Infinity, high = -Infinity;
-    for (const { position } of bodies.values()) for (let i = 0; i < position.length; i += 3 * SKIPS) {
-      const near = eye / (eye - position[i + 2]!), x = position[i]! * near, y = position[i + 1]! * near;
-      if (x < left) left = x;
-      if (x > right) right = x;
-      if (y < low) low = y;
-      if (y > high) high = y;
+    for (const one of bodies.values()) {
+      const { position, slot, isLost } = one, many = Math.ceil(position.length / (3 * SKIPS));
+      one.age += dt;
+      middle.set(0, 0);
+      for (let i = 0; i < position.length; i += 3 * SKIPS) (middle.x += position[i]! / many), (middle.y += position[i + 1]! / many);
+      const deep = eye * (1 / domeAt(middle, half) - 1);
+      shared.uBodies.value[slot]!.set(deep, isLost ? Math.max(0, 1 - one.age / LOSES) : 1, isLost ? 0 : mood.shiver, 0);
+      for (let i = 0; i < position.length; i += 3 * SKIPS) {
+        const near = eye / (eye - position[i + 2]! + deep), x = position[i]! * near, y = position[i + 1]! * near;
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < low) low = y;
+        if (y > high) high = y;
+      }
     }
     const spare = 0.5 * SIZE, { width, height } = picture, at = (a: number, reach: number, size: number): number => Math.round((0.5 + 0.5 * Math.min(1, Math.max(-1, a / reach))) * size);
     const x = at(left - spare, half.x, width), y = at(low - spare, half.y, height), w = at(right + spare, half.x, width) - x, h = at(high + spare, half.y, height) - y;
     return w > 0 && h > 0 ? area.set(x, y, w, h) : null;
-  }
-
-  /** Lets the light go out of what was given up. */
-  function fade(dt: number): void {
-    for (const [id, one] of bodies) {
-      if (one.age === Infinity) continue;
-      one.age += dt;
-      const now = Math.ceil(LOSES.steps * Math.max(0, 1 - one.age / LOSES.over)) / LOSES.steps;
-      if (now === one.life[0]) continue;
-      one.life.fill(now);
-      herd.changeLife(id);
-      moved = true;
-      if (now === 0) one.age = Infinity;
-    }
   }
 
   function apply(step: number): void {
@@ -207,22 +230,26 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   function render(dt: number, gap = dt): void {
     if (!isAlive) return;
     if (isFree && governor.watch(gap)) apply(governor.quality);
-    fade(dt);
+    const where = place(dt);
     if (moved) herd.update();
     moved = false;
-    const { clock, rim, flare, bend, turn, fresh, gloom } = mood;
+    const { clock, rim, flare, bend, turn, lean, meals, fresh, danger, stretch, flash, gloom } = mood;
     shared.uClock.value = clock;
     shared.uRim.value = rim;
     shared.uBend.value = BEND * rim * bend;
     shared.uTurn.value = turn;
+    shared.uLean.value.set(Math.sin(lean.x), Math.cos(lean.x), Math.cos(lean.y), Math.sin(lean.y));
+    meals.forEach(({ from, age, much }, i) => shared.uMeals.value[i]!.set(discTurn(from, lean), age, much, 0));
     shared.uFlare.value = flare;
     shared.uFire.value.copy(FIRE).multiplyScalar(flare);
     shared.uFresh.value = fresh;
+    shared.uDanger.value = danger;
+    shared.uStretch.value = stretch;
+    shared.uFlash.value = flash;
     shared.uGloom.value = gloom;
     peel(front, nearSide, NOTHING_IN_FRONT);
     peel(back, farSide, -NOTHING_IN_FRONT);
     sky.draw(renderer, picture);
-    const where = areaOfJelly();
     if (where) body.draw(renderer, picture, where);
     let from = picture;
     for (const target of bloom) {
@@ -266,14 +293,20 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   apply(governor.quality);
   return {
     mood, overlay, half, start, resize, removeBody, render,
+    scaleAt: (at) => domeAt(at, half),
     get isAlive() {
       return isAlive;
     },
     addBody(id, { surface: { kind, rest, indices } }, { position, normal }, { flavour, isLost }) {
       removeBody(id);
-      const base = 4 * flavourIndex(flavour), life = new Float32Array(kind.length).fill(1);
-      herd.add(id, { position, normal, rest, code: Float32Array.from(kind, (k) => base + k), life, indices });
-      bodies.set(id, { position, life, age: isLost ? 0 : Infinity });
+      const taken = new Set([...bodies.values()].map(({ slot }) => slot));
+      let slot = 0;
+      while (taken.has(slot)) slot++;
+      if (slot === BODIES) return;
+      // A vertex knows its body, what that is made of, and the kind of its surface.
+      const base = 32 * slot + 4 * flavourIndex(flavour);
+      herd.add(id, { position, normal, rest, code: Float32Array.from(kind, (k) => base + k), indices });
+      bodies.set(id, { slot, position, isLost: isLost ?? false, age: 0 });
       moved = true;
     },
     updateBody(id) {
@@ -289,7 +322,12 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       lose();
       canvas.removeEventListener("webglcontextlost", lose);
       canvas.removeEventListener("webglcontextrestored", restore);
-      for (const one of [herd, overlay, nearSide, farSide, room, clouds, sky, body, bloomDown, bloomUp, develop, mist, front, back, picture, ...bloom, renderer]) one.dispose();
+      for (const one of [herd, overlay, nearSide, farSide, room, clouds, sky, body, bloomDown, bloomUp, develop, mist, light, front, back, picture, ...bloom, renderer]) one.dispose();
     },
   };
+}
+
+/** The angle around the disc at which something comes that one sees come from such a side of the picture. */
+function discTurn(from: number, { x: lean, y: line }: THREE.Vector2): number {
+  return Math.atan2(Math.sin(from - line) / Math.cos(lean), Math.cos(from - line));
 }

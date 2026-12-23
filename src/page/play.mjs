@@ -29,7 +29,7 @@ await new Promise((done) => server.listen(port, done));
 
 /** Runs in the page: `hand()` does what a player would do before the next frame, and `told` gets every event but those of the blade. */
 function play({ dare, share }) {
-  const { world, rules } = window, canvas = document.querySelector("canvas"), { step } = rules, OVER = 40, STEPS = 7, REST = 25;
+  const { world, stage, rules } = window, canvas = document.querySelector("canvas"), { step } = rules, OVER = 40, STEPS = 7, REST = 25;
   const touch = (type, { x, y }) => canvas.dispatchEvent(new PointerEvent(type, {
     clientX: ((1 + x / world.half.x) * innerWidth) / 2, clientY: ((1 - y / world.half.y) * innerHeight) / 2, pointerId: 1, pointerType: innerWidth < 600 ? "touch" : "mouse", isPrimary: true, buttons: 1, bubbles: true,
   }));
@@ -57,7 +57,8 @@ function play({ dare, share }) {
     if (at < 0 && !(gap < dare && comes && rest < 0)) return;
     // Across the jelly as it is now, since it flies on under the finger.
     const dx = flight.at.x - flight.tip.x, dy = flight.at.y - flight.tip.y, long = Math.hypot(dx, dy) || 1, t = 2 * (++at / STEPS) - 1;
-    touch(at === 0 ? "pointerdown" : at === STEPS ? "pointerup" : "pointermove", { x: flight.tip.x + share * dx - (t * dy) / long, y: flight.tip.y + share * dy + (t * dx) / long });
+    const scale = stage.scaleAt(flight.at);
+    touch(at === 0 ? "pointerdown" : at === STEPS ? "pointerup" : "pointermove", { x: scale * (flight.tip.x + share * dx - (t * dy) / long), y: scale * (flight.tip.y + share * dy + (t * dx) / long) });
     if (at === STEPS) (at = -1), (rest = REST);
   };
 }

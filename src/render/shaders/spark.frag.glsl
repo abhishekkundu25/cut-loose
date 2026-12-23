@@ -17,9 +17,6 @@ void main() {
   } else if (vKind == 1) {
     float thick = mix(0.030, 0.006, t), ring = exp(-pow((d - 0.94) / thick, 2.0));
     outColor = vec4(vColor * ring * pow(1.0 - t, 1.6), 0.0);
-  } else if (vKind == 2) {
-    float light = exp(-9.0 * vAt.y * vAt.y) * (1.0 - vAt.x * vAt.x) * smoothstep(1.0, 0.4, abs(vAt.y));
-    outColor = vec4(mix(vColor, vec3(1.0), 0.5 * light) * light * (1.0 - t * t), 0.0);
   } else {
     float soft = 1.0 - smoothstep(0.0, 1.0, d);
     outColor = vec4(vColor * soft * soft * smoothstep(0.0, 0.06, t) * pow(1.0 - t, 1.7), 0.0);
