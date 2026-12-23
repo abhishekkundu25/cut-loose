@@ -16,7 +16,7 @@ export interface Stuff {
   readonly damping: number;
 }
 /** As the jelly of the real world is at the moment. */
-export const STUFF: Stuff = { size: 0.44, firm: 2.4, damping: 8 };
+export const STUFF: Stuff = { size: 0.415, firm: 2.4, damping: 8 };
 
 /** A piece of jelly, to be drawn: two numbers for each point, and pairs of points that hold each other. */
 export interface Lump {

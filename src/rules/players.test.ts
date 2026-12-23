@@ -11,7 +11,7 @@ const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list
 const seeds = Array.from({ length: RUNS }, (_, i) => 500 + i), { average, beginner } = HANDS.mouse;
 const laps = (nerve: Nerve, hand: Hand = average) => mean(seeds.map((seed) => playRun(createPlayer(hand, nerve, random(seed, 7)), seed, { longest: LONGEST }).laps));
 
-const DARES: Nerve = { by: "gap", at: 0.3, takes: 0.3 };
+const DARES: Nerve = { by: "gap", at: 0.2, takes: 0.34 };
 
 describe("daring well is the best way to play", () => {
   const best = laps(DARES);
