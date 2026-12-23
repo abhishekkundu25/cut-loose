@@ -6,7 +6,7 @@ Spec: [../../specs/1-throw.md](../../specs/1-throw.md)
 |---|---|---|---|---|
 | 01 | [Real jelly on a real orbit](01-world.md) | none | `src/world/`, `src/arena`, `src/physics`, `src/geometry`, `src/wasm`, `native/`, `tests/world*`, `scripts/world*`, `world.html`, `docs/world.md` | running |
 | 02 | [Is there a choice?](02-choice.md) | none | `src/rules/`, `scripts/rules*`, `flat.html`, `docs/rules.md` | running |
-| 03 | [A page to feel it](03-page.md) | 01 for its last step | `index.html`, `src/main.ts`, `src/page/`, `src/picture/`, `src/render/`, `docs/picture.md` | running |
+| 03 | [A page to feel it](03-page.md) | 01 for its last step | `index.html`, `src/main.ts`, `src/page/`, `src/picture/`, `src/render/`, `docs/picture.md` | done, f746f38 |
 | 04 | Pass or stop | 01, 02, 03 | this folder, `docs/specs/`, `README.md` | after 03 |
 
 **Lock file:** `src/contract.ts`. Only additions that are optional, in a commit of their own, and named in the report.
