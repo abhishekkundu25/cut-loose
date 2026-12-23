@@ -3,7 +3,7 @@
  * the hole, and each point gets the pull at its own place. That is all: tide, throw and tumbling follow from it, as they do
  * in real jelly. `node scripts/rules-fit.mjs` brings it to that.
  */
-import type { Flight, GameEvent, Hole, Spot, World } from "../contract.ts";
+import type { Flight, GameEvent, Hole, MorselId, Spot, World } from "../contract.ts";
 
 /** What the jelly is made of. */
 export interface Stuff {
@@ -15,8 +15,8 @@ export interface Stuff {
   readonly damping: number;
 }
 /** As the jelly of the real world is at the moment. */
-export const STUFF: Stuff = { size: 0.46, firm: 1.5, damping: 4 };
-export const HOLE: Hole = { rim: 0.4, pull: 20, drain: 0.02 };
+export const STUFF: Stuff = { size: 0.47, firm: 2.3, damping: 7 };
+export const HOLE: Hole = { rim: 0.75, pull: 36, drain: 0.245, thins: 2.5 };
 
 /** A piece of jelly, to be drawn: two numbers for each point, and pairs of points that hold each other. */
 export interface Lump {
@@ -33,9 +33,20 @@ export interface Lump {
   held: number;
 }
 
+/** Something to eat. */
+export interface Morsel {
+  readonly id: MorselId;
+  readonly at: Spot;
+  readonly speed: Spot;
+  readonly mass: number;
+  /** Its radius. */
+  readonly size: number;
+}
+
 export interface FlatWorld extends World {
   half: Spot;
   readonly jelly: Lump | null;
+  readonly morsels: readonly Morsel[];
   /** What was cut off and is not gone yet. */
   readonly tails: readonly Lump[];
 }
@@ -51,14 +62,14 @@ const NEAR = 0.05, ENOUGH = 0.6;
 /** When less than this stays outside, it was the far end that was cut off. */
 const LEAST_KEPT = 0.25;
 /** As in the real world: what is inside of the rim sinks this fast, what hangs on it loses its way, and after so long nothing can be saved. */
-const SINK = 5, REEL = 10, HELD = 0.2;
+const SINK = 5, REEL = 10, HELD = 0.15;
 
 export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
   let time = 0, pace = 1, goal = 1, change = 0, events: GameEvent[] = [];
   let from = HOLE, to = HOLE, since = 0, over = 0;
-  let jelly: Lump | null = null, tails: Lump[] = [], laps = 0, angle = 0;
-  /** Mass of one point, and 1 when it flies against the clock. */
-  let grain = 0, way = 1;
+  let jelly: Lump | null = null, tails: Tail[] = [], morsels: Floating[] = [], laps = 0, angle = 0;
+  /** Mass of the jelly, and 1 when it flies against the clock. */
+  let mass = 0, way = 1;
   /** Where a throw is: right after the cut the jelly may still sink a little before it rises. */
   let thrown: "no" | "cut" | "rises" = "no";
   /** Flies ahead of the jelly as if nobody cut any more. */
@@ -73,15 +84,14 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     return t === 1 ? to : { ...to, rim: mix(from.rim, to.rim), pull: mix(from.pull, to.pull), drain: mix(from.drain, to.drain) };
   }
 
-  function launch(distance: number, mass: number, clockwise: boolean): void {
-    const ball = roundOne(stuff.size * Math.cbrt(mass)), turn = (clockwise ? -1 : 1) * Math.sqrt(holeAt(time).pull / distance ** 3), x = ball.home.map((p, i) => (i % 2 ? p + distance : p));
+  function launch(distance: number, whole: number, clockwise: boolean): void {
+    const ball = roundOne(stuff.size * Math.cbrt(whole)), turn = (clockwise ? -1 : 1) * Math.sqrt(holeAt(time).pull / distance ** 3), x = ball.home.map((p, i) => (i % 2 ? p + distance : p));
     jelly = { ...ball, x, v: x.map((_, i) => (i % 2 ? turn * x[i - 1]! : -turn * x[i + 1]!)), held: 0 };
-    [grain, way, laps, angle, thrown, tails] = [(2 * mass) / x.length, clockwise ? -1 : 1, 0, Math.PI / 2, "no", []];
+    [mass, way, laps, angle, thrown, tails] = [whole, clockwise ? -1 : 1, 0, Math.PI / 2, "no", []];
     ghost = ghostOf(jelly);
     events.push({ kind: "launched", time, at: { x: 0, y: distance }, mass });
   }
 
-  const massOf = (one: Lump) => (grain * one.x.length) / 2;
   const ghostOf = (one: Lump): Ghost => ({ lump: { ...one, x: one.x.slice(), v: one.v.slice() }, time });
 
   /** Lets a ghost fly on for a moment. Returns whether it still flies. */
@@ -120,7 +130,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     const { near, far } = ends(jelly), { x, home, skin } = jelly, [nx, ny] = [x[near]!, x[near + 1]!], out = Math.hypot(nx, ny) || 1;
     const long = Math.hypot(x[far]! - nx, x[far + 1]! - ny), rest = Math.hypot(home[far]! - home[near]!, home[far + 1]! - home[near + 1]!);
     return {
-      at: middle(x), speed: middle(jelly.v), mass: massOf(jelly), stretch: (long + 2 * skin) / (rest + 2 * skin), tip: { x: nx * (1 - skin / out), y: ny * (1 - skin / out) },
+      at: middle(x), speed: middle(jelly.v), mass, stretch: (long + 2 * skin) / (rest + 2 * skin), tip: { x: nx * (1 - skin / out), y: ny * (1 - skin / out) },
       gap: Math.max(0, out - skin - holeAt(time).rim), laps,
       // Worked out only for those who ask.
       get left() {
@@ -140,7 +150,8 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     const line = through(one, { x: cx + a.x, y: cy + a.y }, { x: cx + b.x, y: cy + b.y }), at = { x: (line.from.x + line.to.x) / 2, y: (line.from.y + line.to.y) / 2 };
     const isWrong = 1 - share < LEAST_KEPT, { stretch, gap, left } = flight()!, rim = holeAt(time).rim;
     jelly = isWrong ? inner : outer;
-    tails.push(isWrong ? outer : inner);
+    tails.push(Object.assign(isWrong ? outer : inner, { mass: mass * (isWrong ? 1 - share : share) }));
+    mass *= isWrong ? share : 1 - share;
     // What was not in the hole is free again.
     if (nearest(jelly) > rim) jelly.held = 0;
     const now = middle(jelly.x);
@@ -148,7 +159,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     ghost = ghostOf(jelly);
     if (isWrong) return void events.push({ kind: "past", time, stroke, at, outer: true });
     thrown = "cut";
-    events.push({ kind: "cut", time, stroke, at, ...line, speed, tail: share, mass: massOf(jelly), stretch, gap, left, high: highest(jelly), before: highest(one) });
+    events.push({ kind: "cut", time, stroke, at, ...line, speed, tail: share, mass, stretch, gap, left, high: highest(jelly), before: highest(one) });
   }
 
   /** Follows the blade from one place to the next, in steps so short that it cannot jump over anything. */
@@ -199,14 +210,36 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     moves = [];
   }
 
+  /**
+   * What the jelly touches melts into it, with its speed, and makes it round again. If it only swelled, it would get shorter
+   * from cut to cut and thicker towards the eye, and nothing would throw it any more. More than a whole one it never gets.
+   */
+  function eat(): void {
+    morsels = morsels.filter(({ id, at, speed, mass: more, size }) => {
+      if (!jelly || !touches(jelly, at.x, at.y, size)) return true;
+      const whole = Math.min(1, mass + more), was = middle(jelly.v), dx = (more * (speed.x - was.x)) / whole, dy = (more * (speed.y - was.y)) / whole;
+      jelly = rounded(jelly, stuff.size * Math.cbrt(whole));
+      jelly.v.forEach((_, i, v) => (v[i]! += i % 2 ? dy : dx));
+      mass = whole;
+      ghost = ghostOf(jelly);
+      events.push({ kind: "ate", time, id, at, mass: more });
+      return false;
+    });
+  }
+
   function fly(dt: number): void {
     const hole = holeAt(time);
     time += dt;
+    if (morsels.length > 0) {
+      for (const one of morsels) float(one, hole, dt);
+      morsels = morsels.filter(({ at }) => far(at) > hole.rim);
+      if (jelly) eat();
+    }
     tails = tails.filter((one) => {
       const isNew = one.held === 0;
       move(one, hole, stuff, dt, REEL);
       if (one.held === 0) return true;
-      if (isNew) events.push({ kind: "fed", time, at: middle(one.x), mass: massOf(one) });
+      if (isNew) events.push({ kind: "fed", time, at: middle(one.x), mass: one.mass });
       Object.assign(one, part(one, (i) => Math.hypot(one.x[i]!, one.x[i + 1]!) > hole.rim));
       return one.x.length > 0;
     });
@@ -223,8 +256,8 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       events.push({ kind: "top", time, at, high: before });
     }
     if (jelly.held < HELD) return;
-    events.push({ kind: "swallowed", time, at, mass: massOf(jelly) });
-    tails.push(jelly);
+    events.push({ kind: "swallowed", time, at, mass });
+    tails.push({ ...jelly, mass });
     jelly = ghost = null;
   }
 
@@ -250,6 +283,9 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     get tails() {
       return tails;
     },
+    get morsels() {
+      return morsels;
+    },
     do(command) {
       if (command.kind === "launch") launch(command.distance, command.mass, command.clockwise);
       else if (command.kind === "hole") {
@@ -259,7 +295,8 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
         goal = command.pace;
         change = Math.abs(goal - pace) / Math.max(command.over, 1e-6);
         if (command.over === 0) pace = goal;
-      } else if (command.kind === "clear") [jelly, ghost, tails] = [null, null, []];
+      } else if (command.kind === "morsel") morsels.push({ id: command.id, at: { ...command.at }, speed: { ...command.speed }, mass: command.mass, size: stuff.size * Math.cbrt(command.mass) });
+      else [jelly, ghost, tails, morsels] = [null, null, [], []];
     },
     stroke(phase, at) {
       moves.push({ phase, at });
@@ -276,6 +313,15 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       return happened;
     },
   };
+}
+
+interface Floating extends Morsel {
+  readonly at: { x: number; y: number };
+  readonly speed: { x: number; y: number };
+}
+
+interface Tail extends Lump {
+  readonly mass: number;
 }
 
 interface Ghost {
@@ -317,6 +363,27 @@ function roundOne(size: number): Pick<Lump, "home" | "links" | "rest" | "skin"> 
   return { home: Float64Array.from(points), links: Uint16Array.from(links), rest: new Float64Array(links.length / 2).fill(wide), skin: wide / 2 };
 }
 
+/** A round one in the place of what is left of another, drawn out and turning in the same way. */
+function rounded({ x, v, home, held }: Lump, size: number): Lump {
+  const ball = roundOne(size), { x: hx, y: hy } = middle(home);
+  let aa = 0, ab = 0, bb = 0;
+  for (let i = 0; i < home.length; i += 2) {
+    const a = home[i]! - hx, b = home[i + 1]! - hy;
+    aa += a * a, ab += a * b, bb += b * b;
+  }
+  /** The straight map from the shape at rest that fits all of its points best. */
+  const placed = (list: Float64Array): Float64Array => {
+    const { x: cx, y: cy } = middle(list), all = aa * bb - ab * ab || 1, m = [0, 0, 0, 0];
+    for (let i = 0; i < home.length; i++) {
+      const k = i - (i % 2), a = home[k]! - hx, b = home[k + 1]! - hy, off = list[i]! - (i % 2 ? cy : cx), row = 2 * (i % 2);
+      m[row]! += (off * (a * bb - b * ab)) / all;
+      m[row + 1]! += (off * (b * aa - a * ab)) / all;
+    }
+    return ball.home.map((_, i, h) => (i % 2 ? cy + m[2]! * h[i - 1]! + m[3]! * h[i]! : cx + m[0]! * h[i]! + m[1]! * h[i + 1]!));
+  };
+  return { ...ball, x: placed(x), v: placed(v), held };
+}
+
 /** The points for which `takes` is true, with the links between them. */
 function part({ x, v, home, links, rest, skin, held }: Lump, takes: (i: number) => boolean): Lump {
   const from: number[] = [], to = new Map<number, number>(), pairs: number[] = [], long: number[] = [];
@@ -344,13 +411,24 @@ function through({ x, links, skin }: Lump, a: Spot, b: Spot): { readonly from: S
   return { from: { x: a.x + first * dx, y: a.y + first * dy }, to: { x: a.x + last * dx, y: a.y + last * dy } };
 }
 
-function touches({ x, links, skin }: Lump, px: number, py: number): boolean {
+/** Whether something round is on the jelly. */
+function touches({ x, links, skin }: Lump, px: number, py: number, size = 0): boolean {
+  const near = (skin + size) ** 2;
   for (let k = 0; k < links.length; k += 2) {
     const a = links[k]!, b = links[k + 1]!, dx = x[b]! - x[a]!, dy = x[b + 1]! - x[a + 1]!, ex = px - x[a]!, ey = py - x[a + 1]!;
     const t = Math.min(1, Math.max(0, (ex * dx + ey * dy) / (dx * dx + dy * dy || 1)));
-    if ((ex - t * dx) ** 2 + (ey - t * dy) ** 2 < skin * skin) return true;
+    if ((ex - t * dx) ** 2 + (ey - t * dy) ** 2 < near) return true;
   }
   return false;
+}
+
+/** Moves something small on by `dt`. */
+function float({ at, speed }: Floating, { pull, drain, thins = 0 }: Hole, dt: number): void {
+  const x = at.x + (dt / 2) * speed.x, y = at.y + (dt / 2) * speed.y, r = Math.hypot(x, y), keeps = Math.exp((-dt * drain) / r ** thins), a = (dt * pull) / r ** 3;
+  speed.x = keeps * (speed.x - a * x);
+  speed.y = keeps * (speed.y - a * y);
+  at.x = x + (dt / 2) * speed.x;
+  at.y = y + (dt / 2) * speed.y;
 }
 
 /** Half of the way, all that pulls, and the other half. `reel` is how fast what the hole holds loses its way around it. */

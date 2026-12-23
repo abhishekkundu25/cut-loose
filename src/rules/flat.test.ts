@@ -45,12 +45,15 @@ test("without a cut the middle flies as a point would, and nothing is lost", () 
   expect(Math.max(...away)).toBeLessThan(3.01);
 });
 
-test("the drain brings it nearer, twice as fast as it takes the speed", () => {
-  const drain = 0.02, world = launch(3, { stuff: WOOD, hole: { ...CALM, drain } });
-  run(world, 10);
-  let sum = 0, many = 0;
-  run(world, 4, () => ((sum += far(world.flight!.at)), many++));
-  expect(sum / many / 3).toBeCloseTo(Math.exp(-2 * drain * 12), 1);
+test("the drain brings it nearer, twice as fast as it takes the speed, and faster near the hole when it is thicker there", () => {
+  for (const [drain, thins] of [[0.02, 0], [0.245, 2.5]] as const) {
+    const world = launch(3, { stuff: WOOD, hole: { ...CALM, drain, thins } });
+    run(world, 5);
+    let sum = 0, many = 0;
+    run(world, 4, () => ((sum += far(world.flight!.at)), many++));
+    const exact = thins ? (3 ** thins - 2 * thins * drain * 7) ** (1 / thins) : 3 * Math.exp(-2 * drain * 7);
+    expect(sum / many / exact).toBeCloseTo(1, 1);
+  }
 });
 
 test("what is kept is thrown out as far as the formula says, some seven times as far as its middle has moved", () => {
@@ -135,6 +138,37 @@ test("one sees the cut that is about to be made", () => {
   const [cut] = only(world.step(1e-9), "cut");
   expect(cut!.from.x).toBeCloseTo(from.x, 1);
   expect(world.aim).toBeNull();
+});
+
+test("what it touches melts into it, makes it round and never more than whole", () => {
+  const world = launch(3), morsel = (id: number, mass: number) => {
+    const { at, speed } = world.flight!;
+    world.do({ kind: "morsel", id, at: { x: at.x * 1.1, y: at.y * 1.1 }, speed, mass });
+  };
+  swipe(world, 0.05);
+  const { mass } = world.flight!, before = world.flight!.speed;
+  expect(mass).toBeLessThan(0.75);
+  morsel(1, 0.1);
+  const [ate] = only(run(world, 0.1), "ate");
+  expect(ate).toMatchObject({ id: 1, mass: 0.1 });
+  expect(world.flight!.mass).toBeCloseTo(mass + 0.1, 6);
+  // It goes on as it did.
+  expect(world.flight!.speed.x).toBeCloseTo(before.x, 0);
+  morsel(2, 0.9);
+  run(world, 0.1);
+  expect(world.flight!.mass).toBe(1);
+  expect(world.morsels).toEqual([]);
+});
+
+test("what nobody eats goes on around the hole", () => {
+  const world = launch(3), v = Math.sqrt(HOLE.pull / 4);
+  world.do({ kind: "morsel", id: 7, at: { x: 0, y: -4 }, speed: { x: v, y: 0 }, mass: 0.05 });
+  run(world, 3);
+  const { at } = world.morsels[0]!;
+  expect(far(at)).toBeCloseTo(4, 2);
+  expect(at.x).toBeGreaterThan(2);
+  world.do({ kind: "clear" });
+  expect(world.morsels).toEqual([]);
 });
 
 test("it can fly the other way round, and time can run slower", () => {
