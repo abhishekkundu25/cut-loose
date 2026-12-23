@@ -9,7 +9,6 @@ const FRAME = 1 / 60;
 /** A jelly right of the hole that flies upwards on a round orbit. */
 const FLIGHT: Flight = { at: { x: 2, y: 0 }, speed: { x: 0, y: 3.2 }, mass: 1, stretch: 1.5, tip: { x: 1.2, y: 0 }, gap: 0.8, laps: 0.2, left: Infinity };
 const CUT: Extract<GameEvent, { kind: "cut" }> = { kind: "cut", time: 1, stroke: 1, at: { x: 1.6, y: 0 }, from: { x: 1.6, y: -0.3 }, to: { x: 1.6, y: 0.3 }, speed: 8, tail: 0.3, mass: 0.7, stretch: 1.5, gap: 0.8, left: 1, high: 3.4, before: 2 };
-const run = (phase: "ready" | "start" | "over", best: number): GameEvent => ({ kind: "run", phase, score: 0, best, laps: 0 });
 
 function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
   const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 });
@@ -69,8 +68,9 @@ describe("the picture", () => {
   });
 
   it("shows somebody new where to cut, until that is done, and again after a cut on the wrong side", () => {
-    const { overlay, go } = open(), shown = () => overlay.aimed > 0.5;
-    go(0.2, [run("ready", 0)]);
+    const { picture, overlay, go } = open(), shown = () => overlay.aimed > 0.5;
+    picture.shows = true;
+    go(0.2);
     expect(shown()).toBe(true);
     // Across the jelly, between its tip and its middle.
     const [from, to] = lineOf(overlay);
@@ -78,9 +78,9 @@ describe("the picture", () => {
     expect((from.x + to.x) / 2).toBeLessThan(FLIGHT.at.x);
     go(0.5, [CUT]);
     expect(shown()).toBe(false);
-    go(0.5, [run("ready", 3)]);
+    go(0.5, [{ kind: "past", time: 3, stroke: 2, at: { x: 2.4, y: 0 }, outer: false }]);
     expect(shown()).toBe(false);
-    go(0.5, [{ kind: "past", time: 3, stroke: 2, at: { x: 2.4, y: 0 }, outer: true }, run("over", 3), run("ready", 3)]);
+    go(0.5, [{ kind: "past", time: 3, stroke: 2, at: { x: 2.4, y: 0 }, outer: true }]);
     expect(shown()).toBe(true);
   });
 

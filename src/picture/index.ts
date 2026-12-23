@@ -16,6 +16,8 @@ const nearer = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 export interface Picture extends Listener {
   /** Nothing drifts or shakes by itself, for those whom that makes sick. */
   still: boolean;
+  /** Whether a line on the jelly shows where to cut. That ends by itself with a good cut, and begins again after one on the wrong side. */
+  shows: boolean;
   /** How fast the world may go right now: less than 1 for a moment when a cut is made. */
   readonly pace: number;
   /** The way of the finger, at once. Call it before the picture is drawn, and it is in that picture. */
@@ -29,15 +31,13 @@ export function createPicture(stage: Pick<Stage, "mood" | "overlay" | "half">, w
 
 class Show implements Picture {
   still = false;
+  shows = false;
   private readonly trail = new Trail();
   /** Where the finger came down, for a world that does not know what it is going to cut. */
   private began: Spot = { x: 0, y: 0 };
   /** Real seconds since the last cut. */
   private since = Infinity;
   private isThrown = false;
-  /** Whether it is shown where to cut: to somebody new, and after a cut on the wrong side. */
-  private isShown = false;
-  private wasWrong = false;
   private isOver = false;
   private dare = 0;
   private flare = 0;
@@ -94,14 +94,13 @@ class Show implements Picture {
         this.isOver = true;
         this.flare = feel.FLARE.end;
         this.gulp = feel.GULP.end;
-        this.ringOut(14, EMBER, 0.6);
+        this.ringOut(10, EMBER, 0.35);
         return;
       case "past":
-        if (event.outer) this.wasWrong = true;
+        if (event.outer) this.shows = true;
         return;
       case "run":
         if (event.phase !== "over") this.isOver = false;
-        if (event.phase === "ready") this.isShown = this.wasWrong || event.best === 0;
         return;
       case "dare":
         this.dare = event.level;
@@ -113,7 +112,7 @@ class Show implements Picture {
     const { overlay, mood } = this.stage, dx = to.x - from.x, dy = to.y - from.y, long = Math.hypot(dx, dy) || 1;
     this.since = 0;
     this.isThrown = true;
-    this.isShown = this.wasWrong = false;
+    this.shows = false;
     mood.fresh = 1;
     mood.wave.set(at.x, at.y, 0, feel.WAVE.least + (feel.WAVE.most - feel.WAVE.least) * Math.min(1, 2 * tail));
     overlay.add({ kind: Light.Flash, x: from.x - 0.22 * dx, y: from.y - 0.22 * dy, dx: 1.44 * dx, dy: 1.44 * dy, size: 0.09, life: 0.17, color: PALE });
@@ -179,7 +178,7 @@ class Show implements Picture {
   /** The straight line that is about to be cut, or that somebody should cut who does not know how. */
   private aim(dt: number): void {
     const { stage: { overlay, mood }, trail: { tip, down }, world, began } = this, { flight } = world;
-    const aim = down && tip ? (world.aim === undefined ? { from: began, to: tip } : world.aim) : null, shown = !aim && this.isShown && flight ? across(flight) : null, line = aim ?? shown;
+    const aim = down && tip ? (world.aim === undefined ? { from: began, to: tip } : world.aim) : null, shown = !aim && this.shows && flight ? across(flight) : null, line = aim ?? shown;
     if (line) {
       const { from, to } = line, dx = to.x - from.x, dy = to.y - from.y, { every, takes } = feel.SHOWN;
       overlay.aim.set(from.x, from.y, to.x, to.y);

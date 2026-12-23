@@ -9,8 +9,8 @@ export interface Page {
   fit(rim: number): void;
 }
 
-/** `hand` tells how somebody cuts here. */
-export function createPage(root: HTMLElement, hand: () => Hand): Page {
+/** `hand` tells how somebody cuts here, and `isNew` whether to tell them how. */
+export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boolean): Page {
   const add = (name: string, tag: string): HTMLElement => {
     const element = document.createElement(tag);
     element.className = name;
@@ -25,9 +25,9 @@ export function createPage(root: HTMLElement, hand: () => Hand): Page {
     says.classList.toggle("shown", text !== null);
     if (text !== null && says.textContent !== text) says.textContent = text;
   };
-  const show = (many: number, isNew = false): void => {
-    best.innerHTML = many > 0 ? `${isNew ? "New best" : "Best"} <b>${many}</b>` : "";
-    best.classList.toggle("gold", isNew);
+  const show = (many: number, isRecord = false): void => {
+    best.innerHTML = many > 0 ? `${isRecord ? "New best" : "Best"} <b>${many}</b>` : "";
+    best.classList.toggle("gold", isRecord);
   };
 
   return {
@@ -37,7 +37,7 @@ export function createPage(root: HTMLElement, hand: () => Hand): Page {
     hear(events) {
       for (const event of events) {
         if (event.kind === "run") {
-          if (event.phase === "ready") say(begin(hand()));
+          if (event.phase === "ready") say(isNew() ? begin(hand()) : null);
           else if (event.phase === "over") say(again(hand()));
           if (event.phase !== "over") (number.textContent = ""), show(event.best);
         } else if (event.kind === "cut") say(null);
