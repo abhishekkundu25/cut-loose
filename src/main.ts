@@ -70,7 +70,11 @@ canvas.addEventListener("pointerdown", (event) => {
   // One touch anywhere, and the next run begins. It does not cut yet.
   if (over >= 0) return void (over > DEAF && begin());
   fingers.down(event);
-  canvas.setPointerCapture(event.pointerId);
+  try {
+    canvas.setPointerCapture(event.pointerId);
+  } catch {
+    // It is up again already.
+  }
 });
 canvas.addEventListener("pointermove", (event) => {
   // A mouse whose button went up where nobody could see it.

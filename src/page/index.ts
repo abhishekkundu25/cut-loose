@@ -30,9 +30,11 @@ export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boo
     best.classList.toggle("gold", isRecord);
   };
 
+  let fitted = 0;
   return {
     fit(rim) {
-      root.style.setProperty("--rim", `${rim}px`);
+      if (rim !== fitted) root.style.setProperty("--rim", `${rim}px`);
+      fitted = rim;
     },
     hear(events) {
       for (const event of events) {
