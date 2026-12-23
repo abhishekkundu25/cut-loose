@@ -142,9 +142,10 @@ export type GameEvent =
   | { readonly kind: "close"; readonly seconds: number; readonly at: Spot }
   /**
    * In every step of a flight: how near it is to getting away for good. `near` is 1 while a cut can do it, and less before that.
-   * Such a cut has to give up at least the part `least` of the jelly and at most `most`, or too little is left.
+   * Such a cut has to give up at least the part `least` of the jelly and at most `most`, or too little is left. `comes` is how near
+   * the next hole has come, from 0 when the jelly begins to circle this one to 1 some laps later. Before that no cut can do it.
    */
-  | { readonly kind: "escape"; readonly near: number; readonly least: number; readonly most: number }
+  | { readonly kind: "escape"; readonly near: number; readonly least: number; readonly most: number; readonly comes?: number }
   /**
    * It gets away. Told with the cut that does it. From then on nothing can happen to it: it flies out, for a fixed time in which
    * nothing else is commanded, and then comes the next hole. `holes` is how many it has got away from in this run, so also the
