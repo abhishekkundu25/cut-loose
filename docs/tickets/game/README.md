@@ -4,7 +4,7 @@ Outline: [../../specs/2-game.md](../../specs/2-game.md)
 
 | # | Ticket | Blocked by | Files | Status |
 |---|---|---|---|---|
-| 01 | [Sound and music, by Astra](01-sound.md) | none | `src/sound/`, `docs/sound.md` | running |
+| 01 | [Sound and music, by Astra](01-sound.md) | none | `src/sound/`, `docs/sound.md` | done, 7a1dd85 |
 | 02 | [A picture one cannot look away from](02-picture.md) | none | `src/render/`, `src/picture/`, `src/page/`, `src/main.ts`, `index.html`, `docs/picture.md` | running |
 | 03 | The full rules: food, moons, sets, records | phase 1, tickets 01 and 02 | `src/rules/`, `docs/rules.md` | waiting |
 | 04 | The page of the full game: title, first run, end, settings, phones | 03 | `src/page/`, `src/main.ts`, `index.html`, `public/` | waiting |
