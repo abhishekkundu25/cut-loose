@@ -30,8 +30,8 @@ export class Panel {
       hooks.onPress();
       hooks.onClose();
     };
-    // Beside the sheet closes it too.
-    this.root.onclick = ({ target }) => target === this.root && this.root.close();
+    // Beside the sheet closes it too. A handler like this must not return false, or no switch could be turned.
+    this.root.addEventListener("click", ({ target }) => target === this.root && this.root.close());
   }
 
   get isOpen(): boolean {
