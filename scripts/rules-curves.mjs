@@ -1,57 +1,58 @@
-// Usage: node scripts/rules-curves.mjs [flat|real] [runs] [docs/rules-curves.png]
-// Draws what a hand earns by how long it dares and by how much it gives up. Real jelly takes minutes, so each call plays for
-// less than one and goes on where the last one has stopped. When all runs are there it draws the picture.
+// Usage: node scripts/rules-curves.mjs [docs/rules-curves.png] [runs on the flat world] [runs on real jelly]
+// Draws what a hand earns by how long it dares and by how much it gives up: as lines on the flat world for three hands, and as
+// rings on real jelly for the average one. Real jelly takes minutes, so each call plays for less than one and goes on where the
+// last one has stopped. When all runs are there it draws the picture.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "vite";
 import { HANDS } from "../src/rules/players.ts";
-import { many } from "../src/rules/tune.ts";
+import { error, many, mean } from "../src/rules/tune.ts";
 import { chromium } from "./world-silent.mjs";
 
-const [where = "flat", count = "40", out = "docs/rules-curves.png"] = process.argv.slice(2), root = resolve(import.meta.dirname, ".."), file = join(root, `.builds/02/curves-${where}.json`), MINUTE = 48_000;
+const [out = "docs/rules-curves.png", flat = "40", real = "12"] = process.argv.slice(2), root = resolve(import.meta.dirname, ".."), file = join(root, ".builds/02/curves.json"), LONGEST = 45_000, PART = 5;
 /** Metres between tip and rim at which one cuts, and the part of the length that one gives up. */
 const DARES = [1.2, 0.9, 0.6, 0.4, 0.25, 0.12, 0, -0.08], SHARES = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
-const lines = [["good", "#8dffb4", "a steady hand"], ["average", "#ffd27a", "an average one"], ["beginner", "#ff7f7f", "a beginner"]];
-const jobs = lines.flatMap(([skill]) => [...DARES.map((at) => ({ skill, curve: "dare", x: at, nerve: { by: "gap", at, takes: 0.3, small: 0.35 } })), ...SHARES.map((takes) => ({ skill, curve: "share", x: takes, nerve: { by: "gap", at: 0.3, takes } }))]);
-const keyOf = ({ skill, curve, x }) => `${skill} ${curve} ${x}`, done = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-for (const job of jobs) done[keyOf(job)] ??= [];
+const hands = [["good", "#8dffb4", "a steady hand"], ["average", "#ffd27a", "an average one"], ["beginner", "#ff7f7f", "a shaky one"]];
+const curves = [...DARES.map((at) => ({ curve: "dare", x: at, nerve: { by: "gap", at, takes: 0.32 } })), ...SHARES.map((takes) => ({ curve: "share", x: takes, nerve: { by: "gap", at: 0.25, takes } }))];
+const jobs = [...hands.flatMap(([skill]) => curves.map((one) => ({ where: "flat", skill, runs: +flat, ...one }))), ...curves.map((one) => ({ where: "real", skill: "average", runs: +real, ...one }))];
+const keyOf = ({ where, skill, curve, x }) => `${where} ${skill} ${curve} ${x}`, done = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}, runsOf = (job) => (done[keyOf(job)] ??= []);
 
-let player;
-if (where === "real") {
-  const outDir = join(root, ".builds/02/real");
-  await build({ root, configFile: false, logLevel: "error", build: { ssr: "src/rules/real.ts", outDir, emptyOutDir: true, target: "es2023" } });
-  player = pathToFileURL(join(outDir, "real.js"));
-}
+const outDir = join(root, ".builds/02/real"), began = Date.now();
+await build({ root, configFile: false, logLevel: "error", build: { ssr: "src/rules/real.ts", outDir, emptyOutDir: true, target: "es2023" } });
 mkdirSync(dirname(file), { recursive: true });
-const began = Date.now(), PART = 5;
-for (let long = 0; Date.now() - began + long < MINUTE; ) {
-  // Whoever has the fewest runs comes first, so that a picture that is not done yet is even.
-  const next = jobs.filter((job) => done[keyOf(job)].length < Number(count)).sort((a, b) => done[keyOf(a)].length - done[keyOf(b)].length).slice(0, 8);
-  if (!next.length) break;
-  const start = Date.now(), fresh = next.filter((job) => done[keyOf(job)].length === done[keyOf(next[0])].length), from = done[keyOf(fresh[0])].length;
-  const all = await many(fresh.map(({ skill, nerve }) => ({ hand: HANDS.mouse[skill], nerve, picture: "computer" })), PART, player, from);
-  fresh.forEach((job, i) => done[keyOf(job)].push(...all[i].map(({ laps }) => laps)));
+for (let long = 0; Date.now() - began + long < LONGEST; ) {
+  // Whoever has the fewest runs comes first, and only one world at a time.
+  const [next, ...others] = jobs.filter((job) => runsOf(job).length < job.runs).sort((a, b) => runsOf(a).length / a.runs - runsOf(b).length / b.runs);
+  if (!next) break;
+  const start = Date.now(), from = runsOf(next).length, some = [next, ...others.filter((job) => job.where === next.where && runsOf(job).length === from)].slice(0, 8);
+  const all = await many(some.map(({ skill, nerve }) => ({ hand: HANDS.mouse[skill], nerve, picture: "computer" })), PART, next.where === "real" ? pathToFileURL(join(outDir, "real.js")) : undefined, from);
+  some.forEach((job, i) => runsOf(job).push(...all[i].map(({ laps }) => laps)));
   writeFileSync(file, JSON.stringify(done));
   long = Math.max(long, Date.now() - start);
 }
-const has = Math.min(...jobs.map((job) => done[keyOf(job)].length));
-console.log(`${has} of ${count} runs for each point`);
-if (has < Number(count)) process.exit();
+const missing = jobs.reduce((sum, job) => sum + Math.max(0, job.runs - runsOf(job).length), 0);
+if (missing > 0) {
+  console.log(`${missing} of ${jobs.reduce((sum, { runs }) => sum + runs, 0)} runs are missing, call it again`);
+  process.exit();
+}
 
-const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length, off = (list) => Math.sqrt(mean(list.map((a) => (a - mean(list)) ** 2)) / (list.length - 1));
-const W = 1180, H = 560, left = 70, gap = 80, wide = (W - 2 * left - gap + 30) / 2, foot = 460, top = 96, most = Math.ceil(Math.max(...Object.values(done).map(mean)) / 10) * 10;
-/** One of the two pictures. `at` is where the name of each line stands, and `dy` how far above the line. */
-const panel = (x0, title, says, curve, xs, tell, at, dy) => {
+const W = 1180, H = 590, left = 70, gap = 80, wide = (W - 2 * left - gap + 30) / 2, foot = 460, top = 96, most = Math.ceil(Math.max(...jobs.map((job) => mean(runsOf(job)))) / 10) * 10;
+const panel = (x0, title, says, curve, xs, tell) => {
   const x = (i) => x0 + (wide * i) / (xs.length - 1), y = (v) => foot - ((foot - top) * v) / most;
   const grid = Array.from({ length: most / 10 + 1 }, (_, i) => 10 * i).map((v) => `<path d="M${x0} ${y(v)}H${x0 + wide}" stroke="#cfd8ff" stroke-opacity="${v ? 0.13 : 0.45}"/><text x="${x0 - 12}" y="${y(v) + 5}" text-anchor="end">${v}</text>`).join("");
-  const drawn = lines.map(([skill, colour, name]) => {
-    const points = xs.map((value, i) => { const laps = done[`${skill} ${curve} ${value}`]; return [x(i), mean(laps), off(laps)]; });
-    return `<path d="M${points.map(([a, m]) => `${a.toFixed(1)} ${y(m).toFixed(1)}`).join("L")}" fill="none" stroke="${colour}" stroke-width="3.5" stroke-linejoin="round"/>${points.map(([a, m, e]) => `<path d="M${a} ${y(m - e)}V${y(m + e)}" stroke="${colour}" stroke-opacity="0.5" stroke-width="2"/><circle cx="${a}" cy="${y(m)}" r="5" fill="${colour}"/>`).join("")}<text x="${points[at[skill]][0]}" y="${y(points[at[skill]][1]) - dy[skill]}" text-anchor="middle" fill="${colour}" font-weight="600">${name}</text>`;
+  const at = (where, skill) => xs.map((value, i) => [x(i), y(mean(runsOf({ where, skill, curve, x: value }))), ((foot - top) * error(runsOf({ where, skill, curve, x: value }))) / most]);
+  const drawn = hands.map(([skill, colour]) => {
+    const points = at("flat", skill);
+    return `<path d="M${points.map(([a, b]) => `${a.toFixed(1)} ${b.toFixed(1)}`).join("L")}" fill="none" stroke="${colour}" stroke-width="3.5" stroke-linejoin="round"/>${points.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="4.5" fill="${colour}"/>`).join("")}`;
   }).join("");
-  return `<text x="${x0}" y="46" font-size="21" font-weight="600" fill="#fff">${title}</text><text x="${x0}" y="70">laps in a run, on average</text>${grid}${xs.map((value, i) => `<text x="${x(i)}" y="${foot + 26}" text-anchor="middle">${tell(value)}</text>`).join("")}<text x="${x0 + wide / 2}" y="${foot + 56}" text-anchor="middle">${says}</text>${drawn}`;
+  const rings = at("real", "average").map(([a, b, e]) => `<path d="M${a} ${b - e}V${b + e}" stroke="#fff" stroke-opacity="0.55" stroke-width="2"/><circle cx="${a}" cy="${b}" r="7" fill="#070913" stroke="#fff" stroke-width="2.5"/>`).join("");
+  return `<text x="${x0}" y="46" font-size="21" font-weight="600" fill="#fff">${title}</text><text x="${x0}" y="70">laps in a run, on average</text>${grid}${xs.map((value, i) => `<text x="${x(i)}" y="${foot + 26}" text-anchor="middle">${tell(value)}</text>`).join("")}<text x="${x0 + wide / 2}" y="${foot + 54}" text-anchor="middle">${says}</text>${drawn}${rings}`;
 };
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="ui-rounded, Avenir Next, system-ui" font-size="15" fill="#aab3d0"><rect width="${W}" height="${H}" fill="#070913"/>${panel(left, "How long one dares", "metres between tip and rim when one cuts", "dare", DARES, (v) => (v < 0 ? "after" : v || "touch"), { good: 4, average: 3, beginner: 2 }, { good: 18, average: 22, beginner: -30 })}${panel(left + wide + gap, "How much one gives up", "part of the length that is cut off", "share", SHARES, (v) => `${100 * v}%`, { good: 2, average: 3, beginner: 3 }, { good: 18, average: 18, beginner: -30 })}</svg>`;
+// The lines cross each other, so their names stand below all of them.
+const names = [...hands.map(([, colour, name]) => [name, `<path d="M0 0H26" stroke="${colour}" stroke-width="3.5"/><circle cx="13" r="4.5" fill="${colour}"/>`]), ["an average hand on real jelly", `<circle cx="13" r="7" fill="#070913" stroke="#fff" stroke-width="2.5"/>`]];
+const legend = names.map(([name, mark], i) => `<g transform="translate(${left + 235 * i} ${H - 26})">${mark}<text x="38" y="5" fill="#e6ebff">${name}</text></g>`).join("");
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="ui-rounded, Avenir Next, system-ui" font-size="15" fill="#aab3d0"><rect width="${W}" height="${H}" fill="#070913"/>${panel(left, "How long one dares", "metres between tip and rim when one cuts", "dare", DARES, (v) => (v < 0 ? "after" : v || "touch"))}${panel(left + wide + gap, "How much one gives up", "part of the length that is cut off", "share", SHARES, (v) => `${Math.round(100 * v)}%`)}${legend}</svg>`;
 const browser = await chromium.launch({ channel: "chrome" }), page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
 await page.setContent(`<body style="margin:0">${svg}`);
 await page.screenshot({ path: resolve(root, out) });
