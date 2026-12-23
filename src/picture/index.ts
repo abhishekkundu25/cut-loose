@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Flight, GameEvent, Listener, Spot, World } from "../contract.ts";
-import { Light, type Stage } from "../render/index.ts";
+import { FLAVOURS, Light, type Stage } from "../render/index.ts";
 import { PAST, STEPS } from "../render/overlay.ts";
 import * as feel from "./feel.ts";
 import { Trail } from "./trail.ts";
@@ -18,6 +18,8 @@ export interface Picture extends Listener {
   still: boolean;
   /** Whether a line on the jelly shows where to cut. That ends by itself with a good cut, and begins again after one on the wrong side. */
   shows: boolean;
+  /** What the jelly is made of, by which its wake is coloured. */
+  flavour: string;
   /** How fast the world may go right now: less than 1 for a moment when a cut is made. */
   readonly pace: number;
   /** The way of the finger, at once. Call it before the picture is drawn, and it is in that picture. */
@@ -32,6 +34,7 @@ export function createPicture(stage: Pick<Stage, "mood" | "overlay" | "half">, w
 class Show implements Picture {
   still = false;
   shows = false;
+  flavour = "";
   private readonly trail = new Trail();
   /** Where the finger came down, for a world that does not know what it is going to cut. */
   private began: Spot = { x: 0, y: 0 };
@@ -189,7 +192,7 @@ class Show implements Picture {
 
   /** The light that the jelly leaves behind, stronger while it is thrown. */
   private follow(dt: number): void {
-    const { stage: { overlay }, world: { flight }, been, wake } = this, { lasts, wide, throws, circles, color } = feel.WAKE;
+    const { stage: { overlay }, world: { flight }, been, wake } = this, { lasts, wide, throws, circles } = feel.WAKE;
     for (const one of been) one.age += dt;
     // As many places in a second on every screen. The first one goes along with the jelly.
     if (flight && been.length > 1 && been[1]!.age < lasts / PAST) been[0] = { at: flight.at, age: 0 };
@@ -198,7 +201,9 @@ class Show implements Picture {
     been.forEach(({ at, age }, i) => wake.set([at.x, at.y, wide * Math.cbrt(flight?.mass ?? 1) * (1 - 0.6 * (age / lasts)), age / lasts], 4 * i));
     const much = this.isThrown ? throws : flight ? circles : 0;
     this.glow += (much - this.glow) * nearer(6, dt);
-    overlay.wake.setRGB(...color).multiplyScalar(this.glow);
+    const { swatch } = FLAVOURS.find(({ id }) => id === this.flavour) ?? FLAVOURS[0]!;
+    // As the screen shows it, like all that is drawn over the picture.
+    overlay.wake.set(swatch).convertLinearToSRGB().multiplyScalar(this.glow);
     overlay.setWake(wake, been.length);
   }
   private glow = 0;
