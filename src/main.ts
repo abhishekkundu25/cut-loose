@@ -16,6 +16,7 @@ import type { Hand, Lesson } from "./page/words.ts";
 import { createPicture } from "./picture/index.ts";
 import { FLAVOURS } from "./render/index.ts";
 import { createRules } from "./rules/rules.ts";
+import { TUNING } from "./rules/tuning.ts";
 import { createSound } from "./sound/index.ts";
 import { openWorld } from "./world/index.ts";
 
@@ -27,8 +28,8 @@ const LONGEST = 1 / 30;
 const SIGHT = 2;
 /** After a pause the world gets to its speed in so many seconds, so that one can find the jelly first. */
 const EASES = 1.1;
-/** Seconds until the hand on the title begins again after its end. */
-const AGAIN = 2.2;
+/** Seconds until the hand on the title begins again after its end, and how far out its jelly comes in. */
+const AGAIN = 2.2, SHOW = { first: 2.2, from: 2.2, to: 2.35 };
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!, ui = document.querySelector<HTMLElement>("#ui")!, asked = new URLSearchParams(location.search);
 const keep = safely(() => localStorage), settings = readSettings(keep, matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -38,8 +39,11 @@ const sound = createSound();
 const { world, stage, started } = asked.has("flat") ? (await import("./picture/flat.ts")).openFlat(canvas) : openWorld(canvas);
 const picture = createPicture(stage, world), pulse = new Pulse();
 const game: Rules = createRules({ read: () => keep.read(RECORDS), write: (text) => keep.write(RECORDS, text) });
-/** What plays behind the title has rules of its own, or it would leave records. */
-const show: Rules = createRules(), demo = createDemo(world, stroke);
+/**
+ * What plays behind the title has rules of its own, or it would leave records. Its jelly comes in near the hole, so that one sees
+ * a cut at once. That also makes the browser compile what a cut needs before somebody waits for it.
+ */
+const show: Rules = createRules(undefined, { ...TUNING, distance: SHOW }), demo = createDemo(world, stroke);
 const teacher = new Teacher(new Set((keep.read(KNOWS) ?? "").split(",").filter(Boolean) as Lesson[]));
 let hand: Hand = matchMedia("(pointer: coarse)").matches ? "finger" : "mouse", flavour: string | null = null;
 
