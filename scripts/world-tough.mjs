@@ -1,5 +1,5 @@
 // Usage: node scripts/world-tough.mjs [--flights 200] [--feel other.ts]
-// Lets rude hands of code cut at any moment, anywhere and in any direction, also to and fro, until nothing is left, and looks at
+// Lets rude hands of code cut at any moment, anywhere and in any direction, also to and fro and while it eats, until nothing is left, and looks at
 // every cell of every piece in every frame: whether it has lost its numbers, is turned inside out, or has another volume, whether
 // anything is faster than it can be or stands still, and whether energy comes from nowhere. See docs/world.md.
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
@@ -22,7 +22,7 @@ if (isMainThread) {
 }
 
 const { JellyWorld, SOFT, weigh } = await openLab(true), { first, flights } = workerData;
-const told = { flights: 0, frames: 0, cuts: 0, wrongSide: 0, swallowed: 0, usedUp: 0, lostNumbers: 0, insideOut: 0, frozen: 0, mostSpeed: 0, mostStretch: 0, leastVolume: 9, mostVolume: 0, mostEnergyFromNowhere: 0, odd: [] };
+const told = { flights: 0, frames: 0, cuts: 0, ate: 0, wrongSide: 0, swallowed: 0, usedUp: 0, lostNumbers: 0, insideOut: 0, frozen: 0, mostSpeed: 0, mostStretch: 0, leastVolume: 9, mostVolume: 0, mostEnergyFromNowhere: 0, odd: [] };
 const odd = (what) => told.odd.length < 6 && told.odd.push(what);
 
 /** What a piece has in it: how many cells outside of the hole are turned inside out, its volume against that at rest, and its energy for each unit of mass. */
@@ -56,6 +56,11 @@ for (let flight = first; flight < flights; flight += THREADS) {
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, scene = new Shown(), world = new JellyWorld(scene), rude = flight % 4;
   for (let i = 0; i < 5; i++) random();
   world.do({ kind: "launch", distance: world.hole.rim * (2.6 + 1.6 * random()), mass: random() < 0.2 ? 0.3 + 0.7 * random() : 1, flavour: "lime", clockwise: random() < 0.5 });
+  // In every other flight there is something to eat, at any place and speed.
+  for (let id = 0; flight % 2 === 1 && id < 14; id++) {
+    const r = world.hole.rim * (1.5 + 4 * random()), angle = 6.3 * random(), v = (random() < 0.8 ? 1 : 1.3 * random()) * Math.sqrt(world.hole.pull / r) * (random() < 0.9 ? 1 : -1);
+    world.do({ kind: "morsel", id, at: { x: r * Math.cos(angle), y: r * Math.sin(angle) }, speed: { x: -v * Math.sin(angle), y: v * Math.cos(angle) }, mass: 0.03 + 0.25 * random() });
+  }
   told.flights++;
   let last = null, stroke = null, before = null, still = 0, wait = Math.floor(200 * random());
   for (let frame = 0; frame < 60 * 60; frame++) {
@@ -83,6 +88,7 @@ for (let flight = first; flight < flights; flight += THREADS) {
     let isCut = false;
     for (const { kind, outer } of events) {
       if (kind === "cut") told.cuts++, (isCut = true);
+      if (kind === "ate") told.ate++, (isCut = true);
       if (kind === "past" && outer) told.wrongSide++, (isCut = true);
       if (kind === "swallowed") told.swallowed++;
     }

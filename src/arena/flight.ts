@@ -72,6 +72,14 @@ export function weigh(shape: BodyShape): Weights {
   return weights;
 }
 
+type Six = readonly [number, number, number, number, number, number];
+
+/** What turns it, by how hard it is to turn. */
+function solved([xx, yy, zz, xy, yz, zx]: Six, [a, b, c]: readonly [number, number, number]): [number, number, number] {
+  const p = yy * zz - yz * yz, q = zx * yz - xy * zz, r = xy * yz - zx * yy, all = xx * p + xy * q + zx * r || 1;
+  return [(a * p + b * q + c * r) / all, (a * q + b * (xx * zz - zx * zx) + c * (xy * zx - xx * yz)) / all, (a * r + b * (xy * zx - xx * yz) + c * (xx * yy - xy * xy)) / all];
+}
+
 /** A jelly or a piece of one in the air. */
 export class Flyer implements BodyState {
   readonly position: Float32Array;
@@ -216,7 +224,28 @@ export class Flight {
   }
 
   /** How a body turns as a whole, in radians in a second around each axis. */
-  turningOf({ firstNode, nodeCount, middle: [mx, my, mz], drift: [dx, dy, dz] }: Flyer): [number, number, number] {
+  turningOf(body: Flyer): [number, number, number] {
+    const { inertia, momentum } = this.whirlOf(body);
+    return solved(inertia, momentum);
+  }
+
+  /** What keeps a body turning, its angular momentum around its own middle. */
+  momentumOf(body: Flyer): [number, number, number] {
+    return this.whirlOf(body).momentum;
+  }
+
+  /** Lets a body turn so much faster or slower as a whole that this is its angular momentum around its middle. */
+  whirl(body: Flyer, wanted: readonly [number, number, number]): void {
+    const { inertia, momentum } = this.whirlOf(body), [a, b, c] = solved(inertia, [wanted[0] - momentum[0], wanted[1] - momentum[1], wanted[2] - momentum[2]]), [mx, my, mz] = body.middle;
+    this.push(body, (x, y, z, v, i) => {
+      v[i]! += b * (z - mz) - c * (y - my);
+      v[i + 1]! += c * (x - mx) - a * (z - mz);
+      v[i + 2]! += a * (y - my) - b * (x - mx);
+    });
+  }
+
+  /** How hard a body is to turn (xx, yy, zz, xy, yz, zx), and its angular momentum, both around its middle. */
+  private whirlOf({ firstNode, nodeCount, middle: [mx, my, mz], drift: [dx, dy, dz] }: Flyer): { readonly inertia: Six; readonly momentum: [number, number, number] } {
     const { x, v, inverse } = this;
     let xx = 0, yy = 0, zz = 0, xy = 0, yz = 0, zx = 0, a = 0, b = 0, c = 0;
     for (let n = firstNode; n < firstNode + nodeCount; n++) {
@@ -226,9 +255,7 @@ export class Flight {
       xy -= m * rx * ry, yz -= m * ry * rz, zx -= m * rz * rx;
       a += m * (ry * vz - rz * vy), b += m * (rz * vx - rx * vz), c += m * (rx * vy - ry * vx);
     }
-    // What turns it, by how hard it is to turn.
-    const p = yy * zz - yz * yz, q = zx * yz - xy * zz, r = xy * yz - zx * yy, all = xx * p + xy * q + zx * r || 1;
-    return [(a * p + b * q + c * r) / all, (a * q + b * (xx * zz - zx * zx) + c * (xy * zx - xx * yz)) / all, (a * r + b * (xy * zx - xx * yz) + c * (xx * yy - xy * xy)) / all];
+    return { inertia: [xx, yy, zz, xy, yz, zx], momentum: [a, b, c] };
   }
 
   /** How fast the parts of a body move besides its way and its turning as a whole, in the mean: how much it wobbles, in metres in a second. */

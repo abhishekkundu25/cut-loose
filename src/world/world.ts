@@ -1,4 +1,4 @@
-import { Flight as Air, type Flyer, type Launch } from "../arena/flight.ts";
+import { Flight as Air, weigh, type Flyer, type Launch } from "../arena/flight.ts";
 import type { Command, Flight, GameEvent, Hole, Spot, World } from "../contract.ts";
 import type { BodyShape, CutPlane, DeformedSurface, Vec3 } from "../core/types.ts";
 import { createShape, cutBody, deformSurface } from "../geometry/index.ts";
@@ -8,9 +8,11 @@ import { FLAVOURS, type Flavour } from "../render/flavours.ts";
 import { Blade, type Line, type Seen } from "./blade.ts";
 import * as feel from "./feel.ts";
 import { farOut, fly } from "./fly.ts";
+import { Melt } from "./melt.ts";
+import { BALL, Morsels, type Morsel } from "./morsels.ts";
 import { Scout } from "./scout.ts";
 import { nearness, Silhouette } from "./silhouette.ts";
-import { Straight } from "./straight.ts";
+import { slopeOf, Straight, straightOf } from "./straight.ts";
 
 /** What the world shows itself on. */
 export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody">;
@@ -35,6 +37,8 @@ interface Piece {
   age: number;
   /** Some of it is inside of the rim. */
   isCaught: boolean;
+  /** It has just eaten, and that can still be seen. */
+  melt: Melt | null;
 }
 
 /** The one that is the player's. */
@@ -67,6 +71,7 @@ export class JellyWorld implements World {
   private readonly scout = new Scout();
   /** What one sees of it, by the number of its body. */
   private readonly pieces = new Map<number, Piece>();
+  private readonly morsels: Morsels;
   private jelly: Jelly | null = null;
   private events: GameEvent[] = [];
   private pace = 1;
@@ -80,7 +85,9 @@ export class JellyWorld implements World {
   private flight_: Flight | null = null;
   private seen: Silhouette | null = null;
 
-  constructor(private readonly scene: Scene) {}
+  constructor(private readonly scene: Scene) {
+    this.morsels = new Morsels(scene);
+  }
 
   /** The picture has another size now. */
   resize(half: Spot): void {
@@ -109,10 +116,10 @@ export class JellyWorld implements World {
         if (command.over <= 0) this.pace = command.pace;
         return;
       case "clear":
-        return this.clear();
+        this.morsels.clear();
+        return this.drop();
       case "morsel":
-        // Comes with phase 2.
-        return;
+        return this.morsels.add(command.id, command.at, command.speed, command.mass, this.jelly?.piece.flavour ?? FLAVOURS[0]!);
     }
   }
 
@@ -153,7 +160,8 @@ export class JellyWorld implements World {
     return this.events.splice(0);
   }
 
-  private clear(): void {
+  /** Everything goes but what there is to eat. */
+  private drop(): void {
     for (const id of this.pieces.keys()) this.scene.removeBody(id);
     this.pieces.clear();
     this.air.clear();
@@ -166,7 +174,7 @@ export class JellyWorld implements World {
    * tide has drawn it out already as far as it does at this distance. So it does not wobble before anything has happened.
    */
   private launch(distance: number, mass: number, flavour: string, clockwise: boolean): void {
-    this.clear();
+    this.drop();
     const { pull } = this.hole, size = feel.JELLY.radius * Math.cbrt(mass), way = clockwise ? -1 : 1, turn = way * Math.sqrt(pull / distance ** 3);
     // Tide against softness. At 1/3 nothing would hold it together.
     const tide = Math.min(0.3, (pull * size ** 2) / (5 * feel.SOFT.shear * distance ** 3)), even = Math.cbrt((1 - 3 * tide) * (1 + tide)), [out, along, across] = [even / (1 - 3 * tide), even, even / (1 + tide)].map((square) => size * Math.sqrt(square)) as [number, number, number];
@@ -186,7 +194,7 @@ export class JellyWorld implements World {
     const { length } = state.shape.surface.rest, surface: DeformedSurface = { position: new Float32Array(length), normal: new Float32Array(length) };
     deformSurface(state.shape, state.position, surface);
     this.scene.addBody(state.id, state.shape, surface, { flavour, isLost });
-    const piece: Piece = { state, surface, flavour, mass, age: 0, isCaught: reachOf(surface.position).near.far < this.hole.rim };
+    const piece: Piece = { state, surface, flavour, mass, age: 0, isCaught: reachOf(surface.position).near.far < this.hole.rim, melt: null };
     this.pieces.set(state.id, piece);
     return piece;
   }
@@ -213,7 +221,42 @@ export class JellyWorld implements World {
     if (jelly) jelly.turn += air.turningOf(jelly.piece.state)[2] * dt;
     this.flight_ = this.seen = null;
     for (const piece of [...pieces.values()]) this.follow(piece, dt);
-    if (jelly) this.guide(jelly);
+    this.morsels.step(dt, this.hole);
+    if (!jelly) return;
+    const { state, surface } = jelly.piece;
+    for (const morsel of this.morsels.touching(state.middle, state.reach, surface.position)) this.eat(jelly, morsel);
+    this.guide(jelly);
+  }
+
+  /**
+   * The jelly takes in what it touches and is a round one again, of the mass of both together, but never of more than a whole one. It
+   * is in their common middle, goes on with their common speed, drawn out as it was, and turns as both did around that middle.
+   * If it only swelled it would get shorter with each cut and thicker towards the eye, until nothing would throw it any more.
+   */
+  private eat(jelly: Jelly, { id, at, speed, mass: more, radius }: Morsel): void {
+    const { air, morsels } = this, { piece } = jelly, { state, mass, flavour, surface: { position: before } } = piece, whole = Math.min(1, mass + more), part = 1 - mass / whole, size = feel.JELLY.radius * Math.cbrt(whole);
+    this.events.push({ kind: "ate", time: this.time, id, at: { ...at }, mass: more });
+    if (part <= 0) return morsels.remove(id);
+    const { map, change } = straightOf(state), [mx, my, mz] = state.middle, [vx, vy, vz] = state.drift, dx = at.x - mx, dy = at.y - my, dz = -mz, ux = speed.x - vx, uy = speed.y - vy, uz = -vz;
+    // From the size of the old one to that of the new, and to its volume if the old one was bent.
+    const grown = size / Math.cbrt(Math.max(0.3 * state.size ** 3, slopeOf(map, new Float64Array(9)))), place = (m: Float64Array, i: number, [x, y, z]: readonly [number, number, number]) => grown * (m[i]! * x + m[i + 1]! * y + m[i + 2]! * z);
+    const ball = air.add(wholeJelly(), size, (rest, x, v, i) => {
+      x.set([mx + part * dx + place(map, 0, rest), my + part * dy + place(map, 3, rest), mz + part * dz + place(map, 6, rest)], i);
+      v.set([vx + part * ux + place(change, 0, rest), vy + part * uy + place(change, 3, rest), vz + part * uz + place(change, 6, rest)], i);
+    });
+    if (!ball) return;
+    // What did not turn slows it down, and one that comes from the side lets it turn otherwise.
+    const heavy = part * weightOf(state), [a, b, c] = air.momentumOf(state);
+    air.whirl(ball, [a + heavy * (dy * uz - dz * uy), b + heavy * (dz * ux - dx * uz), c + heavy * (dx * uy - dy * ux)]);
+    this.lose(piece);
+    morsels.remove(id);
+    jelly.piece = this.show(ball, flavour, whole, false);
+    jelly.piece.melt = new Melt(ball, jelly.piece.surface, { position: before, indices: state.shape.surface.indices }, { at, radius });
+    jelly.piece.melt.shape(0, ball, jelly.piece.surface);
+    this.scene.updateBody(ball.id);
+    Object.assign(jelly, { angle: Math.atan2(ball.middle[1], ball.middle[0]), far: farOut(ball) });
+    this.flight_ = this.seen = null;
+    this.scoutAgain();
   }
 
   /** Finds the surface of a piece again, and lets go of what is lost. */
@@ -221,6 +264,7 @@ export class JellyWorld implements World {
     const { state, surface } = piece, { rim } = this.hole, isOwn = piece === this.jelly?.piece;
     piece.age += dt;
     deformSurface(state.shape, state.position, surface);
+    if (piece.melt && !piece.melt.shape(dt, state, surface)) piece.melt = null;
     const { near, far } = reachOf(surface.position);
     if (near.far < rim && !piece.isCaught) {
       piece.isCaught = true;
@@ -310,8 +354,9 @@ export class JellyWorld implements World {
 
 let whole: BodyShape | undefined;
 /** The shape of a whole jelly, a ball of radius 1. It is made only once, which takes some 20 ms. */
-export const wholeJelly = (): BodyShape =>
-  (whole ??= createShape({ field: (x, y, z) => Math.hypot(x, y - 1, z) - 1, low: [-1.1, -0.1, -1.1], high: [1.1, 2.1, 1.1] }, feel.JELLY.cell, feel.JELLY.spacing));
+export const wholeJelly = (): BodyShape => (whole ??= createShape(BALL, feel.JELLY.cell, feel.JELLY.spacing));
+
+const weightOf = ({ shape, size }: Flyer): number => size ** 3 * weigh(shape).mass.reduce((a, b) => a + b, 0);
 
 /** The plane through the eye and a line of the picture. */
 function planeOf(from: Spot, to: Spot): CutPlane {

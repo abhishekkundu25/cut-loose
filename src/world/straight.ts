@@ -1,4 +1,4 @@
-import { weigh, type Flyer } from "../arena/flight.ts";
+import { middleOf, weigh, type Flyer } from "../arena/flight.ts";
 import type { Hole } from "../contract.ts";
 import type { Stiffness } from "../physics/material.ts";
 
@@ -10,7 +10,7 @@ const STEP = 1 / 120;
 const THIN = 0.02;
 
 /** Three by three numbers, row by row. */
-type Matrix = Float64Array;
+export type Matrix = Float64Array;
 
 /**
  * A jelly that is bent nowhere: a middle and one straight map from its shape at rest, and how fast both change. Each of its lumps
@@ -36,35 +36,19 @@ export class Straight {
   private readonly slope = new Float64Array(9);
 
   /** As the real one is now. */
-  constructor({ shape, size, position: p, velocity: v, middle, drift }: Flyer, private readonly hole: Hole, soft: Stiffness) {
-    const { mass, volume } = weigh(shape), { nodeRest } = shape.lattice, rest = [0, 0, 0], at = new Float64Array(9), to = new Float64Array(9), around = new Float64Array(9);
-    let all = 0;
-    mass.forEach((m, n) => {
-      all += m;
-      for (let k = 0; k < 3; k++) rest[k]! += m * nodeRest[3 * n + k]!;
-    });
-    for (let n = 0; n < mass.length; n++)
-      for (let k = 0; k < 3; k++) {
-        const m = mass[n]! * (nodeRest[3 * n + k]! - rest[k]! / all);
-        for (let i = 0; i < 3; i++) {
-          at[3 * i + k]! += m * (p[3 * n + i]! - middle[i]!);
-          to[3 * i + k]! += m * (v[3 * n + i]! - drift[i]!);
-          around[3 * i + k]! += m * (nodeRest[3 * n + i]! - rest[i]! / all);
-        }
-      }
-    const back = turned(around), now = times(at, back);
+  constructor(body: Flyer, private readonly hole: Hole, soft: Stiffness) {
+    const { shape, size, position, middle, drift } = body, { mass, volume } = weigh(shape), { map, change } = straightOf(body), full = volume.reduce((a, b) => a + b, 0);
     this.middle = Float64Array.from(middle);
     this.speed = Float64Array.from(drift);
-    this.mass = all;
+    this.mass = mass.reduce((a, b) => a + b, 0);
     this.whole = size ** 3;
-    const full = volume.reduce((a, b) => a + b, 0);
     this.firm = (full * soft.shear) / size ** 2;
     this.thick = (full * soft.viscosity) / size ** 4;
     // Where everything is now, taken back through the map. So it begins just as the real one is, however that is bent.
-    [this.lumps, this.spread] = lumpsOf(p, mass, middle, turned(now));
+    [this.lumps, this.spread] = lumpsOf(position, mass, middle, turned(map));
     // One that is bent has less volume in its straight map. To make up for that in the first step would be a kick.
-    this.map = this.filled(now);
-    this.change = times(to, back);
+    this.map = this.filled(map);
+    this.change = change;
   }
 
   /** How far out its middle gets until it comes nearer again, or until the hole has hold of it. Infinity when it still rises after `most` seconds. */
@@ -132,6 +116,22 @@ export class Straight {
   }
 }
 
+/** The straight map from the shape of a body at rest, seen from its middle, that fits it best as it is now, and how fast that changes. Its size is in both. */
+export function straightOf({ shape, position: p, velocity: v, middle, drift }: Flyer): { readonly map: Matrix; readonly change: Matrix } {
+  const { mass } = weigh(shape), { nodeRest } = shape.lattice, rest = middleOf(shape), at = new Float64Array(9), to = new Float64Array(9), around = new Float64Array(9);
+  for (let n = 0; n < mass.length; n++)
+    for (let k = 0; k < 3; k++) {
+      const m = mass[n]! * (nodeRest[3 * n + k]! - rest[k]!);
+      for (let i = 0; i < 3; i++) {
+        at[3 * i + k]! += m * (p[3 * n + i]! - middle[i]!);
+        to[3 * i + k]! += m * (v[3 * n + i]! - drift[i]!);
+        around[3 * i + k]! += m * (nodeRest[3 * n + i]! - rest[i]!);
+      }
+    }
+  const back = turned(around);
+  return { map: times(at, back), change: times(to, back) };
+}
+
 /** Puts the mass into a few lumps, and tells how it is spread, for one that is nowhere too thin. */
 function lumpsOf(p: Float32Array, mass: Float64Array, middle: readonly number[], back: Matrix): [Float64Array, Matrix] {
   const places = new Float64Array(p.length), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], lumps = new Float64Array(4 * GRID ** 3), around = new Float64Array(9);
@@ -171,7 +171,7 @@ function times(a: Matrix, b: Matrix): Matrix {
 }
 
 /** The volume that a map makes of a cube, and how that changes with each of its numbers. */
-function slopeOf(m: Matrix, out: Matrix): number {
+export function slopeOf(m: Matrix, out: Matrix): number {
   for (let i = 0; i < 3; i++)
     for (let k = 0; k < 3; k++) {
       const i1 = 3 * ((i + 1) % 3), i2 = 3 * ((i + 2) % 3), k1 = (k + 1) % 3, k2 = (k + 2) % 3;

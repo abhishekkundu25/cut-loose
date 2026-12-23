@@ -364,6 +364,136 @@ describe("a cut", () => {
   });
 });
 
+describe("something to eat", () => {
+  /** On a round orbit of its own, the same way round as the jelly: so far from the hole, and so many radians ahead of the top. */
+  const serve = (world: JellyWorld, id: number, r: number, ahead: number, mass: number) => {
+    const angle = Math.PI / 2 + ahead, v = Math.sqrt(world.hole.pull / r);
+    world.do({ kind: "morsel", id, at: { x: r * Math.cos(angle), y: r * Math.sin(angle) }, speed: { x: -v * Math.sin(angle), y: v * Math.cos(angle) }, mass });
+  };
+  const middle = ({ position: p }: DeformedSurface): Spot => {
+    let x = 0, y = 0;
+    for (let i = 0; i < p.length; i += 3) (x += p[i]!), (y += p[i + 1]!);
+    return { x: (3 * x) / p.length, y: (3 * y) / p.length };
+  };
+
+  test("flies as a point does, stays through a new launch, and is gone in the hole or when all is cleared", () => {
+    const { world, scene } = launch({ hole: { ...HOLE, drain: 0 } });
+    serve(world, 0, 3.6, 2, 0.1);
+    world.do({ kind: "launch", distance: LAUNCH, mass: 1, flavour: "lime", clockwise: false });
+    const small = [...scene.bodies.values()].find(({ surface: { position } }) => Math.abs(far(middle({ position, normal: position })) - 3.6) < 0.05)!, turn = Math.sqrt(HOLE.pull / 3.6 ** 3);
+    run(world, 2);
+    expect(far(middle(small.surface))).toBeCloseTo(3.6, 2);
+    const angle = Math.PI / 2 + 2 + 2 * turn;
+    expect(middle(small.surface).x).toBeCloseTo(3.6 * Math.cos(angle), 1);
+    expect(middle(small.surface).y).toBeCloseTo(3.6 * Math.sin(angle), 1);
+    const before = scene.bodies.size;
+    // One that stands still falls right in.
+    world.do({ kind: "morsel", id: 1, at: { x: 0, y: -1.5 }, speed: { x: 0, y: 0 }, mass: 0.05 });
+    expect(scene.bodies.size).toBe(before + 1);
+    run(world, 0.6);
+    expect(scene.bodies.size).toBe(before);
+    world.do({ kind: "clear" });
+    expect(scene.bodies.size).toBe(0);
+  });
+
+  test("melts into the jelly that touches it: mass, momentum and turning around the hole stay what they were, and it is a round one again", () => {
+    const { world, scene } = launch();
+    wait(world, 0.2);
+    swipe(world, across(world, 0.9));
+    run(world, 0.8);
+    const { at, speed, mass, stretch } = world.flight!, long = far(at), out = { x: at.x / long, y: at.y / long };
+    // Just outside of it, on nearly the same way.
+    const morsel = { at: { x: at.x + 0.62 * out.x, y: at.y + 0.62 * out.y }, speed: { x: speed.x - 1.2 * out.x, y: speed.y - 1.2 * out.y }, mass: 0.15 };
+    world.do({ kind: "morsel", id: 7, ...morsel });
+    let before = { mass: 0, x: 0, y: 0, turn: 0 }, now = before;
+    /** In units of a whole jelly. */
+    const total = (more: number) => {
+      const own = [...world.air.bodies.values()].reduce((a, b) => (Math.hypot(a.middle[0] - at.x, a.middle[1] - at.y) < Math.hypot(b.middle[0] - at.x, b.middle[1] - at.y) ? a : b)), { each: [x, y, turn] } = sum([own], HOLE.pull), { mass } = world.flight!;
+      return { mass: mass + more, x: mass * x!, y: mass * y!, turn: mass * turn! };
+    };
+    const events: GameEvent[] = [];
+    while (only(events, "ate").length === 0 && events.length < 60) {
+      before = total(0.15);
+      events.push(...world.step(1 / 600));
+      now = total(0);
+    }
+    expect(only(events, "ate")).toMatchObject([{ id: 7, mass: 0.15 }]);
+    expect(now.mass).toBeCloseTo(mass + 0.15, 6);
+    expect(now.mass).toBeCloseTo(before.mass, 6);
+    // Its own part of both, from where it was then. A few milliseconds of the pull are in between.
+    const [{ at: eaten }] = only(events, "ate") as [Of<"ate">];
+    expect(now.x - before.x).toBeCloseTo(0.15 * morsel.speed.x, 0);
+    expect(Math.abs(now.x - before.x - 0.15 * morsel.speed.x)).toBeLessThan(0.05);
+    expect(Math.abs(now.y - before.y - 0.15 * morsel.speed.y)).toBeLessThan(0.05);
+    expect(Math.abs(now.turn - before.turn - 0.15 * (eaten.x * morsel.speed.y - eaten.y * morsel.speed.x))).toBeLessThan(0.08);
+    // Drawn out as it was, but round: as wide in the picture as deep.
+    expect(world.flight!.stretch).toBeGreaterThan(0.8 * stretch);
+    expect(world.flight!.stretch).toBeLessThan(1.25 * stretch);
+    run(world, 0.6);
+    expect(scene.own.shape.volume).toBeCloseTo((4 / 3) * Math.PI, 1);
+    expect(only(run(world, 1), "ate")).toEqual([]);
+  });
+
+  test("makes it larger for the eye bit by bit, and not with a jump", () => {
+    const { world, scene } = launch();
+    wait(world, 0.2);
+    swipe(world, across(world, 0.9));
+    run(world, 0.8);
+    const { at, speed } = world.flight!, long = far(at);
+    world.do({ kind: "morsel", id: 1, at: { x: at.x * (1 + 0.6 / long), y: at.y * (1 + 0.6 / long) }, speed: { x: 0.75 * speed.x, y: 0.75 * speed.y }, mass: 0.2 });
+    const reach = () => {
+      const { x, y } = world.flight!.at, { position: p } = scene.own.surface;
+      let far = 0;
+      for (let i = 0; i < p.length; i += 3) far = Math.max(far, Math.hypot(p[i]! - x, p[i + 1]! - y));
+      return far;
+    };
+    let ate = -1, last = 0, most = 0;
+    for (let i = 0; i < 90; i++) {
+      const events = world.step(FRAME), now = reach();
+      if (only(events, "ate").length > 0) ate = i;
+      // In the frame of the meal the morsel itself counts to the jelly.
+      else if (ate >= 0) most = Math.max(most, Math.abs(now - last));
+      last = now;
+    }
+    expect(ate).toBeGreaterThanOrEqual(0);
+    expect(most).toBeLessThan(0.08);
+  });
+
+  test("never makes more than a whole one, and pushes nobody who is full", () => {
+    const { world } = launch(), { world: other } = launch(), { at, speed } = world.flight!;
+    world.do({ kind: "morsel", id: 1, at: { x: at.x + 0.5, y: at.y }, speed: { x: speed.x - 3, y: speed.y }, mass: 0.27 });
+    const events = run(world, 0.5);
+    run(other, 0.5);
+    expect(only(events, "ate")).toHaveLength(1);
+    expect(world.flight!.mass).toBe(1);
+    expect(far({ x: world.flight!.at.x - other.flight!.at.x, y: world.flight!.at.y - other.flight!.at.y })).toBeLessThan(1e-6);
+  });
+
+  test("leaves a jelly that can be cut and thrown again, and that knows its end", () => {
+    const { world } = launch();
+    for (let i = 0; i < 16; i++) serve(world, i, 3.3, (i * Math.PI) / 8, 0.05);
+    wait(world, 0.2);
+    const [first] = only(swipe(world, across(world, 0.9)), "cut"), events: GameEvent[] = [];
+    while (world.flight!.left > 0.2) events.push(...world.step(FRAME));
+    const eaten = only(events, "ate").reduce((all, { mass }) => all + mass, 0);
+    expect(eaten).toBeGreaterThan(0);
+    expect(world.flight!.mass).toBeCloseTo(first!.mass + eaten, 6);
+    // The end that was told comes, if nobody cuts.
+    const { left } = world.flight!, begin = world.time;
+    const [second] = only(swipe(world, across(world, 0.9)), "cut");
+    expect(second!.left).toBeCloseTo(left, 6);
+    expect(world.time - begin).toBeLessThan(0.02);
+    let top = 0;
+    while (world.flight && top === 0) for (const event of world.step(FRAME)) {
+      // What it eats on the way out changes how far it gets.
+      if (event.kind === "ate") return;
+      if (event.kind === "top") top = event.high;
+    }
+    expect(second!.high / top).toBeGreaterThan(0.93);
+    expect(second!.high / top).toBeLessThan(1.1);
+  });
+});
+
 describe("the throw is worth a game", () => {
   // The lines of "Pass or stop" of docs/specs/1-throw.md. docs/world.md has the whole table, and how each word is meant.
   const LATE = 0.1;

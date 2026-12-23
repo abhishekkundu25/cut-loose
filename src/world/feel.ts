@@ -33,6 +33,9 @@ export const LEAST_KEPT = 0.25;
 /** Pieces that do not fall in shrink away after so many seconds, in so many. */
 export const STRAY = { after: 2.5, fades: 0.4 } as const;
 
+/** So many seconds what a jelly has eaten can be seen to run together with it. */
+export const MELTS = 0.4;
+
 /** Slower than this a finger only strokes, in metres in a real second. */
 export const SLOWEST = 1.2;
 /** Real seconds over which the speed of the blade is taken. */
