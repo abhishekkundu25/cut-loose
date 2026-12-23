@@ -6,8 +6,8 @@ import { fly } from "./fly.ts";
 
 /** It goes on in frames as long as those of the real one, so that it gets to the same places. */
 const FRAME = 1 / 60;
-/** So many of them at most each time, which take about a millisecond. After a cut it needs some to get ahead again. */
-const FRAMES = 6;
+/** So many of them at most each time besides those that have gone by, which take about a millisecond. After a cut it needs some to get ahead again. */
+const FRAMES = 5;
 
 /**
  * The same jelly once more, in the same solver, which flies ahead as if nobody cut any more. A simpler body would be cheaper, but
@@ -19,6 +19,8 @@ export class Scout {
   private surface: DeformedSurface = { position: new Float32Array(0), normal: new Float32Array(0) };
   private time = 0;
   private touches = Infinity;
+  /** When it was asked last. */
+  private asked = 0;
 
   /** Begins from where this jelly is now. */
   follow(air: Air, body: Flyer, time: number): void {
@@ -26,14 +28,15 @@ export class Scout {
     this.air.clear();
     this.body = this.air.copy(air, body);
     this.surface = { position: new Float32Array(length), normal: new Float32Array(length) };
-    this.time = time;
+    this.time = this.asked = time;
     this.touches = Infinity;
   }
 
   /** Seconds from `now` until the tip is at the rim. Infinity when it has not touched it on the way so far, which goes at most `most` seconds ahead. */
   left(now: number, most: number, holeAt: (time: number) => Hole): number {
-    const { air, body } = this;
-    for (let i = 0; body && i < FRAMES && this.touches === Infinity && this.time < now + most; i++) {
+    const { air, body } = this, frames = FRAMES + Math.ceil((now - this.asked) / FRAME);
+    this.asked = now;
+    for (let i = 0; body && i < frames && this.touches === Infinity && this.time < now + most; i++) {
       const hole = holeAt(this.time);
       fly(air, hole, FRAME, () => false);
       this.time += FRAME;

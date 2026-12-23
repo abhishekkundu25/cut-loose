@@ -194,6 +194,22 @@ describe("without a cut", () => {
     expect(world.flight).toMatchObject({ mass: 1, laps: 0 });
   });
 
+  test("it flies the same way when time runs twelve times as fast, and still knows its end", () => {
+    const { world } = launch(), { world: fast } = launch();
+    fast.do({ kind: "time", pace: 12, over: 0 });
+    const events: GameEvent[] = [], told: number[] = [];
+    run(world, 4);
+    for (let i = 0; i < 20; i++) events.push(...fast.step(FRAME));
+    expect(fast.time).toBeCloseTo(world.time, 6);
+    expect(far({ x: fast.flight!.at.x - world.flight!.at.x, y: fast.flight!.at.y - world.flight!.at.y })).toBeLessThan(0.05);
+    expect(fast.flight!.laps).toBeCloseTo(world.flight!.laps, 1);
+    // As slowly as ever again: what is ahead is known at once, for it never fell behind.
+    fast.do({ kind: "time", pace: 1, over: 0 });
+    for (let i = 0; i < 30 && fast.flight; i++) fast.step(FRAME), told.push(fast.flight?.left ?? 0);
+    expect(told.filter((left) => left === Infinity).length).toBeLessThan(25);
+    expect(only(events, "lap").map(({ laps }) => laps)).toEqual([1]);
+  });
+
   test("it flies either way around", () => {
     for (const clockwise of [true, false]) {
       const { world } = launch({ clockwise });

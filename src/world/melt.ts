@@ -72,11 +72,10 @@ function farOf({ position: p, indices }: Outside, mx: number, my: number, mz: nu
     const r = Math.hypot(x - mx, y - my, z - mz), k = Math.min(UP - 1, Math.floor(upOf(y - my, r))) * AROUND + (Math.floor(aroundOf(x - mx, z - mz)) % AROUND);
     if (r > far[k]!) far[k] = r;
   };
+  for (let i = 0; i < p.length; i += 3) put(p[i]!, p[i + 1]!, p[i + 2]!);
+  // The middles of the triangles as well, or there would be gaps.
   for (let t = 0; t < indices.length; t += 3) {
     const a = 3 * indices[t]!, b = 3 * indices[t + 1]!, c = 3 * indices[t + 2]!;
-    // A corner, the middle of an edge, and that of the triangle.
-    put(p[a]!, p[a + 1]!, p[a + 2]!);
-    put((p[a]! + p[b]!) / 2, (p[a + 1]! + p[b + 1]!) / 2, (p[a + 2]! + p[b + 2]!) / 2);
     put((p[a]! + p[b]! + p[c]!) / 3, (p[a + 1]! + p[b + 1]! + p[c + 1]!) / 3, (p[a + 2]! + p[b + 2]! + p[c + 2]!) / 3);
   }
   // A direction in which there was no point is as far as those next to it.

@@ -1,7 +1,7 @@
 // Usage: node scripts/world-load.mjs [--seconds 20] [--size 1280x800] [--ratio 2] [--runs 1] [--slow 1] [--port 5511]
 //        [--browser chrome|webkit] [--no-build] [--heavy 4]
 // What the world costs in a frame, in milliseconds of script, in the built page and paced by the screen, while a hand of code
-// plays: launch, orbit, a cut near the last moment, and a new jelly as soon as one is lost. `--slow 4` slows the processor four
+// plays: launch, orbit, small jellies to eat, a cut near the last moment, and a new jelly as soon as one is lost. `--slow 4` slows the processor four
 // times. `--heavy 4` lists the frames that took longer than so many milliseconds. Nothing is photographed meanwhile.
 import { createReadStream, existsSync } from "node:fs";
 import { createServer } from "node:http";
@@ -34,7 +34,7 @@ function play(seconds) {
   }
   world.do({ kind: "clear" });
   world.step(0);
-  let stroke = null, last = 0, began = 0, gone = 0, seed = 5, dare = 0.2;
+  let stroke = null, last = 0, began = 0, gone = 0, seed = 5, dare = 0.2, food = 0, next = 0;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   return new Promise((done) => {
     const tick = (now) => {
@@ -56,10 +56,14 @@ function play(seconds) {
         world.stroke(stroke.k === 6 ? "end" : "move", stroke.way(-1 + (2 * stroke.k) / 6));
         if (stroke.k === 6) stroke = null;
       }
+      // As many small jellies as the rules send.
+      for (; food < 22 || now - began > next; food++) {
+        const r = food < 22 ? 2.6 + 1.6 * random() : 4.2, angle = 6.3 * random(), v = Math.sqrt(world.hole.pull / r);
+        world.do({ kind: "morsel", id: food, at: { x: r * Math.cos(angle), y: r * Math.sin(angle) }, speed: { x: -v * Math.sin(angle), y: v * Math.cos(angle) }, mass: 0.18 });
+        next = now - began + 700;
+      }
       const events = world.step(Math.min(0.1, gap / 1000 || 1 / 60)), after = world.flight, stepped = performance.now();
-      for (const { kind } of events) if (kind === "cut" || (kind === "past" && !what)) what = kind;
-      // Two or three cuts, and the next one, so that there are many.
-      if (after?.mass < 0.55 && !stroke) world.do({ kind: "clear" });
+      for (const { kind } of events) if (kind === "cut" || kind === "ate") what = kind;
       stage.mood.rim = world.hole.rim;
       stage.render(gap / 1000, gap / 1000);
       const end = performance.now();
@@ -82,8 +86,8 @@ for (let run = 0; run < runs; run++) {
   if (slow > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
   const frames = (await page.evaluate(play, seconds)).slice(1), of = (name, what) => frames.filter((frame) => what === undefined || frame.what === what).map((frame) => frame[name]), row = (list) => ({ frames: list.length, mean: f(mean(list)), "95%": f(quantile(list, 0.95)), worst: f(Math.max(0, ...list)) });
   console.log(`${width}x${height} at ${ratio}, ${slow > 1 ? `${slow} times slower, ` : ""}run ${run + 1}: ${of("script").filter((ms) => ms > 16.7).length} frames with more script than 16.7 ms, ${of("gap").filter((ms) => ms > 25).length} that came late`);
-  console.table({ "all of the script": row(of("script")), "the world": row(of("world")), "the picture": row(of("picture")), "a jelly comes, the world": row(of("world", "launch")), "a cut, the world": row(of("world", "cut")), "a cut, the picture": row(of("picture", "cut")) });
-  if (heavy) for (const frame of frames) if (frame.script > heavy) console.log(JSON.stringify(frame, (_, v) => (typeof v === "number" ? f(v) : v)));
+  console.table({ "all of the script": row(of("script")), "the world": row(of("world")), "the picture": row(of("picture")), "a jelly comes, the world": row(of("world", "launch")), "a cut, the world": row(of("world", "cut")), "a meal, the world": row(of("world", "ate")), "a cut, the picture": row(of("picture", "cut")) });
+  if (heavy) for (const frame of frames) if (frame.script > heavy || frame.gap > 25) console.log(JSON.stringify(frame, (_, v) => (typeof v === "number" ? f(v) : v)));
   await page.close();
 }
 await browser.close();

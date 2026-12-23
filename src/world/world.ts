@@ -17,8 +17,10 @@ import { slopeOf, Straight, straightOf } from "./straight.ts";
 /** What the world shows itself on. */
 export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody">;
 
-/** A frame never counts as longer than this. */
+/** A frame never counts as longer than this in real seconds. */
 const LONGEST = 1 / 30;
+/** When time runs fast, the world goes on in pieces that are no longer than this, so that nobody flies past what they would touch. */
+const PIECE = 1 / 30;
 /** Seconds between two events about the blade. */
 const BLADE_BEAT = 0.05;
 /** Metres that a finger goes before a stroke that cuts nothing is told. Less is a tap. */
@@ -156,7 +158,7 @@ export class JellyWorld implements World {
       if (isEnd && !this.hasCut && way > TAP) this.events.push({ kind: "past", time: this.time, stroke: blade.stroke, at, outer: false });
       this.tellBlade(wait);
     }
-    if (dt > 0) this.move(dt);
+    for (let left = Math.ceil(dt / PIECE - 1e-6), piece = dt / left; left > 0; left--) this.move(piece);
     return this.events.splice(0);
   }
 
