@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { shader } from "./passes";
 import domeChunk from "./shaders/dome.glsl?raw";
+import sweetVertex from "./shaders/sweet.vert.glsl?raw";
+import sweetFragment from "./shaders/sweet.frag.glsl?raw";
 import dropVertex from "./shaders/drop.vert.glsl?raw";
 import dropFragment from "./shaders/drop.frag.glsl?raw";
 import trailVertex from "./shaders/trail.vert.glsl?raw";
@@ -48,6 +50,8 @@ const MOST = 60, FLOATS = 12;
 export const SAMPLES = 24, STEPS = 96, PAST = 40;
 /** So many drops at most, and numbers of each: see picture/drops.ts. */
 export const DROPS = 480, NUMBERS = 12;
+/** So many things to eat at most are shown at once. */
+export const SWEETS = 64;
 
 /**
  * Everything that is only light or line, over the finished picture and always at the full size of the screen: the blade, where
@@ -72,6 +76,8 @@ export class Overlay {
   glow = 0;
   /** How far drops are drawn out along their way: 1 when time goes as usual, and less while it hardly goes on. */
   streak = 1;
+  /** So many metres from the hole the jelly gets. What there is to eat farther out is dimmer. */
+  reach = 0;
   /** How fast the jelly is. Drops that belong to it are drawn out along their way from there. */
   readonly flies = new THREE.Vector2();
   private readonly trail: THREE.Mesh;
@@ -79,11 +85,13 @@ export class Overlay {
   private readonly course: THREE.Mesh;
   private readonly past: THREE.Mesh;
   private readonly drops: THREE.Mesh;
+  private readonly sweets: THREE.Mesh;
   private readonly sparks: THREE.Mesh;
   private readonly trailBand = band(SAMPLES);
   private readonly wayBand = band(STEPS);
   private readonly wakeBand = band(PAST);
   private readonly dropData = new THREE.InstancedInterleavedBuffer(new Float32Array(DROPS * NUMBERS), NUMBERS).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
+  private readonly sweetData = new THREE.InstancedBufferAttribute(new Float32Array(4 * SWEETS), 4).setUsage(THREE.DynamicDrawUsage);
   private readonly data = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST * FLOATS), FLOATS).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
   private readonly uniforms;
   private long = 0;
@@ -91,9 +99,9 @@ export class Overlay {
   /** When the last of the sparks is gone. */
   private until = 0;
 
-  /** `point` is how many metres a pixel of the page is wide, and `rim` how far the hole reaches. */
-  constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>, rim: THREE.IUniform<number>) {
-    this.uniforms = { uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWarns: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWake: { value: this.wake }, uGlow: { value: 0 }, uStreak: { value: 0 }, uFlies: { value: this.flies } };
+  /** `point` is how many metres a pixel of the page is wide, `rim` how far the hole reaches, and `picture` what is already drawn, whose alpha tells the jelly from the rest, on so many pixels of the `screen`. */
+  constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>, rim: THREE.IUniform<number>, picture: THREE.IUniform<THREE.Texture | null> = { value: null }, screen: THREE.IUniform<THREE.Vector2> = { value: new THREE.Vector2(1, 1) }) {
+    this.uniforms = { uPicture: picture, uScreen: screen, uReach: { value: 0 }, uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWarns: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWake: { value: this.wake }, uGlow: { value: 0 }, uStreak: { value: 0 }, uFlies: { value: this.flies } };
     const over = { uniforms: this.uniforms, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide } as const;
     this.trail = new THREE.Mesh(this.trailBand.geometry, shader({ vertex: trailVertex, fragment: trailFragment, ...over }));
     this.course = new THREE.Mesh(this.wayBand.geometry, shader({ vertex: wayVertex, fragment: wayFragment, ...over }));
@@ -120,12 +128,17 @@ export class Overlay {
     beads.setAttribute("aColor", new THREE.InterleavedBufferAttribute(this.dropData, 4, 8));
     this.drops = new THREE.Mesh(beads, shader({ vertex: dropVertex.replace("out vec2 vAt;", `${domeChunk}\nout vec2 vAt;`), fragment: dropFragment, ...over }));
 
-    [this.past, this.course, this.drops, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
+    const lights = new THREE.InstancedBufferGeometry();
+    lights.setIndex([0, 1, 2, 2, 1, 3]);
+    lights.setAttribute("aSweet", this.sweetData);
+    this.sweets = new THREE.Mesh(lights, shader({ vertex: sweetVertex.replace("out vec2 vAt;", `${domeChunk}\nout vec2 vAt;`), fragment: sweetFragment, ...over }));
+
+    [this.past, this.sweets, this.course, this.drops, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       this.scene.add(mesh);
     });
-    this.trail.visible = this.course.visible = this.past.visible = this.drops.visible = this.blade.visible = false;
+    this.trail.visible = this.course.visible = this.past.visible = this.sweets.visible = this.drops.visible = this.blade.visible = false;
   }
 
   /** `points` has x, y, how wide and how old for each, the newest first, `count` how many there are. */
@@ -156,6 +169,17 @@ export class Overlay {
     this.course.geometry.setDrawRange(0, 6 * (count - 1));
   }
 
+  /** `data` has for each where it is, from how far a jelly touches it, and a number of its own from 0 to 1. */
+  setSweets(data: Float32Array, count: number): void {
+    this.sweets.visible = count > 0;
+    (this.sweets.geometry as THREE.InstancedBufferGeometry).instanceCount = count;
+    if (count === 0) return;
+    (this.sweetData.array as Float32Array).set(data.subarray(0, 4 * count));
+    this.sweetData.clearUpdateRanges();
+    this.sweetData.addUpdateRange(0, 4 * count);
+    this.sweetData.needsUpdate = true;
+  }
+
   /** `data` has `NUMBERS` for each drop, see picture/drops.ts. */
   setDrops(data: Float32Array, count: number): void {
     this.drops.visible = count > 0;
@@ -178,7 +202,7 @@ export class Overlay {
 
   /** Whether there is anything to draw. */
   prepare(): boolean {
-    const { uTime, uReached, uAimed, uWarns, uWay, uWayLong, uStreak, uGlow } = this.uniforms, pixels = this.long / this.point.value;
+    const { uTime, uReached, uAimed, uWarns, uWay, uWayLong, uStreak, uGlow, uReach } = this.uniforms, pixels = this.long / this.point.value;
     uTime.value = this.time;
     uReached.value = this.reached;
     uAimed.value = this.aimed;
@@ -186,6 +210,7 @@ export class Overlay {
     uWay.value = this.way;
     uStreak.value = this.streak;
     uGlow.value = this.glow;
+    uReach.value = this.reach;
     uWayLong.value.set(pixels, pixels * this.drawn);
     this.blade.visible = this.aimed > 0.005;
     this.sparks.visible = this.time < this.until;

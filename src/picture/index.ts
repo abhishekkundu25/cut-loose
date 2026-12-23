@@ -19,7 +19,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
 const any = (): number => 2 * Math.random() - 1;
 
 /** What the picture needs of the stage and of the world. */
-type Canvas = Pick<Stage, "mood" | "overlay" | "half" | "scaleAt" | "wound" | "bite" | "hide">;
+type Canvas = Pick<Stage, "mood" | "overlay" | "half" | "scaleAt" | "wound" | "bite" | "hide" | "welcome">;
 type Sight = Pick<World, "flight" | "hole" | "aim" | "time">;
 
 export interface Picture extends Listener {
@@ -131,6 +131,7 @@ class Show implements Picture {
         this.lost = this.bursts = this.since = Infinity;
         this.isGone = this.isOver = false;
         mood.torn = 0;
+        this.stage.welcome();
         for (const meal of mood.meals) meal.age = Infinity;
         return;
       case "cut":
@@ -247,13 +248,17 @@ class Show implements Picture {
     }
   }
 
-  /** The jelly has eaten something. */
+  /** The jelly has eaten something. That bursts into light, which runs into the jelly. */
   private taste({ at }: Of<"ate">): void {
-    const { flown, drops } = this, v = flown ? this.carry(flown, at.x, at.y) : { x: 0, y: 0 };
-    this.stage.bite(at, feel.BITE.bulges, this.light);
-    for (let i = 0; i < feel.BITE.drops; i++) {
-      const angle = Math.random() * 6.283, fast = 0.8 + 2.2 * Math.random();
-      drops.add({ kind: i % 3 ? Drop.Spark : Drop.Bead, at, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size: 0.009 + 0.02 * Math.random() ** 2, life: 0.35 + 0.5 * Math.random(), color: i % 4 ? this.juice : PALE, own: 1 });
+    const { flown, drops, stage: { overlay } } = this, { bulges, drops: many } = feel.BITE;
+    if (!flown) return;
+    const v = this.carry(flown, at.x, at.y), inward = Math.atan2(flown.at.y - at.y, flown.at.x - at.x), seen = this.seen(at);
+    this.stage.bite(at, bulges, new THREE.Color().setRGB(...GOLD, THREE.SRGBColorSpace));
+    overlay.add({ kind: Light.Glow, ...seen, size: 0.55, life: 0.15, color: GOLD, power: 1 });
+    for (let i = 0; i < many; i++) {
+      // Most of it goes into the jelly, and the rest flies off.
+      const isIn = i % 4 > 0, angle = isIn ? inward + 0.8 * any() : 6.283 * Math.random(), fast = isIn ? 2.5 + 3 * Math.random() : 0.8 + 2 * Math.random();
+      drops.add({ kind: Drop.Spark, at: { x: at.x + 0.12 * any(), y: at.y + 0.12 * any() }, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size: 0.010 + 0.010 * Math.random(), life: isIn ? 0.16 + 0.12 * Math.random() : 0.3 + 0.4 * Math.random(), color: i % 3 ? GOLD : PALE, own: 1 });
     }
   }
 
@@ -338,6 +343,7 @@ class Show implements Picture {
     mood.lean.set(feel.LEAN.back, -feel.LEAN.line * mood.turn);
     for (const meal of mood.meals) meal.age += gone;
 
+    this.shine(dt);
     this.threaten(dt);
     this.aim(dt);
     this.course(dt);
@@ -347,6 +353,7 @@ class Show implements Picture {
     this.flare += feel.FLARE.drop * drops.step(gone, hole);
     if (dt > 0) overlay.streak = (gone / dt) * (1 + 1.6 * mood.stretch);
     if (flight) overlay.flies.copy(flight.speed);
+    overlay.reach = flight ? Math.max(Math.hypot(flight.at.x, flight.at.y), this.isThrown ? this.high : 0) : 0;
     overlay.setDrops(drops.data, drops.count);
     overlay.setTrail(trail.points, trail.update(dt));
     if (trail.down && trail.tip) this.lampAt(0, trail.tip, PALE, 0.22);
@@ -368,6 +375,17 @@ class Show implements Picture {
     mood.gloom += (dark - mood.gloom) * nearer(dark > mood.gloom ? feel.GLOOM.falls : feel.GLOOM.comes, dt);
   }
 
+  /** The light around the jelly. */
+  private shine(dt: number): void {
+    const { flight, stage: { mood: { aura, auraColor }, scaleAt } } = this, { beyond, whole, small } = feel.AURA;
+    const much = !flight || this.lost < Infinity ? 0 : small + (whole - small) * Math.sqrt(flight.mass);
+    aura.w += (much - aura.w) * nearer(much > aura.w ? 6 : 14, dt);
+    if (!flight) return;
+    const { at, tip } = flight, scale = scaleAt(at);
+    aura.set(scale * at.x, scale * at.y, scale * (Math.hypot(at.x - tip.x, at.y - tip.y) + beyond), aura.w);
+    auraColor.setRGB(...this.color, THREE.SRGBColorSpace);
+  }
+
   /** The danger, as the disc shows it by now. */
   private stakes = 0;
 
@@ -377,6 +395,7 @@ class Show implements Picture {
     this.danger += (near - this.danger) * nearer(near > this.danger ? comes : goes, dt);
     mood.danger = this.danger;
     mood.shiver = feel.SHIVER * this.danger ** 2;
+    mood.tense += ((flight ? part(flight.stretch, feel.TENSE.from, feel.TENSE.to) : 0) - mood.tense) * nearer(8, dt);
   }
 
   /** The straight line that is about to be cut, or that somebody should cut who does not know how. */

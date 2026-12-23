@@ -32,7 +32,7 @@ vec3 smoothEdge(vec2 uv, vec2 t) {
 // What the hole eats is wound up around the rim before it is gone. Its head runs ahead while the rest still comes down.
 void wind(inout vec3 c, float out2, float turn) {
   for (int i = 0; i < MEALS; i++) {
-    float age = uMeals[i].y, much = uMeals[i].z, lasts = mix(0.42, 0.95, much), feeds = 0.08 + 0.36 * much;
+    float age = uMeals[i].y, much = uMeals[i].z, lasts = mix(0.42, 0.85, much), feeds = 0.08 + 0.36 * much;
     if (age > lasts) continue;
     float head = 15.0 * age, reach = head - 4.5 * min(age, feeds) - 15.0 * max(age - feeds, 0.0), hot = age / lasts;
     // How far a place is behind the head, going around once or twice.

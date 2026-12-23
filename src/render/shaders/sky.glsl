@@ -25,7 +25,7 @@ vec3 starsAt(vec2 from, vec2 out2, vec2 flat2, float cell, float share, float mo
   // A star is a point. But one that the hole draws out is a bow, so it has some width across the way from the hole.
   vec2 off = vec2(dot(d, out2) / (size * flat2.x + 0.13 * cell * uStretch), dot(d, vec2(-out2.y, out2.x)) / max(size * flat2.y, 1.1 * size));
   // Bows are fainter than points, or one would take them for something that counts.
-  float light = exp(-1.6 * dot(off, off)) * mix(0.10, 1.9, bright) * mix(0.16, 1.0, smoothstep(0.0, 0.7, flat2.y)) * wanted / size;
+  float light = exp(-1.6 * dot(off, off)) * mix(0.10, 1.9, bright) * smoothstep(0.03, 0.6, flat2.y) * wanted / size;
   return light * mix(vec3(0.55, 0.74, 1.0), vec3(1.0, 0.78, 0.58), g.x * g.x);
 }
 

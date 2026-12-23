@@ -13,11 +13,11 @@ const CUT: Extract<GameEvent, { kind: "cut" }> = { kind: "cut", time: 1, stroke:
 function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
   const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 }, { value: 0.4 });
   const mood: Mood = {
-    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: 1, lean: new THREE.Vector2(), meals: [{ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) }], wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, danger: 0, stretch: 0, flash: 0, gloom: 0,
+    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: 1, lean: new THREE.Vector2(), meals: [{ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) }], wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(), auraColor: new THREE.Color(), danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: [0, 1].map(() => ({ at: new THREE.Vector3(), color: new THREE.Color(0) })),
   };
   const now = { hole: { rim: 0.4, pull: 20, drain: 0 }, flight: FLIGHT as Flight | null, aim: null as World["aim"], time: 0, ...world };
-  const picture = createPicture({ mood, overlay, half, scaleAt: () => 1, wound: () => {}, bite: () => {}, hide: () => {} }, now);
+  const picture = createPicture({ mood, overlay, half, scaleAt: () => 1, wound: () => {}, bite: () => {}, hide: () => {}, welcome: () => {} }, now);
   const go = (seconds: number, events: readonly GameEvent[] = []) => {
     picture.hear(events, FRAME);
     for (let time = FRAME; time < seconds; time += FRAME) picture.hear([], FRAME);

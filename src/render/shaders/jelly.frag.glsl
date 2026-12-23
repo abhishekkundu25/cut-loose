@@ -213,8 +213,12 @@ void main() {
   else light = mix(light, bubble.x * (0.35 + 1.2 * exp(-absorb)) * exp(-0.8 * absorb * bubble.z * len) + 0.5 * light, bubble.y);
 
   light = light * (1.0 - shine) + reflection * shine;
+  // The one that is played has a bright rim, and nothing else that flies here.
+  light += 1.15 * pow(1.0 - max(-dot(normal, view), 0.0), 3.0) * step(1.0, front.z) * vec3(1.0, 0.97, 0.92);
   // What was given up has no light of its own any more, only that of the rim.
-  light = mix(luminance(light) * vec3(0.42, 0.25, 0.21) + 0.16 * fire, light, front.z);
+  light = mix(luminance(light) * vec3(0.42, 0.25, 0.21) + 0.16 * fire, light, min(front.z, 1.0));
+  // And one that is drawn out glows, in its middle more than at its edge.
+  light *= 1.0 + 0.4 * max(front.z - 1.0, 0.0) * (1.0 - shine);
   // The last cut shines out of the wound, and a wave of its light runs through the jelly.
   for (int i = 0; i < 2; i++) {
     if (code >> 6 != int(uParts[i])) continue;
@@ -223,7 +227,7 @@ void main() {
   }
   // Close to the hole it gets red and hot, so that one sees by its tip how near the end is.
   float cool = smoothstep(0.0, 1.0, away / uRim - 1.0), hot = pow(near, 4.5);
-  light = light * mix(vec3(1.0, 0.34, 0.10), vec3(1.0), cool) + uFire * hot * (0.15 + 1.7 * turned * turned) * front.z;
+  light = light * mix(vec3(1.0, 0.34, 0.10), vec3(1.0), cool) + uFire * hot * (0.15 + 1.7 * turned * turned) * min(front.z, 1.0);
   outColor = developed(max(light, 0.0));
   // Its outline is to be smoothed, and not every bubble in it.
   outColor.a = 0.6 + 0.15 * outColor.a;

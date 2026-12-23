@@ -12,6 +12,10 @@ export const HOLD = { pace: 0.08, lasts: 0.045, close: 0.13, back: 0.10 } as con
 export const SLOWLY = 0.5;
 /** The last second: from so many seconds before the end on all closes in, and the world goes this much slower at the very end, which begins so many seconds before it. */
 export const DANGER = { from: 1.0, pace: 0.62, slows: 0.45, comes: 9, goes: 5 } as const;
+/** The jelly glows when it is so many times as long as at rest, and as much as it can at the other number. */
+export const TENSE = { from: 1.25, to: 2.3 } as const;
+/** The light around the jelly: how far it reaches beyond that, and how strong it is around a whole one and around one that is next to nothing, so that one never has to look for it. */
+export const AURA = { beyond: 0.42, whole: 0.10, small: 0.34 } as const;
 /** How many metres the skin of the jelly shivers at the very end. */
 export const SHIVER = 0.011;
 /** A held breath at the top of a great throw: how fast the world goes there, and in which part of the height it begins. */
@@ -52,8 +56,8 @@ export const STRETCH = 1.7;
 
 /** What comes out of a wound: so many beads at least, so many more for all of the jelly, so many sparks, and how fast beads part from it at most. */
 export const WOUND = { beads: 26, more: 90, sparks: 22, parts: 2.6 } as const;
-/** When the jelly eats: by so many metres it bulges towards that for a moment, and so many drops fly off. */
-export const BITE = { bulges: 0.09, drops: 26 } as const;
+/** When the jelly eats: by so many metres it bulges towards that for a moment, and so many sparks fly. */
+export const BITE = { bulges: 0.10, drops: 40 } as const;
 /** Drops in a second that the tip loses just before the end, and that a throw leaves behind, a small one and a great one. */
 export const DRIPS = 34, TRAILS = { small: 5, great: 70 } as const;
 
@@ -65,7 +69,7 @@ export const DARE = { flare: 0.45, follows: 5, beats: 2.4 } as const;
 export const GULP = { fed: 0.16, end: 0.5, fades: 3.6 } as const;
 
 /** The end: the hole has hold of all of the jelly after so many seconds, it is wound up around the rim after so many, and then comes the flash, which is gone so fast. What was cut too small bursts after so many. */
-export const END = { grips: 0.15, winds: 0.85, flash: 5.5, bursts: 0.24 } as const;
+export const END = { grips: 0.15, winds: 0.62, flash: 5.5, bursts: 0.24 } as const;
 /** How dark it gets after that, how soon, and how soon it is light again. */
 export const GLOOM = { deep: 0.62, falls: 3, comes: 12 } as const;
 
