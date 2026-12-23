@@ -142,6 +142,8 @@ class Show implements Picture {
   sweepName(): void {
     if (this.name !== "there") return;
     this.name = "torn";
+    // The jelly that was thrown is gone with it.
+    this.isThrown = false;
     const { mood: { title: { letters }, meals } } = this.stage;
     // It wears the colours of the letters for a while.
     meals.forEach((meal, i) => {
