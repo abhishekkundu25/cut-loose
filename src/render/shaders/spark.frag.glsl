@@ -5,9 +5,10 @@ flat in vec2 vTime;
 flat in int vKind;
 out vec4 outColor;
 uniform float uRim;
+uniform vec3 uHole; // where the hole is in the picture, and how large compared to usual
 void main() {
   // Nothing is ever seen in the hole.
-  if (dot(vPlace, vPlace) < uRim * uRim) discard;
+  if (length(vPlace - uHole.xy) < uRim) discard;
   float d = length(vAt), t = vTime.x;
   if (vKind == 0) {
     // Closes from its ends to the middle.

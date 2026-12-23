@@ -17,6 +17,7 @@ uniform float uRim;
 uniform float uTurn;
 uniform vec4 uBodies[BODIES]; // for each body how far behind the plane of the blade it flies, how much light is left in it, how many metres it shivers, and from 0 to 1 how the hole tears at it
 uniform vec3 uMiddles[BODIES]; // where its middle is, and how much of its size it has
+uniform vec2 uMoves[BODIES]; // how far from there it is shown, in metres
 uniform vec4 uWounds[2]; // the last cut in the two parts that it has made: at rest, how far a place is from it
 uniform vec4 uBacks[2]; // where to each of the two springs back from it, and how many metres
 uniform vec2 uParts; // which bodies they are
@@ -56,7 +57,7 @@ void main() {
   // It trembles as a whole, and its skin a little by itself.
   float wave = sin(dot(rest, vec3(7.0, 5.0, 3.0)) + 61.0 * uClock) + sin(dot(rest, vec3(-4.0, 6.0, 5.0)) - 47.0 * uClock);
   p += body.z * vec3(sin(83.0 * uClock), sin(97.0 * uClock + 1.0), 0.0) + 0.35 * body.z * wave * normal;
-  vec4 view = viewMatrix * vec4(p - vec3(0.0, 0.0, body.x), 1.0);
+  vec4 view = viewMatrix * vec4(p + vec3(uMoves[slot], -body.x), 1.0);
   vZ = -view.z - uFocusZ;
   gl_Position = projectionMatrix * view;
 }

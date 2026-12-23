@@ -32,7 +32,8 @@ export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boo
     best.classList.toggle("gold", isRecord);
   };
 
-  let fitted = 0, cuts = 0;
+  /** Laps of this run at the holes before. The world counts anew at each. */
+  let fitted = 0, cuts = 0, before = 0;
   return {
     look(half, rim) {
       const wide = (innerWidth * rim) / (2 * half.x);
@@ -48,16 +49,20 @@ export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boo
             say(isNew() ? howTo(hand()) : null);
             number.textContent = "";
             show(event.best);
-            cuts = 0;
+            cuts = before = 0;
           }
         } else if (event.kind === "cut") {
           cuts++;
           say(null);
+        } else if (event.kind === "escaped" || event.kind === "arrived") {
+          // Nothing stands before the way to the next hole.
+          root.classList.toggle("away", event.kind === "escaped");
+          before = event.laps;
         } else if (event.kind === "past" && event.outer) say(howTo(hand()));
         else if (event.kind === "record" && event.what === "laps") show(event.value, true);
         else if (event.kind === "launched") line.style.transform = `rotate(${Math.atan2(event.at.x, event.at.y)}rad)`;
         else if (event.kind === "lap") {
-          number.textContent = String(event.laps);
+          number.textContent = String(before + event.laps);
           number.animate({ transform: ["scale(1.9)", "scale(1)"] }, { duration: 320, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" });
           line.animate({ opacity: [1, 0.3] }, { duration: 700, easing: "ease-out" });
         }

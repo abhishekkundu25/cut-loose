@@ -6,6 +6,11 @@ out vec4 outColor;
 uniform sampler2D uSource; // its alpha tells the jelly from the sky
 uniform sampler2D uBloom;
 uniform vec2 uHalf;
+uniform vec2 uAt; // where the hole is
+uniform int uTint; // which colour it has
+uniform vec3 uFar; // the next hole: where it is, and how far it reaches
+uniform int uFarTint;
+uniform float uCalls; // 0 to 1: how strongly that shines, because one can get there now
 uniform float uPoint;
 uniform float uFlare; // how much brighter than usual the rim is
 uniform float uDanger; // 0 to 1: how near the end is
@@ -50,13 +55,34 @@ void wind(inout vec3 c, float out2, float turn) {
   }
 }
 
+// The line of light around a hole, `x` pixels beyond its rim. Something always goes around in it, so that it is never a mere line.
+vec3 rimAt(float x, float turn, int tint) {
+  float alive = 1.0 + 0.16 * sin(3.0 * turn - 2.1 * uClock) + 0.10 * sin(7.0 * turn - 3.7 * uClock);
+  vec3 warm = mix(SOME[tint], MUCH[tint], 0.35);
+  return (vec3(1.0, 0.95, 0.84) * exp(-0.55 * x * x) + warm * (0.62 * exp(-0.36 * x) + 0.22 * exp(-0.09 * x))) * alive;
+}
+
+// The next hole, far away and so small, but the same in all that it does.
+void farHole(inout vec3 c, vec2 p, float cover) {
+  vec2 q = p - uFar.xy;
+  float r = length(q), rim = uFar.z;
+  if (rim <= 0.0 || r > max(8.0 * rim, 1.6) || cover <= 0.0) return;
+  float out2 = (r - rim) / uPoint, edge = smoothstep(-0.7, 0.7, out2), x = max(out2, 0.0);
+  vec4 disc = r < 7.6 * rim ? discAt(q * uRim / rim, uFarTint, false) : vec4(0.0);
+  // Its light is thinner so far away, but for the moment in which it calls.
+  vec3 seen = c * edge * (1.0 - disc.a) + developed(disc.rgb * (0.9 + 1.2 * uCalls)).rgb + edge * rimAt(1.6 * x, atan(q.y, q.x), uFarTint) * 0.8;
+  float turn = atan(q.y, q.x) + 0.12 * uClock, rays = 0.55 + 0.45 * cos(6.0 * turn) * cos(3.0 * turn + 1.0);
+  seen += edge * uCalls * vec3(1.0, 0.80, 0.42) * (0.75 * exp(-x * uPoint / (1.6 * rim)) + 0.55 * rays * exp(-x * uPoint / (3.6 * rim)));
+  c = mix(c, seen, cover);
+}
+
 void main() {
-  vec2 p = (vUv * 2.0 - 1.0) * uHalf;
+  vec2 p0 = (vUv * 2.0 - 1.0) * uHalf, p = p0 - uAt;
   vec3 c = smoothEdge(vUv, 1.0 / vec2(textureSize(uSource, 0))), bloom = texture(uBloom, vUv).rgb * 0.16;
   float r = length(p), out2 = r - uRim, pixel = 2.0 * uHalf.y * dFdy(vUv.y), x = max(out2, 0.0) / uPoint, edge = smoothstep(-0.5, 0.5, out2 / pixel), isJelly = smoothstep(0.3, 0.6, lumaAt(vUv)) * edge;
   // Before the black there is only the near side of the disc.
   if (out2 < pixel) {
-    vec4 disc = discAt(p);
+    vec4 disc = discAt(p, uTint, true);
     c = mix(developed(disc.rgb * uFlare).rgb, c, edge);
     bloom *= mix(disc.a, 1.0, edge);
   }
@@ -65,10 +91,10 @@ void main() {
   // At the last moment all closes in, but for the jelly.
   c = mix(c, vec3(1.0, 0.36, 0.22) * luminance(c) * (1.1 - 0.75 * smoothstep(0.35, 1.25, length(vUv * 2.0 - 1.0))), 0.85 * uDanger * (1.0 - isJelly));
   c *= 1.0 - 0.55 * uGloom;
-  // Something always goes around in the rim, so that it is never a mere line.
-  float turn = atan(p.y, p.x), alive = 1.0 + 0.16 * sin(3.0 * turn - 2.1 * uClock) + 0.10 * sin(7.0 * turn - 3.7 * uClock);
-  vec3 rim = vec3(1.0, 0.95, 0.84) * exp(-0.55 * x * x) + vec3(1.0, 0.56, 0.18) * 0.62 * exp(-0.36 * x) + vec3(0.9, 0.26, 0.06) * 0.22 * exp(-0.09 * x);
-  c += edge * rim * alive * uFlare;
+  // One sees it also when all else has lost its colour.
+  farHole(c, p0, edge * (1.0 - smoothstep(0.3, 0.6, lumaAt(vUv))));
+  float turn = atan(p.y, p.x);
+  c += edge * rimAt(x, turn, uTint) * uFlare;
   if (out2 > -pixel && out2 < 0.5) wind(c, out2, turn);
   // The flash comes from the rim, and all that shines shines more.
   c += uFlash * edge * (0.8 * c + vec3(1.0, 0.93, 0.80) * 1.5 * exp(-1.1 * max(out2, 0.0) / uRim));

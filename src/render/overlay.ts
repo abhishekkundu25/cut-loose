@@ -5,6 +5,10 @@ import sweetVertex from "./shaders/sweet.vert.glsl?raw";
 import sweetFragment from "./shaders/sweet.frag.glsl?raw";
 import dropVertex from "./shaders/drop.vert.glsl?raw";
 import dropFragment from "./shaders/drop.frag.glsl?raw";
+import rushVertex from "./shaders/rush.vert.glsl?raw";
+import rushFragment from "./shaders/rush.frag.glsl?raw";
+import zoneVertex from "./shaders/zone.vert.glsl?raw";
+import zoneFragment from "./shaders/zone.frag.glsl?raw";
 import trailVertex from "./shaders/trail.vert.glsl?raw";
 import trailFragment from "./shaders/trail.frag.glsl?raw";
 import wayVertex from "./shaders/way.vert.glsl?raw";
@@ -50,6 +54,8 @@ export const SAMPLES = 24, STEPS = 96, PAST = 40;
 export const DROPS = 480, NUMBERS = 12;
 /** So many things to eat at most are shown at once, and numbers of each. */
 export const SWEETS = 64, SWEET = 5;
+/** So many stars rush by at once. */
+const RUSH = 190;
 
 /**
  * Everything that is only light or line, over the finished picture and always at the full size of the screen: the blade, where
@@ -64,8 +70,17 @@ export class Overlay {
   readonly aim = new THREE.Vector4();
   reached = 0;
   aimed = 0;
-  /** 0 to 1: that cut would be the end, so it is shown in red. */
+  /** 0 to 1: that cut would be the end, so it is shown in red, or it would set the jelly free, so it is golden. */
   warns = 0;
+  golden = 0;
+  /** Where a cut sets the jelly free: the middle of that band on the side of the hole and on the other one, how far it reaches to each side, and from 0 to 1 how strongly it shows. */
+  readonly zone = new THREE.Vector4();
+  zoneWide = 0;
+  frees = 0;
+  /** Where the hole is in the picture, and how large compared to usual. */
+  readonly hole = new THREE.Vector3(0, 0, 1);
+  /** Stars that rush by: where they come from, how far one has come, and how fast that goes, 0 to 1. */
+  readonly rush = new THREE.Vector4(0, 0, 0, 0);
   /** How strongly the way of the throw shows, and which part of it is drawn, 0 to 1. */
   way = 0;
   drawn = 0;
@@ -79,9 +94,11 @@ export class Overlay {
   readonly flies = new THREE.Vector2();
   private readonly trail: THREE.Mesh;
   private readonly blade: THREE.Mesh;
+  private readonly band: THREE.Mesh;
   private readonly course: THREE.Mesh;
   private readonly past: THREE.Mesh;
   private readonly drops: THREE.Mesh;
+  private readonly stars: THREE.Mesh;
   private readonly sweets: THREE.Mesh;
   private readonly sparks: THREE.Mesh;
   private readonly trailBand = band(SAMPLES);
@@ -98,7 +115,7 @@ export class Overlay {
 
   /** `point` is how many metres a pixel of the page is wide, `rim` how far the hole reaches, and `picture` what is already drawn, whose alpha tells the jelly from the rest, on so many pixels of the `screen`. */
   constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>, rim: THREE.IUniform<number>, picture: THREE.IUniform<THREE.Texture | null> = { value: null }, screen: THREE.IUniform<THREE.Vector2> = { value: new THREE.Vector2(1, 1) }) {
-    this.uniforms = { uPicture: picture, uScreen: screen, uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWarns: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWayColor: { value: this.wayColor }, uWake: { value: this.wake }, uGlow: { value: 0 }, uStreak: { value: 0 }, uFlies: { value: this.flies } };
+    this.uniforms = { uPicture: picture, uScreen: screen, uHole: { value: this.hole }, uRush: { value: this.rush }, uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWarns: { value: 0 }, uGolden: { value: 0 }, uZone: { value: this.zone }, uZoneWide: { value: 0 }, uFrees: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWayColor: { value: this.wayColor }, uWake: { value: this.wake }, uGlow: { value: 0 }, uStreak: { value: 0 }, uFlies: { value: this.flies } };
     const over = { uniforms: this.uniforms, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide } as const;
     this.trail = new THREE.Mesh(this.trailBand.geometry, shader({ vertex: trailVertex, fragment: trailFragment, ...over }));
     this.course = new THREE.Mesh(this.wayBand.geometry, shader({ vertex: wayVertex, fragment: wayFragment, ...over }));
@@ -108,6 +125,7 @@ export class Overlay {
     square.setDrawRange(0, 6);
     square.setIndex([0, 1, 2, 2, 1, 3]);
     this.blade = new THREE.Mesh(square, shader({ vertex: bladeVertex, fragment: bladeFragment, ...over }));
+    this.band = new THREE.Mesh(square, shader({ vertex: zoneVertex, fragment: zoneFragment, ...over }));
 
     const squares = new THREE.InstancedBufferGeometry();
     squares.setIndex([0, 1, 2, 2, 1, 3]);
@@ -131,12 +149,20 @@ export class Overlay {
     lights.setAttribute("aLight", new THREE.InterleavedBufferAttribute(this.sweetData, 1, 4));
     this.sweets = new THREE.Mesh(lights, shader({ vertex: sweetVertex, fragment: sweetFragment, ...over }));
 
-    [this.past, this.sweets, this.course, this.drops, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
+    const lanes = new THREE.InstancedBufferGeometry(), all = new Float32Array(3 * RUSH);
+    // Evenly to all sides, and yet nobody sees an order in it.
+    for (let i = 0; i < RUSH; i++) all.set([(i * 2.39996) % 6.28319, 0.25 + 2.2 * ((i * 0.75488) % 1), (i * 0.56984) % 1], 3 * i);
+    lanes.setIndex([0, 1, 2, 2, 1, 3]);
+    lanes.setAttribute("aLane", new THREE.InstancedBufferAttribute(all, 3));
+    lanes.instanceCount = RUSH;
+    this.stars = new THREE.Mesh(lanes, shader({ vertex: rushVertex, fragment: rushFragment, ...over }));
+
+    [this.stars, this.past, this.sweets, this.course, this.drops, this.sparks, this.band, this.trail, this.blade].forEach((mesh, order) => {
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       this.scene.add(mesh);
     });
-    this.trail.visible = this.course.visible = this.past.visible = this.sweets.visible = this.drops.visible = this.blade.visible = false;
+    this.stars.visible = this.band.visible = this.trail.visible = this.course.visible = this.past.visible = this.sweets.visible = this.drops.visible = this.blade.visible = false;
   }
 
   /** `points` has x, y, how wide and how old for each, the newest first, `count` how many there are. */
@@ -200,16 +226,21 @@ export class Overlay {
 
   /** Whether there is anything to draw. */
   prepare(): boolean {
-    const { uTime, uReached, uAimed, uWarns, uWay, uWayLong, uStreak, uGlow } = this.uniforms, pixels = this.long / this.point.value;
+    const { uTime, uReached, uAimed, uWarns, uGolden, uZoneWide, uFrees, uWay, uWayLong, uStreak, uGlow } = this.uniforms, pixels = this.long / this.point.value;
     uTime.value = this.time;
     uReached.value = this.reached;
     uAimed.value = this.aimed;
     uWarns.value = this.warns;
+    uGolden.value = this.golden;
+    uZoneWide.value = this.zoneWide;
+    uFrees.value = this.frees;
     uWay.value = this.way;
     uStreak.value = this.streak;
     uGlow.value = this.glow;
     uWayLong.value.set(pixels, pixels * this.drawn);
     this.blade.visible = this.aimed > 0.005;
+    this.stars.visible = this.rush.w > 0.005;
+    this.band.visible = this.frees > 0.005;
     this.sparks.visible = this.time < this.until;
     return this.scene.children.some(({ visible }) => visible);
   }

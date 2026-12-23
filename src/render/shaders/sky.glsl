@@ -1,6 +1,8 @@
 // Deep space, with a black hole in the middle of the picture. All of it lies far behind the hole, which bends the light on its
 // way: at each place one sees what lies nearer to the hole or on its other side, and what is right behind it is a ring.
 uniform vec2 uHalf; // of the picture, in metres
+uniform vec2 uAt; // where the hole is in it
+uniform int uTint; // which colour it has
 uniform float uPoint; // metres in a pixel of the page
 uniform float uDot; // and in one of the picture that is drawn, which can be larger on a slow machine
 uniform float uBend; // the radius of that ring
@@ -38,13 +40,14 @@ vec4 farAt(sampler2D sky, vec2 at, float fine) {
   return vec4(root.rgb * root.rgb, root.a);
 }
 
-// What one sees at a place in metres from the hole. `stars` is how strongly the stars show.
+// What one sees at a place of the picture in metres. `stars` is how strongly the stars show.
 vec3 skyAt(vec2 p, float stars) {
+  p -= uAt;
   vec2 off = p - uWave.xy;
   float far = length(off), front = (far - uWave.z) / 0.8;
   p -= off / max(far, 1e-3) * uWave.w * exp(-front * front);
   float r = max(length(p), 0.5 * uRim), bent = uBend * uBend / (r * r);
-  vec2 out2 = p / r, from = p * (1.0 - bent), at = from + uDrift, flat2 = vec2(1.0 + bent, abs(1.0 - bent));
+  vec2 out2 = p / r, from = p * (1.0 - bent), at = from + uAt + uDrift, flat2 = vec2(1.0 + bent, abs(1.0 - bent));
 
   // The place where one is, and the next one where that has spread to already.
   // Near the ring a painted star would be a long thin bow, which looks like a scratch. So there one sees a softer copy.
@@ -56,6 +59,6 @@ vec3 skyAt(vec2 p, float stars) {
   color += stars * place.a * lights;
 
   // The disc hides what is behind it, and shines the brighter the more the hole has to eat.
-  vec4 disc = discAt(p);
+  vec4 disc = discAt(p, uTint, true);
   return color * (1.0 - disc.a) + disc.rgb * uFlare;
 }

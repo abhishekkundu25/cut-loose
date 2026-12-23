@@ -1,9 +1,20 @@
 import * as THREE from "three";
+import type { Spot } from "../contract";
 import { ScreenPass, type Uniforms } from "./passes";
 import placesFragment from "./shaders/places.frag.glsl?raw";
 
 /** So many far skies there are. places.frag.glsl paints as many. */
 export const PLACES = 7;
+/** Where the next hole is seen from each place, in halves of a wide picture and of a tall one: where the painting leaves room, and nothing flies. */
+const FAR: readonly (readonly [Spot, Spot])[] = [
+  [{ x: 0.80, y: -0.64 }, { x: 0.58, y: -0.57 }], [{ x: 0.80, y: -0.62 }, { x: 0.58, y: -0.57 }], [{ x: -0.80, y: -0.64 }, { x: 0.58, y: -0.57 }], [{ x: 0.80, y: -0.64 }, { x: 0.58, y: -0.57 }],
+  [{ x: -0.80, y: 0.62 }, { x: 0.58, y: -0.57 }], [{ x: -0.80, y: -0.62 }, { x: 0.58, y: -0.57 }], [{ x: 0.74, y: 0.60 }, { x: -0.56, y: 0.60 }],
+];
+/** Where the next hole is in the picture, `half` of which is so large, when one is at a place. */
+export function farFrom(place: number, half: Spot): Spot {
+  const { x, y } = FAR[place]![half.x > half.y ? 0 : 1];
+  return { x: x * half.x, y: y * half.y };
+}
 /** Metres from the hole to the side of a painting, and pixels along each side of it. sky.glsl has to know both. */
 export const PAINTING = { REACHES: "9.0", PIXELS: "1536.0" } as const;
 /** It is painted in so many strips, one in each frame, so that nobody feels it. Somebody who waits for it gets more of them at once. */

@@ -44,6 +44,16 @@ body {
   position: absolute;
   margin: 0;
 }
+.laps,
+.line,
+.best {
+  transition: opacity 0.5s 0.2s;
+}
+/* The jelly is on its way to the next hole, and nothing stands before that. */
+.away :is(.laps, .line, .best) {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
 
 /* The laps stand in the hole, where one looks anyway, above the near side of the disc. */
 .laps {

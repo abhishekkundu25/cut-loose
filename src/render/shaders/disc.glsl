@@ -39,24 +39,29 @@ float threadsAt(float r, float turn) {
   return sum;
 }
 
-// The colour of gas that is so hot: from embers over gold to white with a touch of blue.
-vec3 heatOf(float t) {
-  vec3 c = mix(vec3(0.55, 0.07, 0.012), vec3(1.0, 0.36, 0.075), smoothstep(0.10, 0.45, t));
-  c = mix(c, vec3(1.0, 0.70, 0.36), smoothstep(0.40, 0.80, t));
+// Each hole has a colour of its own, so that one sees that this is another one: gold, ice, violet, crimson, emerald. These are what
+// little heat gives, more, and much.
+const vec3 LOW[5] = vec3[5](vec3(0.55, 0.07, 0.012), vec3(0.02, 0.06, 0.46), vec3(0.22, 0.02, 0.42), vec3(0.42, 0.010, 0.03), vec3(0.01, 0.20, 0.10));
+const vec3 SOME[5] = vec3[5](vec3(1.0, 0.36, 0.075), vec3(0.07, 0.42, 1.0), vec3(0.52, 0.15, 1.0), vec3(1.0, 0.09, 0.13), vec3(0.05, 0.80, 0.36));
+const vec3 MUCH[5] = vec3[5](vec3(1.0, 0.70, 0.36), vec3(0.48, 0.80, 1.0), vec3(0.84, 0.58, 1.0), vec3(1.0, 0.52, 0.45), vec3(0.55, 1.0, 0.70));
+
+// The colour of gas that is so hot: from embers to white with a touch of blue.
+vec3 heatOf(float t, int tint) {
+  vec3 c = mix(mix(LOW[tint], SOME[tint], smoothstep(0.10, 0.45, t)), MUCH[tint], smoothstep(0.40, 0.80, t));
   return mix(c, vec3(0.92, 0.95, 1.0), smoothstep(0.85, 1.6, t));
 }
 
 // What the gas shines at a place of it, and how much of what is behind it it hides. `toward` is how fast it comes nearer there.
-vec4 gasAt(float r, float turn, float toward) {
+vec4 gasAt(float r, float turn, float toward, int tint, bool isFed) {
   float edge = smoothstep(INNER, INNER + 1.1, r) * smoothstep(OUTER, 0.42 * OUTER, r);
   if (edge <= 0.0) return vec4(0.0);
   float threads = threadsAt(r, turn), thick = edge * smoothstep(0.22, 0.95, threads);
   // Gas that comes nearer is brighter and bluer, and time goes slower near the hole.
   float shift = sqrt(max(1.0 - 3.0 / r, 0.05)) / (1.0 - toward), power = pow(INNER / r, 1.7);
   float bright = power * pow(shift, 3.2) * (0.25 + 1.5 * thick) * edge;
-  vec3 color = heatOf(1.35 * shift * pow(INNER / r, 0.62) * (0.62 + 0.55 * thick));
+  vec3 color = heatOf(1.35 * shift * pow(INNER / r, 0.62) * (0.62 + 0.55 * thick), tint);
   // It wears what it ate: a plume where that went in, which the gas winds up and then makes its own.
-  for (int i = 0; i < MEALS; i++) {
+  for (int i = 0; i < MEALS && isFed; i++) {
     float age = uMeals[i].y;
     if (age > 16.0) continue;
     float off = turn - uMeals[i].x - uTurn * whirl(r) * age, wide = 0.55 + 0.16 * age;
@@ -69,8 +74,9 @@ vec4 gasAt(float r, float turn, float toward) {
   return vec4(color * bright, min(0.92, 1.25 * thick * power + 0.35 * edge * power));
 }
 
-// The disc at a place in metres from the hole. Light over what is behind it.
-vec4 discAt(vec2 p) {
+// The disc at a place in metres from the hole, in one of the colours, and whether it wears what it has eaten. Light over what
+// is behind it.
+vec4 discAt(vec2 p, int tint, bool isFed) {
   float far = length(p), aim = far / uRim * SHADOW;
   if (aim > WIDEST) return vec4(0.0);
   // Along the line around which the disc leans, and across it.
@@ -82,7 +88,7 @@ vec4 discAt(vec2 p) {
     if (u <= 1.0 / OUTER || u >= 0.45) continue;
     float r = 1.0 / u, s = sin(angle), c = cos(angle), turn = atan(s * side.y * uLean.y - c * uLean.x, s * side.x);
     // Light carries the same turn around the disc all along, which tells how fast the gas comes nearer that has sent it.
-    vec4 gas = gasAt(r, turn, -uTurn * pow(r, -1.5) * aim * side.x * uLean.x);
+    vec4 gas = gasAt(r, turn, -uTurn * pow(r, -1.5) * aim * side.x * uLean.x, tint, isFed);
     sum += (1.0 - sum.a) * gas;
   }
   return sum;

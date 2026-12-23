@@ -193,8 +193,9 @@ void main() {
     scatter += (ENDS[i] - before) * dyes[i].scatter;
   }
   // The rim of the hole is a lamp as well, and the nearer one is the more it fills the jelly.
-  float away = length(point.xy);
-  vec3 toHole = vec3(-point.xy, 0.0) / max(away, 1e-3);
+  vec2 off = point.xy - uAt;
+  float away = length(off);
+  vec3 toHole = vec3(-off, 0.0) / max(away, 1e-3);
   float near = uRim / max(away, uRim), turned = 0.5 + 0.5 * dot(normal, toHole);
   vec3 fire = uFire * (2.6 * near * near * turned * turned + 0.35 * near * turned);
   vec3 body = scattered(point, inward, normal, len, dyes, uGrain[medium].y, fire);

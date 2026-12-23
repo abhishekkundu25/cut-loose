@@ -6,8 +6,8 @@ import { JELLY, LEAST_KEPT } from "../world/feel.ts";
 /** How the disc lies: how far it leans back from the picture, and by how much the line around which it does is turned, in radians. It is mirrored for a run the other way round, so that the side that comes nearer is always the upper one. */
 export const LEAN = { back: 1.22, line: 0.29 } as const;
 
-/** The world stands nearly still for a moment when a cut is made, so that the eyes can take it in: how fast it goes then, for how long after a usual cut and after one in the last moment, and how soon it is back. */
-export const HOLD = { pace: 0.08, lasts: 0.045, close: 0.13, back: 0.10 } as const;
+/** The world stands nearly still for a moment when a cut is made, so that the eyes can take it in: how fast it goes then, for how long after a usual cut, after one in the last moment and after one that sets it free, and how soon it is back. */
+export const HOLD = { pace: 0.08, lasts: 0.045, close: 0.13, free: 0.20, back: 0.10 } as const;
 /** How fast the world goes for somebody who has yet to learn how to cut. */
 export const SLOWLY = 0.5;
 /** The last second: from so many seconds before the end on all closes in, and the world goes this much slower at the very end, which begins so many seconds before it. */
@@ -53,8 +53,8 @@ export const WAKE = { lasts: 0.5, wide: 0.38, great: 2.0, throws: 0.7, circles: 
 /** So many metres the two ends of a cut spring back, of a jelly at rest and of one that is drawn out far. */
 export const BACK = { least: 0.07, most: 0.17 } as const;
 
-/** The wave that goes through space: how far it moves the stars after a small and after a large cut, and when the hole eats all of a jelly, how fast it goes, and how soon it is over. */
-export const WAVE = { least: 0.10, most: 0.34, fed: 0.5, speed: 7.5, over: 4.2 } as const;
+/** The wave that goes through space: how far it moves the stars after a small and after a large cut, when the hole eats all of a jelly, with a lap, and when the jelly gets away, how fast it goes, and how soon it is over. */
+export const WAVE = { least: 0.10, most: 0.34, fed: 0.5, lap: 0.14, free: 1.1, speed: 7.5, over: 4.2 } as const;
 /** How soon the stars that a great throw stretches are points again. */
 export const STRETCH = 1.7;
 
@@ -77,6 +77,17 @@ export const END = { grips: 0.15, winds: 0.62, flash: 5.5, bursts: 0.24 } as con
 /** How dark it gets after that, how soon, and how soon it is light again. */
 export const GLOOM = { deep: 0.62, falls: 3, comes: 12 } as const;
 
+/**
+ * The next hole, as one sees it from the first run on: how far it reaches in the picture, in how many seconds it comes when the
+ * sky is another one, and how strongly it shines at most before one can get there.
+ */
+export const FAR = { rim: 0.1, comes: 1.2, hints: 0.3 } as const;
+/**
+ * The way to the next hole: how many real seconds it takes, which are those that the rules leave for it, how far above that the
+ * jelly comes in, in how many it then goes over to where it flies, how fast stars rush by and how fast its trail streams away
+ * from there, and so many sparks fly when it gets away.
+ */
+export const PASSAGE = { lasts: 3.4, y: 2.85, settles: 0.4, rushes: 1.1, wind: 9, sparks: 90 } as const;
 /** The sky goes to and fro by so many metres, in so many seconds. Only what is behind the hole moves, and that shows how the hole bends it. */
 export const DRIFT = { far: 0.7, x: 71, y: 103 } as const;
 /** After so many laps one gets to another place. */

@@ -2,6 +2,7 @@
 import type { GameEvent, Spot } from "./contract.ts";
 import { dealer } from "./page/dealer.ts";
 import { Fingers } from "./page/fingers.ts";
+import { Flow } from "./page/flow.ts";
 import { createPage } from "./page/index.ts";
 import { addMute } from "./page/mute.ts";
 import { keepStill } from "./page/phone.ts";
@@ -19,8 +20,6 @@ const KNOWS = "cut-loose.knows";
 const MUTED = "cut-loose.muted";
 /** A frame that took longer than this makes the game slower. */
 const LONGEST = 1 / 30;
-/** Seconds after the end of a run in which a touch does nothing, because the hand that has just cut may still be moving. */
-const DEAF = 0.25;
 /** What flies far out flies into the depth and stays in the picture, so one sees well so many times as far as that is wide. */
 const SIGHT = 2;
 
@@ -38,7 +37,7 @@ addMute(ui, wasMuted, (isMuted) => {
 const { world, stage, started } = asked.has("flat") ? (await import("./picture/flat.ts")).openFlat(canvas) : openWorld(canvas);
 const picture = createPicture(stage, world), rules = createRules({ read: () => stored(() => localStorage.getItem(RECORDS)), write: (text) => stored(() => localStorage.setItem(RECORDS, text)) });
 let hand: Hand = matchMedia("(pointer: coarse)").matches ? "finger" : "mouse";
-const page = createPage(ui, () => hand, () => picture.shows);
+const page = createPage(ui, () => hand, () => picture.shows), flow = new Flow();
 picture.shows = !stored(() => localStorage.getItem(KNOWS));
 picture.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -54,10 +53,7 @@ function stored<T>(use: () => T): T | null {
 /** Another jelly for each run, unless the rules name one. */
 const nextFlavour = dealer(FLAVOURS);
 
-/** Seconds since the run at hand has ended. Below 0 while there is one. */
-let over = -1;
 function begin(): void {
-  over = -1;
   rules.start(Math.floor(Math.random() * 1e9), { x: SIGHT * world.half.x, y: SIGHT * world.half.y });
 }
 
@@ -74,11 +70,10 @@ function advance(real: number, gap = real): void {
     picture.flavour = flavour;
     page.paint(flavour.swatch);
   }
-  if (over >= 0) over += real;
-  for (const event of events) {
-    if (event.kind === "run" && event.phase === "over") over = 0;
-    else if (event.kind === "cut" && picture.shows) stored(() => localStorage.setItem(KNOWS, "yes"));
-  }
+  if (picture.shows && events.some(({ kind }) => kind === "cut")) stored(() => localStorage.setItem(KNOWS, "yes"));
+  flow.hear(events, real);
+  // It has left the finger behind.
+  if (flow.phase !== "flying") fingers.forgetAll();
   sound.follow(world.flight, real);
   sound.hear(events, real);
   picture.hear(events, real);
@@ -97,7 +92,8 @@ const fingers = new Fingers((phase, at) => {
 canvas.addEventListener("pointerdown", (event) => {
   hand = event.pointerType === "mouse" ? "mouse" : "finger";
   // One touch anywhere, and the next run begins. It does not cut yet.
-  if (over >= 0) return void (over > DEAF && begin());
+  if (flow.touch === "begin") return begin();
+  if (flow.touch === null) return;
   fingers.down(event);
   try {
     canvas.setPointerCapture(event.pointerId);
@@ -119,7 +115,7 @@ canvas.addEventListener("pointercancel", ({ pointerId }) => fingers.forget(point
 for (const type of ["blur", "pagehide"]) addEventListener(type, () => fingers.forgetAll());
 addEventListener("keydown", ({ key, repeat, target }) => {
   // A button that has the focus is pressed by itself.
-  if (!repeat && (key === " " || key === "Enter") && over > DEAF && !(target instanceof HTMLButtonElement)) begin();
+  if (!repeat && (key === " " || key === "Enter") && flow.touch === "begin" && !(target instanceof HTMLButtonElement)) begin();
 });
 // No browser plays anything before the first of these, and some stop again.
 for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => sound.unlock(), { capture: true });

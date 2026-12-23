@@ -38,6 +38,12 @@ export interface Mood {
   readonly drift: THREE.Vector2;
   /** How far the hole reaches, in metres. What comes nearer is not seen any more. */
   rim: number;
+  /** Where the hole is in the picture, how large compared to usual, and which of the TINTS it has. All that is around it goes with it. */
+  readonly hole: { readonly at: THREE.Vector2; size: number; tint: number };
+  /** The next hole, small and far away: where it is in the picture, how far it reaches there, its colour, and from 0 to 1 how strongly it calls because one can get there now. */
+  readonly far: { readonly at: THREE.Vector2; rim: number; tint: number; calls: number };
+  /** The jelly on its way from one to the other: where it is in the picture and how large, and from 0 to 1 how far it is there already instead of where it flies. */
+  readonly carried: { readonly at: THREE.Vector2; size: number; much: number };
   /** How bright the rim shines, and how far the hole bends the light: 1 as usual. */
   flare: number;
   bend: number;
@@ -80,6 +86,8 @@ export interface Stage {
   readonly sweets: ReadonlyMap<number, Sweet>;
   /** How large something looks at a place of the world, and how far from the middle, since what flies far out flies into the depth: see dome.ts. */
   scaleAt(at: Spot): number;
+  /** Where the jelly is in the picture when it is at that place of the world, and how large. */
+  jellyAt(at: Spot): { readonly x: number; readonly y: number; readonly size: number };
   /** A cut has just been made along this line. Its two parts spring back from it, by so many metres, and shine from there in this colour. */
   wound(from: Spot, to: Spot, back: number, color: THREE.Color): void;
   /** The jelly has just eaten something at this place. It bulges there by so many metres, and the light runs from there. */
@@ -157,8 +165,9 @@ const SKIPS = 8;
 const NOTHING_IN_FRONT = 100;
 /** The large light stands behind and above. */
 const TO_KEY = new THREE.Vector3(-0.42, 0.72, -0.55).normalize();
-/** The light of the rim. */
-const FIRE = new THREE.Color(1.0, 0.50, 0.16);
+/** The light of the rim in each of the colours that a hole can have. disc.glsl has as many. */
+const FIRE = [[1.0, 0.50, 0.16], [0.24, 0.58, 1.0], [0.62, 0.30, 1.0], [1.0, 0.24, 0.22], [0.20, 0.95, 0.50]].map(([r, g, b]) => new THREE.Color(r, g, b));
+export const TINTS = FIRE.length;
 
 /** Half of how wide something is. */
 function reachOf(position: Float32Array): number {
@@ -172,14 +181,14 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: "high-performance" });
   if (!drawsFloats(renderer)) throw new Error("This GPU cannot draw the jelly");
   renderer.autoClear = false;
-  const camera = new THREE.PerspectiveCamera(30, 1, eye / 2, eye * 8);
+  const camera = new THREE.PerspectiveCamera(30, 1, eye / 4, eye * 8);
   camera.position.set(0, 0, eye);
 
   const room = new BakedCube(256, roomFragment), clouds = new ScreenPass(mistFragment, {});
   const mist = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const slices = new THREE.WebGLRenderTarget(COLUMNS * SLICE, COLUMNS * SLICE, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const mood: Mood = {
-    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(0, 0, 0, 0), auraColor: new THREE.Color(0), danger: 0, stretch: 0, flash: 0, gloom: 0,
+    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0 }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(0, 0, 0, 0), auraColor: new THREE.Color(0), danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
     meals: Array.from({ length: MEALS }, () => ({ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) })),
   };
@@ -200,14 +209,15 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const shared = {
     ...places.uniforms,
     uHalf: { value: half }, uPoint: { value: 0.01 }, uDot: { value: 0.01 }, uClock: { value: 0 }, uDrift: { value: mood.drift }, uWave: { value: mood.wave },
-    uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uDanger: { value: 0 }, uStretch: { value: 0 }, uFlash: { value: 0 }, uFire: { value: FIRE.clone() },
+    uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uDanger: { value: 0 }, uStretch: { value: 0 }, uFlash: { value: 0 }, uFire: { value: new THREE.Color() },
+    uAt: { value: mood.hole.at }, uTint: { value: 0 }, uFar: { value: new THREE.Vector3() }, uFarTint: { value: 1 }, uCalls: { value: 0 },
     uPaths: { value: light }, uLean: { value: new THREE.Vector4() }, uMeals: { value: mood.meals.map(() => new THREE.Vector4()) }, uMealColor: { value: mood.meals.map(({ color }) => color) },
     uMist: { value: mist.texture }, uRoom: { value: room.target.texture }, uToKey: { value: TO_KEY }, uSize: { value: SIZE },
     uGlowAt: { value: mood.glows.map(({ at }) => at) }, uGlow: { value: mood.glows.map(({ color }) => color) },
     uSlices: { value: slices.texture }, uAbsorb: { value: FLAVOURS.flatMap(({ dyes }) => dyes.map(({ absorb }) => new THREE.Vector3(...absorb))) }, uScatter: { value: FLAVOURS.flatMap(({ dyes }) => dyes.map(({ scatter }) => new THREE.Vector3(...scatter))) },
     uGrain: { value: FLAVOURS.map(({ haze, anisotropy, bubbles, flakes }) => new THREE.Vector4(haze, anisotropy, bubbles, flakes)) },
     uViewProjection: { value: new THREE.Matrix4() }, uEye: { value: camera.position }, uRayX: { value: new THREE.Vector3() }, uRayY: { value: new THREE.Vector3() }, uFocusZ: { value: eye },
-    uBodies: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) }, uMiddles: { value: Array.from({ length: BODIES }, () => new THREE.Vector3()) },
+    uBodies: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) }, uMiddles: { value: Array.from({ length: BODIES }, () => new THREE.Vector3()) }, uMoves: { value: Array.from({ length: BODIES }, () => new THREE.Vector2()) },
     uParts: { value: new THREE.Vector2(-1, -1) }, uWounds: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uBacks: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uSnap: { value: new THREE.Vector4() }, uAura: { value: mood.aura }, uAuraColor: { value: mood.auraColor },
     uFirst: { value: front.textures[0]! }, uFront: { value: front.textures[0]! }, uFrontRest: { value: front.textures[1]! }, uBack: { value: back.textures[0]! }, uBackRest: { value: back.textures[1]! },
   } satisfies Uniforms;
@@ -272,14 +282,15 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       one.age += dt;
       middle.set(0, 0);
       for (let i = 0; i < position.length; i += 3 * SKIPS) (middle.x += position[i]! / many), (middle.y += position[i + 1]! / many);
-      const deep = eye * (1 / domeAt(middle, half) - 1), own = !isLost, torn = isLost ? Math.min(1, one.age / GRIPS) : mood.torn, grown = one.isNew ? Math.min(1, one.age / COMES) : 1;
+      const own = !isLost, seen = isLost ? around(middle) : jellyAt(middle), deep = eye * (1 / seen.size - 1), aside = seen.x / seen.size - middle.x, up = seen.y / seen.size - middle.y, torn = isLost ? Math.min(1, one.age / GRIPS) : mood.torn, grown = one.isNew ? Math.min(1, one.age / COMES) : 1;
       shared.uBodies.value[slot]!.set(deep, isLost ? Math.max(0, 1 - one.age / LOSES) : own ? 1 + mood.tense : 1, own ? mood.shiver : 0, torn);
       // A little too large for a moment, and then as it is.
       shared.uMiddles.value[slot]!.set(middle.x, middle.y, (grown < 1 ? 1 - (1 - grown) ** 3 * Math.cos(4.2 * grown) : 1) * (isLost ? 1 : 1 + SWELLS.by * (ate / SWELLS.over) * Math.exp(1 - ate / SWELLS.over)));
+      shared.uMoves.value[slot]!.set(aside, up);
       // Its nearest end can already be at the rim.
       if (torn > 0 && Math.hypot(middle.x, middle.y) < 2 * mood.rim) (left = Math.min(left, -mood.rim)), (right = Math.max(right, mood.rim)), (low = Math.min(low, -mood.rim)), (high = Math.max(high, mood.rim));
       for (let i = 0; i < position.length; i += 3 * SKIPS) {
-        const near = eye / (eye - position[i + 2]! + deep), x = position[i]! * near, y = position[i + 1]! * near;
+        const near = eye / (eye - position[i + 2]! + deep), x = (position[i]! + aside) * near, y = (position[i + 1]! + up) * near;
         if (x < left) left = x;
         if (x > right) right = x;
         if (y < low) low = y;
@@ -289,6 +300,17 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     const spare = 0.5 * SIZE, { width, height } = picture, at = (a: number, reach: number, size: number): number => Math.round((0.5 + 0.5 * Math.min(1, Math.max(-1, a / reach))) * size);
     const x = at(left - spare, half.x, width), y = at(low - spare, half.y, height), w = at(right + spare, half.x, width) - x, h = at(high + spare, half.y, height) - y;
     return w > 0 && h > 0 ? area.set(x, y, w, h) : null;
+  }
+
+  /** Where something around the hole is in the picture, and how large. */
+  function around(at: Spot): { readonly x: number; readonly y: number; readonly size: number } {
+    const { at: hole, size: large } = mood.hole, size = large * domeAt(at, half);
+    return { x: hole.x + size * at.x, y: hole.y + size * at.y, size };
+  }
+
+  function jellyAt(at: Spot): { readonly x: number; readonly y: number; readonly size: number } {
+    const { at: there, size, much } = mood.carried, here = around(at), mix = THREE.MathUtils.lerp;
+    return much > 0 ? { x: mix(here.x, there.x, much), y: mix(here.y, there.y, much), size: mix(here.size, size, much) } : here;
   }
 
   /** The last wound: which bodies have it, by which of their vertices, for how long, and how far it springs back at most. */
@@ -355,7 +377,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   function serve(dt: number): void {
     let count = 0;
     for (const { isLost, slot } of bodies.values()) if (!isLost) mine.copy(shared.uMiddles.value[slot]!);
-    const mineScale = domeAt(mine, half);
+    const { at: hole, size: large } = mood.hole, mineScale = domeAt(mine, half);
     for (const [id, one] of sweets) {
       if (count === SWEETS) break;
       one.age += dt;
@@ -364,7 +386,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       for (let i = 0; i < position.length; i += 3) (at.x += position[i]! / many), (at.y += position[i + 1]! / many);
       // Far out the picture is drawn together, and there one could seem to touch what is still far away. So next to the jelly each has its true distance from that.
       const own = domeAt(at, half), dx = at.x - mine.x, dy = at.y - mine.y, near = bodies.size ? THREE.MathUtils.smoothstep(NEAR.from - Math.hypot(dx, dy), 0, NEAR.from - NEAR.to) : 0, mix = (a: number, b: number) => a + near * (b - a);
-      eaten.set([mix(own * at.x, mineScale * (mine.x + dx)), mix(own * at.y, mineScale * (mine.y + dy)), mix(own, mineScale) * one.reach * Math.min(1, one.age / COMES), (id * -0.618034) % 1, light], SWEET * count++);
+      eaten.set([hole.x + large * mix(own * at.x, mineScale * (mine.x + dx)), hole.y + large * mix(own * at.y, mineScale * (mine.y + dy)), large * mix(own, mineScale) * one.reach * Math.min(1, one.age / COMES), (id * -0.618034) % 1, light], SWEET * count++);
     }
     overlay.setSweets(eaten, count);
   }
@@ -380,15 +402,20 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     const where = place(dt);
     if (moved) herd.update();
     moved = false;
-    const { clock, rim, flare, bend, turn, lean, meals, danger, stretch, flash, gloom } = mood;
+    const { clock, flare, bend, turn, lean, meals, danger, stretch, flash, gloom, hole, far } = mood, rim = Math.max(mood.rim * hole.size, 1e-3);
     shared.uClock.value = clock;
     shared.uRim.value = rim;
     shared.uBend.value = BEND * rim * bend;
     shared.uTurn.value = turn;
+    shared.uTint.value = hole.tint;
+    shared.uFar.value.set(far.at.x, far.at.y, far.rim);
+    shared.uFarTint.value = far.tint;
+    shared.uCalls.value = far.calls;
+    overlay.hole.set(hole.at.x, hole.at.y, hole.size);
     shared.uLean.value.set(Math.sin(lean.x), Math.cos(lean.x), Math.cos(lean.y), Math.sin(lean.y));
     meals.forEach(({ from, age, much }, i) => shared.uMeals.value[i]!.set(discTurn(from, lean), age, much, from));
     shared.uFlare.value = flare;
-    shared.uFire.value.copy(FIRE).multiplyScalar(flare);
+    shared.uFire.value.copy(FIRE[hole.tint]!).multiplyScalar(flare);
     heal(dt);
     serve(dt);
     shared.uDanger.value = danger;
@@ -396,7 +423,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     shared.uFlash.value = flash;
     shared.uGloom.value = gloom;
     // Another form of the picture, for which it is painted otherwise.
-    if (isOther) places.open(renderer, mood.place, BEND * rim);
+    if (isOther) places.open(renderer, mood.place, BEND * mood.rim);
     else places.go(renderer, dt, mood.place, mood.next);
     isOther = false;
     peel(front, nearSide, NOTHING_IN_FRONT);
@@ -453,7 +480,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     hide() {
       for (const [id, { isLost }] of bodies) if (!isLost) removeBody(id);
     },
-    scaleAt: (at) => domeAt(at, half),
+    scaleAt: (at) => domeAt(at, half), jellyAt,
     get isAlive() {
       return isAlive;
     },
