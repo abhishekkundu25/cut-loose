@@ -67,14 +67,13 @@ export class Straight {
     this.change = times(to, back);
   }
 
-  /** How far out its middle gets until it comes nearer again. Infinity when it is not back in sight within `most` seconds. */
+  /** How far out its middle gets until it comes nearer again, or until the hole has hold of it. Infinity when it still rises after `most` seconds. */
   highest(most: number): number {
     let top = this.far, isOut = false;
     for (let time = 0; time < most; time += STEP) {
-      this.step(STEP);
-      const { far } = this, rises = far > top;
+      const near = this.step(STEP), { far } = this, rises = far > top;
       // Right after a cut it can still sink a little before it rises.
-      if ((isOut && !rises) || (!isOut && far < this.hole.rim)) return top;
+      if ((isOut && !rises) || near < this.hole.rim) return top;
       isOut ||= rises;
       top = Math.max(top, far);
     }
@@ -97,14 +96,16 @@ export class Straight {
     return map;
   }
 
-  private step(h: number): void {
+  /** Returns how far its nearest lump was from the hole. */
+  private step(h: number): number {
     const { middle, speed, map, change, spread, lumps, mass, pull, hole: { pull: strong, drain, thins = 0 } } = this, slow = 1 - (h * drain) / this.far ** thins;
-    let fx = 0, fy = 0, fz = 0, square = 0;
+    let fx = 0, fy = 0, fz = 0, square = 0, near = Infinity;
     pull.fill(0);
     for (let i = 0; i < lumps.length; i += 4) {
       const X = lumps[i]!, Y = lumps[i + 1]!, Z = lumps[i + 2]!;
       const x = middle[0]! + map[0]! * X + map[1]! * Y + map[2]! * Z, y = middle[1]! + map[3]! * X + map[4]! * Y + map[5]! * Z, z = middle[2]! + map[6]! * X + map[7]! * Y + map[8]! * Z;
       const far = x * x + y * y + z * z, force = (-strong * lumps[i + 3]!) / (far * Math.sqrt(far)), qx = force * x, qy = force * y, qz = force * z;
+      if (far < near) near = far;
       fx += qx, fy += qy, fz += qz;
       pull[0]! += qx * X, pull[1]! += qx * Y, pull[2]! += qx * Z, pull[3]! += qy * X, pull[4]! += qy * Y, pull[5]! += qy * Z, pull[6]! += qz * X, pull[7]! += qz * Y, pull[8]! += qz * Z;
     }
@@ -127,6 +128,7 @@ export class Straight {
     this.filled(next);
     for (let k = 0; k < 9; k++) change[k] = (next[k]! - map[k]!) / h;
     this.map = next;
+    return Math.sqrt(near);
   }
 }
 

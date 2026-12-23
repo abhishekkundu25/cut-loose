@@ -62,9 +62,10 @@ export class JellyWorld implements World {
   half: Spot = { x: 7.2, y: 4.5 };
   time = 0;
   readonly blade = new Blade();
-  private readonly air = new Air();
+  /** All the jelly there is. */
+  readonly air = new Air();
   private readonly scout = new Scout();
-  /** All the jelly there is, by the number of its body. */
+  /** What one sees of it, by the number of its body. */
   private readonly pieces = new Map<number, Piece>();
   private jelly: Jelly | null = null;
   private events: GameEvent[] = [];
