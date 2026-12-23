@@ -17,7 +17,7 @@ function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
     glows: [0, 1].map(() => ({ at: new THREE.Vector3(), color: new THREE.Color(0) })),
   };
   const now = { hole: { rim: 0.4, pull: 20, drain: 0 }, flight: FLIGHT as Flight | null, aim: null as World["aim"], time: 0, ...world };
-  const picture = createPicture({ mood, overlay, half, scaleAt: () => 1, wound: () => {}, bite: () => {}, hide: () => {}, welcome: () => {} }, now);
+  const picture = createPicture({ mood, overlay, half, sweets: new Map(), scaleAt: () => 1, wound: () => {}, bite: () => {}, hide: () => {}, welcome: () => {} }, now);
   const go = (seconds: number, events: readonly GameEvent[] = []) => {
     picture.hear(events, FRAME);
     for (let time = FRAME; time < seconds; time += FRAME) picture.hear([], FRAME);

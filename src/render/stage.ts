@@ -7,7 +7,7 @@ import { domeAt } from "./dome";
 import { FLAVOURS, flavourIndex } from "./flavours";
 import { Herd } from "./herd";
 import type { Look } from "./look";
-import { Overlay, SWEETS } from "./overlay";
+import { Overlay, SWEET, SWEETS } from "./overlay";
 import { drawsFloats, floatTarget, ScreenPass, shader, type Uniforms } from "./passes";
 import { paths } from "./paths";
 import { PAINTING, Places } from "./places";
@@ -76,6 +76,8 @@ export interface Stage {
   readonly overlay: Overlay;
   /** Half of the picture in the plane of the blade, in metres. */
   readonly half: THREE.Vector2;
+  /** What there is to eat, by its number. Whoever knows how far the jelly gets may set how bright each is. */
+  readonly sweets: ReadonlyMap<number, Sweet>;
   /** How large something looks at a place of the world, and how far from the middle, since what flies far out flies into the depth: see dome.ts. */
   scaleAt(at: Spot): number;
   /** A cut has just been made along this line. Its two parts spring back from it, by so many metres, and shine from there in this colour. */
@@ -103,6 +105,20 @@ export interface Stage {
   dispose(): void;
 }
 
+/** Something to eat, as it is shown. */
+export interface Sweet {
+  /** Where it is in the world, and from how far a jelly touches it. */
+  readonly at: Spot;
+  readonly reach: number;
+  /** 1 as usual, less when the jelly does not get there, and more when it is on its way to it. */
+  light: number;
+}
+interface Shown extends Sweet {
+  readonly at: { x: number; y: number };
+  readonly position: Float32Array;
+  age: number;
+}
+
 /** The size of the picture in which jelly and sky are drawn, relative to the screen, from best looking to fastest. Rim and blade always have all of it. */
 const DETAILS = [1, 0.8, 0.66, 0.52, 0.42] as const;
 /** Seconds of late frames until the picture gets simpler. Nobody may play a jerky game for longer. */
@@ -122,6 +138,8 @@ const BEND = 2.25;
 const ROOM = { vertices: 60_000, indices: 360_000 };
 /** What was given up loses its light in so many seconds, and in so many the hole gets hold of it. What is new has its size after so many. */
 const LOSES = 0.6, GRIPS = 0.1, COMES = 0.32;
+/** What there is to eat has its true distance from the jelly when that is less than so many metres, and begins to have it at the other number. */
+const NEAR = { from: 1.7, to: 1.0 } as const;
 /** One that has eaten swells by so much of its size at most, and is as large as it is again after some three times so many seconds. */
 const SWELLS = { by: 0.16, over: 0.13 } as const;
 /**
@@ -165,7 +183,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     glows: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
     meals: Array.from({ length: MEALS }, () => ({ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) })),
   };
-  const light = paths(), herd = new Herd(ROOM), bodies = new Map<number, { readonly slot: number; readonly position: Float32Array; readonly isLost: boolean; readonly surface: Pick<BodyShape, "surface">["surface"]; readonly normal: Float32Array; age: number; isNew: boolean }>(), jelly = new THREE.Scene(), sweets = new Map<number, { readonly position: Float32Array; readonly reach: number; age: number }>();
+  const light = paths(), herd = new Herd(ROOM), bodies = new Map<number, { readonly slot: number; readonly position: Float32Array; readonly isLost: boolean; readonly surface: Pick<BodyShape, "surface">["surface"]; readonly normal: Float32Array; age: number; isNew: boolean }>(), jelly = new THREE.Scene(), sweets = new Map<number, Shown>();
   jelly.matrixWorldAutoUpdate = false;
   jelly.add(herd.mesh);
 
@@ -332,17 +350,21 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     });
   }
 
-  const eaten = new Float32Array(4 * SWEETS);
+  const eaten = new Float32Array(SWEET * SWEETS), mine = new THREE.Vector3();
   /** Shows what there is to eat, each where the middle of its surface is. */
   function serve(dt: number): void {
     let count = 0;
+    for (const { isLost, slot } of bodies.values()) if (!isLost) mine.copy(shared.uMiddles.value[slot]!);
+    const mineScale = domeAt(mine, half);
     for (const [id, one] of sweets) {
       if (count === SWEETS) break;
       one.age += dt;
-      const { position } = one, many = position.length / 3;
-      let x = 0, y = 0;
-      for (let i = 0; i < position.length; i += 3) (x += position[i]! / many), (y += position[i + 1]! / many);
-      eaten.set([x, y, one.reach * Math.min(1, one.age / COMES), (id * -0.618034) % 1], 4 * count++);
+      const { position, at, light } = one, many = position.length / 3;
+      (at.x = 0), (at.y = 0);
+      for (let i = 0; i < position.length; i += 3) (at.x += position[i]! / many), (at.y += position[i + 1]! / many);
+      // Far out the picture is drawn together, and there one could seem to touch what is still far away. So next to the jelly each has its true distance from that.
+      const own = domeAt(at, half), dx = at.x - mine.x, dy = at.y - mine.y, near = bodies.size ? THREE.MathUtils.smoothstep(NEAR.from - Math.hypot(dx, dy), 0, NEAR.from - NEAR.to) : 0, mix = (a: number, b: number) => a + near * (b - a);
+      eaten.set([mix(own * at.x, mineScale * (mine.x + dx)), mix(own * at.y, mineScale * (mine.y + dy)), mix(own, mineScale) * one.reach * Math.min(1, one.age / COMES), (id * -0.618034) % 1, light], SWEET * count++);
     }
     overlay.setSweets(eaten, count);
   }
@@ -424,7 +446,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
 
   apply(governor.quality);
   return {
-    mood, overlay, half, start, resize, removeBody, render, wound, bite,
+    mood, overlay, half, sweets, start, resize, removeBody, render, wound, bite,
     welcome() {
       for (const one of bodies.values()) if (!one.isLost) one.isNew = true;
     },
@@ -437,7 +459,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     },
     addBody(id, { surface }, { position, normal }, { flavour, isLost }) {
       removeBody(id);
-      if (id < 0) return void sweets.set(id, { position, reach: reachOf(position), age: 0 });
+      if (id < 0) return void sweets.set(id, { position, reach: reachOf(position), age: 0, at: { x: position[0]!, y: position[1]! }, light: 1 });
       const taken = new Set([...bodies.values()].map(({ slot }) => slot));
       let slot = 0;
       while (taken.has(slot)) slot++;

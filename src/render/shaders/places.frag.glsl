@@ -64,32 +64,58 @@ vec3 aurora(vec2 p) {
   return color;
 }
 
-// How much dust there is at a place: soft towers that stand on a dark ground.
-float dustAt(vec2 p) {
-  bool isWide = uHalf.x > uHalf.y;
-  vec2 q = p + 0.85 * (mist(p, 6.3).rb - 0.5) + 0.42 * (mist(p + 2.0, 2.4).rb - 0.5) + 0.16 * (mist(p, 1.0).rb - 0.5);
-  float x = q.x - (isWide ? 0.62 : -0.10) * uHalf.x, up = q.y + 1.04 * uHalf.y, dust = smoothstep(0.75, -0.35, up - 0.45 * mist(vec2(x, 0.0), 5.0).r);
-  // They lean, and get thinner on their way up.
-  for (int i = 0; i < 3; i++) {
-    float top = (isWide ? vec3(3.5, 2.4, 4.2) : vec3(4.4, 2.9, 5.3))[i], along = clamp(up / top, 0.0, 1.0), at = vec3(-0.80, 0.25, 1.35)[i] - 0.35 * along * along, wide = vec3(0.52, 0.38, 0.62)[i] * mix(1.5, 0.62, along), side = abs(x - at) / wide;
-    dust = max(dust, smoothstep(1.35, 0.55, side) * smoothstep(0.45, -0.25, up - top + 0.35 * side * side));
-  }
-  return dust;
-}
+// How strongly two stars that go around each other hold something, in units of their distance. The small one has 0.32 of the mass.
+float holdAt(vec2 q) { return -0.68 / length(q + vec2(0.32, 0.0)) - 0.32 / length(q - vec2(0.68, 0.0)) - 0.5 * dot(q, q); }
 
-// Towers of dark dust before glowing gas, and the hot star that has laid them bare.
-vec3 pillars(vec2 p) {
-  vec2 star = seenAt(vec2(-0.56, 0.66), vec2(0.42, 0.70)), to = normalize(star - p);
-  vec4 wide = mist(p, 17.0), near = mist(p + 0.9 * (wide.rb - 0.5), 8.0), fine = mist(p + 0.4 * near.rb, 3.1);
-  float gas = smoothstep(0.25, 0.80, 0.6 * wide.r + 0.4 * near.b), lit = exp(-0.14 * dot(p - star, p - star));
-  vec3 color = vec3(0.0060, 0.0016, 0.0065) + gas * mix(vec3(0.085, 0.012, 0.046), vec3(0.120, 0.034, 0.030), near.b) * (0.40 + 0.75 * fine.g);
-  color += lit * (0.30 + 0.70 * near.g) * vec3(0.040, 0.075, 0.125) + smoothstep(0.45, 0.95, near.g) * gas * vec3(0.105, 0.022, 0.034);
-  float dust = dustAt(p), open2 = max(dust - dustAt(p + 0.16 * to), 0.0), glow = max(dust - dustAt(p + 0.55 * to), 0.0);
-  color = mix(color, vec3(0.0080, 0.0030, 0.0046) + fine.r * near.g * vec3(0.016, 0.0065, 0.0070), smoothstep(0.05, 0.8, dust));
-  color += (0.62 * open2 * (0.25 + 1.3 * fine.g) + 0.16 * glow * (0.3 + 1.1 * near.g)) * vec3(0.44, 0.200, 0.130);
-  clear = 1.0 - smoothstep(0.1, 0.6, dust);
-  float d = length(p - star);
-  return color + vec3(0.75, 0.86, 1.0) * (0.55 * exp(-pow(d / 0.045, 2.0)) + 0.050 * exp(-d / 0.30));
+// A red giant that its small companion draws out, as the hole does with the jelly. It fills all the room in which it can hold its
+// gas, so that has a point, and from there it runs over into the disc around the other one.
+vec3 twins(vec2 p) {
+  const float SADDLE = -1.96803;
+  bool isWide = uHalf.x > uHalf.y;
+  vec4 wide = mist(p, 16.0), near = mist(p + 0.8 * (wide.rb - 0.5), 7.0);
+  vec3 color = vec3(0.0046, 0.0022, 0.0060) + near.r * wide.b * vec3(0.022, 0.006, 0.012);
+  vec2 big = seenAt(vec2(0.74, -0.62), vec2(-0.40, 0.66)), way = isWide ? normalize(vec2(-0.16, 1.0)) : normalize(vec2(1.0, -0.10));
+  float apart = 2.35 * min(uHalf.x, uHalf.y) / 3.4;
+  vec2 off = p - big, q = vec2(dot(off, way), dot(off, vec2(-way.y, way.x))) / apart - vec2(0.32, 0.0);
+  float hold = holdAt(q), depth = SADDLE - hold, r = length(q + vec2(0.32, 0.0)) / 0.446;
+  // Far out the same number comes back, where nothing is held any more.
+  bool isGiant = q.x < 0.2568 && depth > 0.0 && r < 1.4;
+  // The glow around it.
+  color += vec3(0.165, 0.036, 0.010) * exp(-max(-depth, 0.0) / 0.10) * smoothstep(0.30, 0.10, q.x) * smoothstep(1.7, 1.25, r) + vec3(0.12, 0.024, 0.009) * exp(-max(r - 0.95, 0.0) / 0.40);
+  // What runs over goes ahead of the line between them, since both turn, and gets hotter on its way.
+  const vec2 A = vec2(0.225, 0.0), B = vec2(0.43, 0.004), C = vec2(0.60, -0.088);
+  float least = 9.0, along = 0.0;
+  vec2 before = A;
+  for (int i = 1; i <= 8; i++) {
+    float t = float(i) / 8.0;
+    vec2 next = mix(mix(A, B, t), mix(B, C, t), t), way2 = next - before;
+    float part = clamp(dot(q - before, way2) / dot(way2, way2), 0.0, 1.0), d = length(q - before - part * way2);
+    if (d < least) (least = d), (along = t + (part - 1.0) / 8.0);
+    before = next;
+  }
+  float ragged = 0.45 + 1.1 * mist(vec2(5.0 * along, 26.0 * least), 3.0).g, thick = mix(0.040, 0.017, along);
+  color += (exp(-pow(least / thick, 2.0)) * ragged + 0.22 * exp(-least / 0.05)) * smoothstep(1.0, 0.93, along) * mix(vec3(0.62, 0.15, 0.03), vec3(0.90, 0.58, 0.32), along) * 0.8;
+  // The disc of the small one, seen from aside.
+  vec2 e = q - vec2(0.68, 0.0);
+  e = turned(e, -0.5) / vec2(1.0, 0.42);
+  float far = length(e), around = atan(e.y, e.x), arms = 0.6 + 0.4 * sin(2.0 * around - 26.0 * far + 1.0), grain2 = 0.55 + 0.9 * mist(turned(e, 5.0 * far) * 9.0, 5.0).g;
+  float disc = smoothstep(0.225, 0.15, far) * smoothstep(0.012, 0.05, far);
+  color += disc * arms * grain2 * mix(vec3(0.72, 0.84, 1.0), vec3(0.85, 0.42, 0.20), smoothstep(0.05, 0.19, far)) * 0.62;
+  float white = length(q - vec2(0.68, 0.0));
+  color += vec3(0.80, 0.90, 1.0) * (1.0 * exp(-pow(white / 0.014, 2.0)) + 0.16 * exp(-white / 0.07));
+  clear = 1.0 - 0.8 * disc;
+  if (isGiant) {
+    // Its skin boils in large cells, darker to its edge, and hotter where it is drawn out.
+    float up = sqrt(clamp(depth / 1.3, 0.0, 1.0)), bulge = 1.0 / (0.55 + 0.45 * up);
+    vec2 skin = (q + vec2(0.32, 0.0)) * bulge;
+    vec4 cells = mist(skin * 6.5 + 0.5 * (mist(skin * 4.0, 5.0).rb - 0.5), 3.4), small = mist(skin * 13.0 + 3.0, 3.0);
+    float boil = 0.62 * cells.r + 0.38 * small.b - 0.42 * cells.g * cells.g, heat = 0.12 + 0.62 * up + 1.5 * (boil - 0.40) + 0.40 * smoothstep(0.05, 0.25, q.x);
+    vec3 body = mix(vec3(0.20, 0.018, 0.006), vec3(0.72, 0.145, 0.026), smoothstep(0.10, 0.62, heat));
+    body = mix(body, vec3(1.0, 0.50, 0.16), smoothstep(0.60, 1.20, heat));
+    color = mix(color, 0.62 * body, smoothstep(0.0, 0.02, depth));
+    clear = 0.0;
+  }
+  return color;
 }
 
 // A galaxy that one sees from above and aside, and far behind it so many others.
@@ -199,6 +225,6 @@ vec3 city(vec2 p) {
 
 void main() {
   vec2 p = (vUv * 2.0 - 1.0) * REACHES;
-  vec3 color = uPlace == 0 ? river(p) : uPlace == 1 ? aurora(p) : uPlace == 2 ? giant(p) : uPlace == 3 ? spiral(p) : uPlace == 4 ? pillars(p) : uPlace == 5 ? shell(p) : city(p);
+  vec3 color = uPlace == 0 ? river(p) : uPlace == 1 ? aurora(p) : uPlace == 2 ? giant(p) : uPlace == 3 ? spiral(p) : uPlace == 4 ? twins(p) : uPlace == 5 ? shell(p) : city(p);
   outColor = vec4(sqrt(clamp(color, 0.0, 1.0)) + 2.0 * grain(gl_FragCoord.xy), clear);
 }

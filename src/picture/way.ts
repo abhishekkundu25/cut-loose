@@ -14,11 +14,12 @@ const been = new Float32Array(2 * STEPS);
  * loses speed to the gas around it. `high` is how far out the world says that the jelly gets. That is less than for such a
  * point, since the hole pulls harder on a jelly that is drawn out. So the point sets off so much slower that it turns there.
  *
- * Writes x and y of `out.length / 2` places, the first one where the jelly is. Returns how many: fewer when it gets farther
- * than `most` metres from the hole, and none when it does not come out of it.
+ * Writes x and y of `out.length / 2` places, the first one where the jelly is, with the same time from each to the next. Returns
+ * how many they are, none when it does not come out of it, and how many seconds lie between two of them.
  */
-export function wayOut(hole: Hole, at: Spot, speed: Spot, high: number, most: number, out: Float32Array): number {
-  if (high < RISES * Math.hypot(at.x, at.y)) return 0;
+export function wayOut(hole: Hole, at: Spot, speed: Spot, high: number, most: number, out: Float32Array): { readonly many: number; readonly each: number } {
+  const none = { many: 0, each: 0 };
+  if (high < RISES * Math.hypot(at.x, at.y)) return none;
   let slow = SLOWEST, fast = FASTEST;
   for (let i = 0; i < HALVES; i++) {
     const middle = (slow + fast) / 2;
@@ -27,12 +28,12 @@ export function wayOut(hole: Hole, at: Spot, speed: Spot, high: number, most: nu
   }
   // The slower one of both, since the faster one could be the first that never turns.
   const { steps, top } = fly(hole, at, speed, high < Infinity ? slow : 1, most), many = Math.min(out.length / 2, steps);
-  if (top < hole.rim) return 0;
+  if (top < hole.rim) return none;
   for (let i = 0; i < many; i++) {
     const k = 2 * Math.round((i * (steps - 1)) / Math.max(1, many - 1));
     out[2 * i] = been[k]!, out[2 * i + 1] = been[k + 1]!;
   }
-  return many;
+  return { many, each: (STEP * (steps - 1)) / Math.max(1, many - 1) };
 }
 
 /** Lets a point fly until it turns, or gets farther than `most`, and writes down where it was. `top` is 0 when it does not rise soon. */

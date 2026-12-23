@@ -11,7 +11,7 @@ function highOf({ pull }: Hole, { x, y }: Spot, { x: vx, y: vy }: Spot): number 
 }
 
 function wayOf(hole: Hole, at: Spot, speed: Spot, high: number, most = 50): Spot[] {
-  const out = new Float32Array(2 * MANY), many = wayOut(hole, at, speed, high, most, out);
+  const out = new Float32Array(2 * MANY), { many } = wayOut(hole, at, speed, high, most, out);
   return Array.from({ length: many }, (_, i) => ({ x: out[2 * i]!, y: out[2 * i + 1]! }));
 }
 /** Where a point has been that flies until it turns, in steps so small that nobody could tell it from an exact one. */
@@ -68,7 +68,7 @@ describe("the way of a throw", () => {
   it("has nothing to show for a jelly that sinks again, a little below its top, and not the whole next lap", () => {
     const out = new Float32Array(200), hole: Hole = { rim: 0.8, pull: 52, drain: 0.36, thins: 3 }, round = Math.sqrt(hole.pull / 3.2);
     for (const up of [0.02, 0, -0.05, -0.3]) {
-      const many = wayOut(hole, { x: 3.2, y: 0 }, { x: up, y: 0.8 * round }, 3.32, 30, out);
+      const { many } = wayOut(hole, { x: 3.2, y: 0 }, { x: up, y: 0.8 * round }, 3.32, 30, out);
       let around = 0;
       for (let i = 2; i < 2 * many; i += 2) around += Math.abs(Math.atan2(out[i - 2]! * out[i + 1]! - out[i - 1]! * out[i]!, out[i - 2]! * out[i]! + out[i - 1]! * out[i + 1]!));
       expect(around).toBeLessThan(1.6);

@@ -22,7 +22,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
 const any = (): number => 2 * Math.random() - 1;
 
 /** What the picture needs of the stage and of the world. */
-type Canvas = Pick<Stage, "mood" | "overlay" | "half" | "scaleAt" | "wound" | "bite" | "hide" | "welcome">;
+type Canvas = Pick<Stage, "mood" | "overlay" | "half" | "sweets" | "scaleAt" | "wound" | "bite" | "hide" | "welcome">;
 type Sight = Pick<World, "flight" | "hole" | "aim" | "time">;
 
 export interface Picture extends Listener {
@@ -84,6 +84,9 @@ class Show implements Picture {
   private trails = 0;
   private glow = 0;
   private readonly way = new Float32Array(2 * STEPS);
+  private readonly band = new Float32Array(3 * STEPS);
+  /** Where each thing to eat was in the last frame, and how fast. */
+  private sweets = new Map<number, { readonly x: number; readonly y: number; readonly vx: number; readonly vy: number }>();
   /** The middle of the jelly jumps when it is cut or eats. So far behind that its wake still begins. */
   private lags: Spot = { x: 0, y: 0 };
   /** Where the jelly has been, the newest first, and how long ago. */
@@ -306,7 +309,7 @@ class Show implements Picture {
 
   /** So little cannot hold together. It bursts, and its drops go where they have to. */
   private burst(flight: Flight): void {
-    const { at, mass } = flight, size = 0.44 * Math.cbrt(mass);
+    const { at } = flight, size = this.wide;
     for (let i = 0; i < 110; i++) {
       const angle = 6.283 * Math.random(), far = Math.sqrt(Math.random()), x = Math.cos(angle), y = Math.sin(angle), place = { x: at.x + size * far * x, y: at.y + size * far * y }, v = this.carry(flight, place.x, place.y), fast = 0.4 + 2.8 * far * Math.random();
       this.drops.add({ kind: i % 3 ? Drop.Bead : Drop.Spark, at: place, speed: { x: v.x + fast * x, y: v.y + fast * y }, size: 0.012 + 0.05 * Math.random() ** 2.5, life: 1.2 + 2.6 * Math.random(), color: i % 9 ? this.juice : PALE, own: 1 });
@@ -366,14 +369,13 @@ class Show implements Picture {
     this.shine(dt);
     this.threaten(dt);
     this.aim(dt);
-    this.course(dt);
+    this.course(dt, gone);
     this.follow(dt);
     this.shed(gone);
     this.end(dt);
     this.flare += feel.FLARE.drop * drops.step(gone, hole);
     if (dt > 0) overlay.streak = (gone / dt) * (1 + 1.6 * mood.stretch);
     if (flight) overlay.flies.copy(flight.speed);
-    overlay.reach = flight ? Math.max(Math.hypot(flight.at.x, flight.at.y), this.isThrown ? this.high : 0) : 0;
     overlay.setDrops(drops.data, drops.count);
     overlay.setTrail(trail.points, trail.update(dt));
     if (trail.down && trail.tip) this.lampAt(0, trail.tip, BLADE, 0.22);
@@ -460,7 +462,7 @@ class Show implements Picture {
   private shed(gone: number): void {
     const { drops, flight, great } = this;
     if (!flight) return void (this.drips = this.trails = 0);
-    const { at, speed, tip, mass } = flight, fast = Math.hypot(speed.x, speed.y) || 1, wide = 0.4 * Math.cbrt(mass);
+    const { at, speed, tip } = flight, fast = Math.hypot(speed.x, speed.y) || 1, wide = 0.9 * this.wide;
     this.drips += gone * feel.DRIPS * this.danger ** 2;
     for (; this.drips > 1; this.drips--) {
       const v = this.carry(flight, tip.x, tip.y);
@@ -476,24 +478,53 @@ class Show implements Picture {
     }
   }
 
-  /** Where the throw goes, from the jelly to its top. */
-  private course(dt: number): void {
-    const { stage, flight, world: { hole }, way } = this, { overlay } = stage, { shoots, goes } = feel.WAY;
-    let many = 0;
+  /** Where the throw goes, from the jelly to its top, as wide as the jelly. */
+  private course(dt: number, gone: number): void {
+    const { stage, flight, world: { hole }, way, band } = this, { overlay } = stage, { shoots, goes } = feel.WAY;
+    let many = 0, each = 0;
     if (this.isThrown && flight) {
       const { at, speed } = flight, sinks = (feel.SINKS.speed * Math.exp(-this.since / feel.SINKS.over)) / Math.hypot(at.x, at.y);
-      many = wayOut(hole, at, { x: speed.x - sinks * at.x, y: speed.y - sinks * at.y }, this.high, 30, way);
+      ({ many, each } = wayOut(hole, at, { x: speed.x - sinks * at.x, y: speed.y - sinks * at.y }, this.high, 30, way));
     }
+    this.promise(many, each, dt, gone);
     if (many > 1) {
-      for (let i = 0; i < 2 * many; i += 2) {
-        const scale = stage.scaleAt({ x: way[i]!, y: way[i + 1]! });
-        way[i]! *= scale, way[i + 1]! *= scale;
+      for (let i = 0; i < many; i++) {
+        const x = way[2 * i]!, y = way[2 * i + 1]!, scale = stage.scaleAt({ x, y });
+        band.set([scale * x, scale * y, scale * this.wide], 3 * i);
       }
       const t = Math.min(1, this.since / shoots);
       overlay.way = 1;
       overlay.drawn = 1 - (1 - t) ** 3;
-      overlay.setWay(way, many);
+      overlay.wayColor.setRGB(...this.color);
+      overlay.setWay(band, many);
     } else if ((overlay.way *= 1 - nearer(goes, dt)) < 0.02) overlay.setWay(null);
+  }
+
+  /** How far the jelly reaches from its middle once it is round again. */
+  private get wide(): number {
+    return feel.ROUND * Math.cbrt(this.flight?.mass ?? 1);
+  }
+
+  /** What lies on that way shines, since the jelly will eat it, and what is too far out is dimmer. */
+  private promise(many: number, each: number, dt: number, gone: number): void {
+    const { stage: { sweets }, flight, world: { hole: { pull } }, way, wide, isThrown, high } = this, far = flight ? Math.max(Math.hypot(flight.at.x, flight.at.y), isThrown ? high : 0) : 0, last = this.sweets;
+    this.sweets = new Map();
+    for (const [id, sweet] of sweets) {
+      const { at: { x: ax, y: ay }, reach } = sweet, before = last.get(id);
+      let x = ax, y = ay, vx = before?.vx ?? 0, vy = before?.vy ?? 0, isHit = false;
+      if (before && gone > 1e-4) (vx = (x - before.x) / gone), (vy = (y - before.y) / gone);
+      this.sweets.set(id, { x, y, vx, vy });
+      // It flies on as well while the jelly comes.
+      for (let i = 0; i < many && !isHit; i++) {
+        isHit = Math.hypot(x - way[2 * i]!, y - way[2 * i + 1]!) < reach + feel.PROMISE.sure * wide;
+        for (let k = 0; k < 3; k++) {
+          const falls = (-pull * each) / 3 / Math.hypot(x, y) ** 3;
+          (vx += falls * x), (vy += falls * y), (x += (each / 3) * vx), (y += (each / 3) * vy);
+        }
+      }
+      const wanted = isHit ? feel.PROMISE.light : Math.hypot(ax, ay) - reach - wide < far ? 1 : feel.PROMISE.dim;
+      sweet.light += (wanted - sweet.light) * nearer(9, dt);
+    }
   }
 }
 

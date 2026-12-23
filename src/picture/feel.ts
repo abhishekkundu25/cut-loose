@@ -1,5 +1,5 @@
 import { TUNING } from "../rules/tuning.ts";
-import { LEAST_KEPT } from "../world/feel.ts";
+import { JELLY, LEAST_KEPT } from "../world/feel.ts";
 
 /** Every number that makes how the picture answers, to be tuned by hand. Seconds are real, lengths are metres of the world. */
 
@@ -31,6 +31,10 @@ export const LEAVES = { part: LEAST_KEPT, mass: TUNING.least } as const;
 /** How soon the line of the aim is there, and gone. */
 export const AIM = { comes: 40, goes: 16 } as const;
 
+/** How far a whole jelly reaches from its middle when it is round. */
+export const ROUND = JELLY.radius;
+/** What lies on the way of a throw is so bright, and what is out of reach. It counts as on the way when it is not farther from that than its own size and so much of the jelly's. In 163 throws of real jelly 33 of 34 that shone were eaten, and 15 more that had not. */
+export const PROMISE = { light: 1.9, dim: 0.66, sure: 1.05 } as const;
 /** The way of a throw: how soon it shoots out from the jelly to its top, and how soon it is gone afterwards. */
 export const WAY = { shoots: 0.34, goes: 5 } as const;
 /**
