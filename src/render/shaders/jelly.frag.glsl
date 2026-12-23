@@ -15,13 +15,29 @@ uniform vec3 uRayX;
 uniform vec3 uRayY;
 uniform float uFocusZ;
 uniform float uFresh; // how much light is still in the faces of the last cut
-uniform vec3 uAbsorb[MEDIA]; // what a metre takes from light, and what it throws back
-uniform vec3 uScatter[MEDIA];
-uniform vec2 uGrain[MEDIA]; // how blurred one sees through it, and how much of the light goes on ahead
+uniform sampler2D uSlices; // what is inside of each jelly, see slices.frag.glsl
+uniform vec3 uAbsorb[4 * MEDIA]; // what each of the four dyes of a jelly takes from light, and what it throws back
+uniform vec3 uScatter[4 * MEDIA];
+uniform vec4 uGrain[MEDIA]; // how blurred one sees through it, how much of the light goes on ahead, and the parts of the cells with a bubble and with a flake of gold
 
 const float IOR = 1.36, STRENGTH = 1.5, NOTHING = 50.0;
-// Share of the cells that hold a bubble, and how large a cell is. They turn and stretch with the jelly.
-const float BUBBLES = 0.34, CELL = 0.36;
+// How large the cells are that hold a bubble or a flake. They turn and stretch with the jelly.
+const float CELL = 0.36;
+
+struct Dye {
+  vec3 absorb;
+  vec3 scatter;
+};
+
+// What light meets at a place of a jelly at rest. `fine` is which mip level has pixels as large as those of the picture.
+Dye dyeAt(int medium, vec3 rest, float fine) {
+  vec2 at = clamp(rest.xy - vec2(0.0, 1.0), -0.47 * WIDE, 0.47 * WIDE) / WIDE + 0.5 + vec2(medium % COLUMNS, medium / COLUMNS);
+  vec4 much = textureLod(uSlices, at / float(COLUMNS), fine);
+  int i = 4 * medium;
+  return Dye(
+    STRENGTH * (much.x * uAbsorb[i] + much.y * uAbsorb[i + 1] + much.z * uAbsorb[i + 2] + much.w * uAbsorb[i + 3]),
+    much.x * uScatter[i] + much.y * uScatter[i + 1] + much.z * uScatter[i + 2] + much.w * uScatter[i + 3]);
+}
 
 float fresnel(float cosI, float eta) {
   float g = eta * eta - 1.0 + cosI * cosI;
@@ -76,39 +92,55 @@ float phaseHg(float c, float g) {
 
 // The light that comes back out of the jelly along a ray: from the large light behind it, from the sky, from the small lights,
 // and from the rim of the hole, which shines on the side that is turned to it.
-vec3 scattered(vec3 point, vec3 dir, vec3 normal, float len, vec3 absorb, vec3 scatter, float ahead, vec3 fire) {
-  float facing = dot(normal, uToKey), milk = smoothstep(1.0, 4.0, scatter.g);
+// `dyes` is what it goes through in each of three steps, which end at `ENDS`.
+const float ENDS[3] = float[3](0.188, 0.526, 1.0);
+vec3 scattered(vec3 point, vec3 dir, vec3 normal, float len, Dye dyes[3], float ahead, vec3 fire) {
+  float facing = dot(normal, uToKey), milk = smoothstep(1.0, 4.5, max(dyes[0].scatter.r, max(dyes[0].scatter.g, dyes[0].scatter.b)));
   float key = mix(phaseHg(dot(dir, uToKey), ahead), 1.0 / (4.0 * PI), 0.35) * mix(0.16, 1.0, smoothstep(-0.9, 0.8, facing)) * (1.0 + 0.5 * milk);
   float deep = min(len, 1.3) * mix(0.95, 0.12, smoothstep(-0.8, 0.75, facing));
-  vec3 sky = mix(vec3(0.060, 0.040, 0.15), vec3(0.17, 0.21, 0.33), smoothstep(-0.9, 0.8, normal.y)) + fire + glowsAt(point + 0.4 * len * uSize * dir);
-  vec3 total = absorb + scatter, softened = absorb + 0.16 * scatter, sum = vec3(0.0);
+  vec3 sky = mix(vec3(0.060, 0.040, 0.15), vec3(0.17, 0.21, 0.33), smoothstep(-0.9, 0.8, normal.y));
+  // Milk is only as white as its shade is not grey. So that is rose, and milk catches more light than it lets in.
+  sky = mix(sky, mix(vec3(0.62, 0.38, 0.44), vec3(0.98, 0.93, 0.88), smoothstep(-0.8, 0.6, normal.y)), milk) + fire + glowsAt(point + 0.4 * len * uSize * dir);
+  vec3 sum = vec3(0.0), gone = vec3(0.0);
   float before = 0.0;
-  for (int i = 1; i <= 3; i++) {
-    float u = float(i) / 3.0, next = len * u * mix(u, 1.0, 0.35), t = 0.5 * (before + next);
+  for (int i = 0; i < 3; i++) {
+    float next = len * ENDS[i], t = 0.5 * (before + next);
+    vec3 total = dyes[i].absorb + dyes[i].scatter, softened = dyes[i].absorb + 0.16 * dyes[i].scatter;
     vec3 light = KEY * key * exp(-softened * deep * (1.0 - 0.65 * t / len)) + sky * exp(-softened * min(t, len - t));
-    sum += scatter * light * exp(-total * t) * (next - before);
+    sum += dyes[i].scatter * light * exp(-gone - total * (t - before)) * (next - before);
+    gone += total * (next - before);
     before = next;
   }
-  const vec3 MILK = vec3(0.80, 0.77, 0.76);
+  const vec3 MILK = vec3(0.95, 0.90, 0.86);
   return mix(sum, MILK * (1.0 - exp(-sum / MILK)), milk);
 }
 
-// The first bubble on a line between two places at rest: how bright it is, how much it covers, how far along.
-vec3 bubbleOn(vec3 from, vec3 to, float pixel) {
+// The first bubble or flake on a line between two places at rest: how bright it is, how much it covers, how far along, and whether it is a flake.
+vec4 bubbleOn(vec3 from, vec3 to, float pixel, vec2 parts) {
   vec3 a = from / CELL, d = to / CELL - a;
   float len = length(d);
-  if (len < 1e-3) return vec3(0.0);
+  if (len < 1e-3 || parts.x + parts.y <= 0.0) return vec4(0.0);
   d /= len;
   vec3 cell = floor(a), stepDir = sign(d), inv = 1.0 / max(abs(d), 1e-4), side = (stepDir * (cell - a) + stepDir * 0.5 + 0.5) * inv;
   for (int i = 0; i < 12; i++) {
-    if (hash13(cell * 1.7 + 11.0) < BUBBLES) {
+    float any = hash13(cell * 1.7 + 11.0);
+    if (any > 1.0 - parts.y) {
+      // A flat piece that lies somehow, and flashes when it is turned the right way.
+      vec3 h = hash33(cell + 71.0), middle = cell + 0.25 + 0.5 * hash33(cell + 13.0), way = normalize(h - 0.5);
+      float along = dot(middle - a, way) / (abs(dot(d, way)) < 0.12 ? 0.12 : dot(d, way)), size = mix(0.05, 0.13, h.y);
+      float r = length(a + d * along - middle) / size, soft = clamp(pixel / (CELL * size), 0.05, 1.0);
+      if (along > 0.0 && along < len && r < 1.0 + soft) {
+        float turn = sin(6.2831853 * h.z + (1.0 + 1.6 * h.x) * uClock + 5.0 * dot(from, way));
+        return vec4(0.75 + 6.0 * pow(max(turn, 0.0), 12.0), 1.0 - smoothstep(1.0 - soft, 1.0 + soft, r), along / len, 1.0);
+      }
+    } else if (any < parts.x) {
       vec3 h = hash33(cell + 71.0), middle = cell + 0.2 + 0.6 * hash33(cell + 13.0);
       float size = mix(0.06, 0.19, h.x * h.x), along = dot(middle - a, d);
       vec3 closest = a + d * along - middle;
       float r = length(closest) / size, soft = clamp(pixel / (CELL * size), 0.05, 1.0);
       if (along > size && along < len - size && r < 1.0 + soft) {
         float rim = smoothstep(0.45, 0.95, r), low = smoothstep(0.35, 0.95, -normalize(closest / size - d * sqrt(max(1.0 - r * r, 0.0))).y);
-        return vec3(0.10 + 0.45 * rim + 1.6 * low * rim, (1.0 - smoothstep(1.0 - soft, 1.0 + soft, r)) * mix(0.25, 0.85, rim), along / len);
+        return vec4(0.10 + 0.45 * rim + 1.6 * low * rim, (1.0 - smoothstep(1.0 - soft, 1.0 + soft, r)) * mix(0.25, 0.85, rim), along / len, 0.0);
       }
     }
     vec3 mask = step(side.xyz, min(side.yzx, side.zxy));
@@ -116,7 +148,7 @@ vec3 bubbleOn(vec3 from, vec3 to, float pixel) {
     side += mask * inv;
     cell += mask * stepDir;
   }
-  return vec3(0.0);
+  return vec4(0.0);
 }
 
 // What is seen through the jelly: the sky there, and the lights around.
@@ -134,7 +166,7 @@ void main() {
     if (next.w < NOTHING) turn = max(turn, 2.0 * distance(unpacked(next.xy), normal));
   }
   vec4 rest = texelFetch(uFrontRest, texel, 0);
-  int code = int(rest.w + 0.5), kind = code & 3, medium = (code >> 2) & 7;
+  int code = int(rest.w + 0.5), kind = code & 3, medium = (code >> 2) & 15;
   vec3 ray = vec3(0.0, 0.0, -1.0) + uRayX * (vUv.x * 2.0 - 1.0) + uRayY * (vUv.y * 2.0 - 1.0);
   float stretch = length(ray), eyeDistance = stretch * (front.w + uFocusZ), straight = max(texelFetch(uBack, texel, 0).w - front.w, 0.0) * stretch;
   vec3 view = ray / stretch, point = uEye + view * eyeDistance;
@@ -148,14 +180,22 @@ void main() {
 
   vec3 inward = refract(view, normal, 1.0 / IOR);
   Hit hit = traceInside(point, inward, straight, min(straight * 1.8 + 0.5 * uSize, 3.6 * uSize));
-  float len = hit.way / uSize;
-  vec3 absorb = uAbsorb[medium] * STRENGTH, scatter = uScatter[medium];
+  float len = hit.way / uSize, pixel = 2.0 * length(uRayY) * eyeDistance / float(textureSize(uFront, 0).y) * distance(rest.xyz, hit.rest) / hit.way;
+  float fine = clamp(log2(pixel * float(textureSize(uSlices, 0).x) / (float(COLUMNS) * WIDE)) - 0.3, 0.0, 4.0);
+  Dye dyes[3];
+  vec3 absorb = vec3(0.0), scatter = vec3(0.0);
+  for (int i = 0; i < 3; i++) {
+    float before = i == 0 ? 0.0 : ENDS[i - 1];
+    dyes[i] = dyeAt(medium, mix(rest.xyz, hit.rest, 0.5 * (before + ENDS[i])), fine);
+    absorb += (ENDS[i] - before) * dyes[i].absorb;
+    scatter += (ENDS[i] - before) * dyes[i].scatter;
+  }
   // The rim of the hole is a lamp as well, and the nearer one is the more it fills the jelly.
   float away = length(point.xy);
   vec3 toHole = vec3(-point.xy, 0.0) / max(away, 1e-3);
   float near = uRim / max(away, uRim), turned = 0.5 + 0.5 * dot(normal, toHole);
   vec3 fire = uFire * (2.6 * near * near * turned * turned + 0.35 * near * turned);
-  vec3 body = scattered(point, inward, normal, len, absorb, scatter, uGrain[medium].y, fire);
+  vec3 body = scattered(point, inward, normal, len, dyes, uGrain[medium].y, fire);
   // Thin jelly still reads as coloured, so the first bit of the way counts for more.
   vec3 through = exp(-(absorb + 0.6 * scatter) * (len + 0.45 * (1.0 - exp(-22.0 * len))));
 
@@ -166,9 +206,9 @@ void main() {
   if (inner > 0.02) beyond += inner * (min(mirrored(reflect(inward, hit.normal), blur + 1.5), vec3(3.0)) * exp(-(absorb + 0.6 * scatter) * 0.7 * len) + 0.7 * body);
   vec3 light = beyond * through + body;
 
-  float pixel = 2.0 * length(uRayY) * eyeDistance / float(textureSize(uFront, 0).y);
-  vec3 bubble = bubbleOn(rest.xyz, hit.rest, pixel * distance(rest.xyz, hit.rest) / hit.way);
-  light = mix(light, bubble.x * (0.35 + 1.2 * exp(-absorb)) * exp(-0.8 * absorb * bubble.z * len) + 0.5 * light, bubble.y);
+  vec4 bubble = bubbleOn(rest.xyz, hit.rest, pixel, uGrain[medium].zw);
+  if (bubble.w > 0.5) light = mix(light, bubble.x * vec3(1.0, 0.72, 0.30) * exp(-0.2 * absorb * bubble.z * len), bubble.y);
+  else light = mix(light, bubble.x * (0.35 + 1.2 * exp(-absorb)) * exp(-0.8 * absorb * bubble.z * len) + 0.5 * light, bubble.y);
 
   light = light * (1.0 - shine) + reflection * shine;
   // A fresh face is hot, and so is its edge, which is all that one sees of it from the side.

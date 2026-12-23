@@ -1,5 +1,6 @@
 /** Joins world, rules, picture, page and sound. */
 import type { GameEvent, Spot } from "./contract.ts";
+import { dealer } from "./page/dealer.ts";
 import { Fingers } from "./page/fingers.ts";
 import { createPage } from "./page/index.ts";
 import { addMute } from "./page/mute.ts";
@@ -50,6 +51,9 @@ function stored<T>(use: () => T): T | null {
   }
 }
 
+/** Another jelly for each run, unless the rules name one. */
+const nextFlavour = dealer(FLAVOURS);
+
 /** Seconds since the run at hand has ended. Below 0 while there is one. */
 let over = -1;
 function begin(): void {
@@ -61,9 +65,12 @@ function begin(): void {
 function advance(real: number, gap = real): void {
   const happened = world.step(real * picture.pace), { commands, events: told } = rules.step(real, happened, world.flight), events: readonly GameEvent[] = [...happened, ...told];
   for (const command of commands) {
-    world.do(command);
-    if (command.kind !== "launch") continue;
-    const flavour = FLAVOURS.find(({ id }) => id === command.flavour) ?? FLAVOURS[0]!;
+    if (command.kind !== "launch") {
+      world.do(command);
+      continue;
+    }
+    const flavour = FLAVOURS.find(({ id }) => id === command.flavour) ?? nextFlavour();
+    world.do({ ...command, flavour: flavour.id });
     picture.flavour = flavour;
     page.paint(flavour.swatch);
   }

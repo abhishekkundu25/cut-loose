@@ -15,7 +15,7 @@ uniform float uFocusZ;
 uniform float uClock;
 uniform vec4 uBodies[BODIES]; // for each body how far behind the plane of the blade it flies, how much light is left in it, and how many metres it shivers
 void main() {
-  vec4 body = uBodies[int(code + 0.5) >> 5];
+  vec4 body = uBodies[int(code + 0.5) >> 6];
   vNormal = normal;
   vRest = rest;
   vCode = code;

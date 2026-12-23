@@ -21,6 +21,7 @@ import jellyFragment from "./shaders/jelly.frag.glsl?raw";
 import skyFragment from "./shaders/sky.frag.glsl?raw";
 import roomFragment from "./shaders/room.frag.glsl?raw";
 import mistFragment from "./shaders/mist.frag.glsl?raw";
+import slicesFragment from "./shaders/slices.frag.glsl?raw";
 import bloomFragment from "./shaders/bloom.frag.glsl?raw";
 import bloomUpFragment from "./shaders/bloomup.frag.glsl?raw";
 import developFragment from "./shaders/develop.frag.glsl?raw";
@@ -105,6 +106,8 @@ const ROOM = { vertices: 60_000, indices: 360_000 };
 const LOSES = 0.45;
 /** So many bodies at most are there at once: a jelly, what it has lost, and all that it can eat. */
 const BODIES = 64;
+/** The slices of all flavours lie in so many columns and rows, each with so many pixels, and with some room around a jelly, whose radius is 1. */
+const COLUMNS = 4, SLICE = 256, WIDE = 2.4;
 /** Every so many vertices tell where in the picture there is jelly. */
 const SKIPS = 8;
 const NOTHING_IN_FRONT = 100;
@@ -123,6 +126,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
 
   const room = new BakedCube(256, roomFragment), clouds = new ScreenPass(mistFragment, {});
   const mist = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+  const slices = new THREE.WebGLRenderTarget(COLUMNS * SLICE, COLUMNS * SLICE, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const mood: Mood = {
     clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, shiver: 0, danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
@@ -147,8 +151,8 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     uPaths: { value: light }, uLean: { value: new THREE.Vector4() }, uMeals: { value: mood.meals.map(() => new THREE.Vector4()) }, uMealColor: { value: mood.meals.map(({ color }) => color) },
     uMist: { value: mist.texture }, uRoom: { value: room.target.texture }, uToKey: { value: TO_KEY }, uSize: { value: SIZE },
     uGlowAt: { value: mood.glows.map(({ at }) => at) }, uGlow: { value: mood.glows.map(({ color }) => color) },
-    uAbsorb: { value: FLAVOURS.map(({ absorb }) => new THREE.Vector3(...absorb)) }, uScatter: { value: FLAVOURS.map(({ scatter }) => new THREE.Vector3(...scatter)) },
-    uGrain: { value: FLAVOURS.map(({ haze, anisotropy }) => new THREE.Vector2(haze, anisotropy)) },
+    uSlices: { value: slices.texture }, uAbsorb: { value: FLAVOURS.flatMap(({ dyes }) => dyes.map(({ absorb }) => new THREE.Vector3(...absorb))) }, uScatter: { value: FLAVOURS.flatMap(({ dyes }) => dyes.map(({ scatter }) => new THREE.Vector3(...scatter))) },
+    uGrain: { value: FLAVOURS.map(({ haze, anisotropy, bubbles, flakes }) => new THREE.Vector4(haze, anisotropy, bubbles, flakes)) },
     uViewProjection: { value: new THREE.Matrix4() }, uEye: { value: camera.position }, uRayX: { value: new THREE.Vector3() }, uRayY: { value: new THREE.Vector3() }, uFocusZ: { value: eye },
     uBodies: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) },
     uFirst: { value: front.textures[0]! }, uFront: { value: front.textures[0]! }, uFrontRest: { value: front.textures[1]! }, uBack: { value: back.textures[0]! }, uBackRest: { value: back.textures[1]! },
@@ -157,7 +161,8 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const face = (side: THREE.Side, defines: Record<string, number> = {}) => shader({ vertex: facesVertex, fragment: `${faceChunk}\n${facesFragment}`, uniforms: shared, defines: { BODIES, ...defines }, side });
   const nearSide = face(THREE.FrontSide), farSide = face(THREE.BackSide, { BACK: 1 });
   const add = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
-  const defines = { LAMPS, MEALS, MEDIA: FLAVOURS.length };
+  const defines = { LAMPS, MEALS, MEDIA: FLAVOURS.length, COLUMNS, WIDE };
+  const inside = new ScreenPass(slicesFragment, { uSlices: { value: FLAVOURS.map(({ slice }) => slice) } }, { defines });
   const sky = new ScreenPass([toneChunk, discChunk, skyChunk, skyFragment].join("\n"), shared, { defines });
   const body = new ScreenPass(["uniform float uSize; // metres", toneChunk, faceChunk, discChunk, skyChunk, lightChunk, jellyFragment].join("\n"), shared, { defines });
   const bloomDown = new ScreenPass(bloomFragment, { uSource: { value: null }, uFirst: { value: false } });
@@ -273,11 +278,12 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       herd.mesh.material = material;
       wait.push(renderer.compileAsync(jelly, camera));
     }
-    for (const { scene } of [room.pass, clouds, sky, body, bloomDown, bloomUp, develop, overlay]) wait.push(renderer.compileAsync(scene, camera));
+    for (const { scene } of [room.pass, clouds, inside, sky, body, bloomDown, bloomUp, develop, overlay]) wait.push(renderer.compileAsync(scene, camera));
     await Promise.all(wait);
     if (renderer.getContext().isContextLost()) return;
     room.draw(renderer);
     clouds.draw(renderer, mist);
+    inside.draw(renderer, slices);
     isAlive = true;
   }
   const lose = () => void (isAlive = false), restore = () => void start();
@@ -304,7 +310,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       while (taken.has(slot)) slot++;
       if (slot === BODIES) return;
       // A vertex knows its body, what that is made of, and the kind of its surface.
-      const base = 32 * slot + 4 * flavourIndex(flavour);
+      const base = 64 * slot + 4 * flavourIndex(flavour);
       herd.add(id, { position, normal, rest, code: Float32Array.from(kind, (k) => base + k), indices });
       bodies.set(id, { slot, position, isLost: isLost ?? false, age: 0 });
       moved = true;
@@ -322,7 +328,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       lose();
       canvas.removeEventListener("webglcontextlost", lose);
       canvas.removeEventListener("webglcontextrestored", restore);
-      for (const one of [herd, overlay, nearSide, farSide, room, clouds, sky, body, bloomDown, bloomUp, develop, mist, light, front, back, picture, ...bloom, renderer]) one.dispose();
+      for (const one of [herd, overlay, nearSide, farSide, room, clouds, inside, sky, body, bloomDown, bloomUp, develop, mist, slices, light, front, back, picture, ...bloom, renderer]) one.dispose();
     },
   };
 }

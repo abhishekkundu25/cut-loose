@@ -150,9 +150,15 @@ class Show implements Picture {
     return { x: scale * at.x, y: scale * at.y };
   }
 
-  /** The colour of the jelly as the screen shows it, bright enough for a light. */
+  /** The colour of a light that comes from the jelly, as the screen shows it. */
   private get color(): Rgb {
     return this.flavour.glow;
+  }
+
+  /** The colour of one of its drops. */
+  private get juice(): Rgb {
+    const { juice } = this.flavour;
+    return juice[Math.floor(Math.random() * juice.length)]!;
   }
 
   private snap({ at, from, to, tail, mass, gap, left, speed, high }: Of<"cut">): void {
@@ -181,15 +187,15 @@ class Show implements Picture {
    * the blade comes out, the way that it goes.
    */
   private bleed(from: Spot, to: Spot, much: number, speed: number): void {
-    const { flown, drops, color } = this, { beads, more, sparks, parts } = feel.WOUND;
+    const { flown, drops } = this, { beads, more, sparks, parts } = feel.WOUND;
     if (!flown) return;
     const dx = to.x - from.x, dy = to.y - from.y, way = Math.atan2(dy, dx), ahead = Math.min(10, Math.max(4, speed)), many = Math.round(beads + more * much);
     const add = (kind: (typeof Drop)[keyof typeof Drop], t: number, angle: number, fast: number, size: number, life: number, color: Rgb): void => {
       const at = { x: from.x + t * dx, y: from.y + t * dy }, v = this.carry(flown, at.x, at.y);
       drops.add({ kind, at, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size, life, color });
     };
-    for (let i = 0; i < many; i++) add(Drop.Bead, Math.random(), way + (i % 2 ? 1 : -1) * (Math.PI / 2 - 0.9 * Math.random()), parts * Math.random() ** 1.5, 0.010 + 0.05 * Math.random() ** 4, 1.8 + 3.4 * Math.random(), color);
-    for (let i = 0; i < sparks * (1 + 2 * much); i++) add(Drop.Spark, 1 - 0.7 * Math.random() ** 2, way + 0.9 * any(), ahead * (0.1 + 0.45 * Math.random()), 0.008 + 0.008 * Math.random(), 0.3 + 0.8 * Math.random(), i % 2 ? PALE : color);
+    for (let i = 0; i < many; i++) add(Drop.Bead, Math.random(), way + (i % 2 ? 1 : -1) * (Math.PI / 2 - 0.9 * Math.random()), parts * Math.random() ** 1.5, 0.010 + 0.05 * Math.random() ** 4, 1.8 + 3.4 * Math.random(), this.juice);
+    for (let i = 0; i < sparks * (1 + 2 * much); i++) add(Drop.Spark, 1 - 0.7 * Math.random() ** 2, way + 0.9 * any(), ahead * (0.1 + 0.45 * Math.random()), 0.008 + 0.008 * Math.random(), 0.3 + 0.8 * Math.random(), i % 2 ? PALE : this.juice);
   }
 
   /** How fast the jelly is at one of its places, since it turns around the hole as a whole. */
@@ -209,7 +215,7 @@ class Show implements Picture {
     const fast = Math.sqrt(pull / r) * mood.turn;
     for (let i = 0; i < 10 + 34 * mass; i++) {
       const up = 1 + 2.6 * Math.random(), on = fast * (0.55 + 0.6 * Math.random()), x = at.x / r, y = at.y / r;
-      drops.add({ kind: i % 3 ? Drop.Spark : Drop.Bead, at: { x: 1.03 * at.x, y: 1.03 * at.y }, speed: { x: up * x - on * y, y: up * y + on * x }, size: 0.010 + 0.016 * Math.random(), life: 0.5 + 0.8 * Math.random(), color: i % 2 ? color : GOLD });
+      drops.add({ kind: i % 3 ? Drop.Spark : Drop.Bead, at: { x: 1.03 * at.x, y: 1.03 * at.y }, speed: { x: up * x - on * y, y: up * y + on * x }, size: 0.010 + 0.016 * Math.random(), life: 0.5 + 0.8 * Math.random(), color: i % 2 ? this.juice : GOLD });
     }
   }
 
@@ -219,7 +225,7 @@ class Show implements Picture {
     overlay.add({ kind: Light.Glow, ...this.seen(at), size: 0.8, life: 0.35, color, power: 0.5 });
     for (let i = 0; i < 16; i++) {
       const angle = Math.random() * 6.283, fast = 0.6 + 1.3 * Math.random();
-      drops.add({ kind: Drop.Spark, at, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size: 0.012, life: 0.35 + 0.4 * Math.random(), color: i % 2 ? PALE : color });
+      drops.add({ kind: Drop.Spark, at, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size: 0.012, life: 0.35 + 0.4 * Math.random(), color: i % 2 ? PALE : this.juice });
     }
   }
 
@@ -253,7 +259,7 @@ class Show implements Picture {
     const fast = Math.sqrt(hole.pull / hole.rim) * mood.turn;
     for (let i = 0; i < 90; i++) {
       const angle = 6.283 * Math.random(), x = Math.cos(angle), y = Math.sin(angle), on = fast * (0.8 + 0.45 * Math.random()), out = 1.5 + 4.5 * Math.random();
-      drops.add({ kind: i % 4 ? Drop.Spark : Drop.Bead, at: { x: 1.05 * hole.rim * x, y: 1.05 * hole.rim * y }, speed: { x: out * x - on * y, y: out * y + on * x }, size: 0.010 + 0.022 * Math.random() ** 2, life: 0.7 + 1.6 * Math.random(), color: i % 3 ? color : PALE });
+      drops.add({ kind: i % 4 ? Drop.Spark : Drop.Bead, at: { x: 1.05 * hole.rim * x, y: 1.05 * hole.rim * y }, speed: { x: out * x - on * y, y: out * y + on * x }, size: 0.010 + 0.022 * Math.random() ** 2, life: 0.7 + 1.6 * Math.random(), color: i % 3 ? this.juice : PALE });
     }
   }
 
@@ -355,20 +361,20 @@ class Show implements Picture {
 
   /** Drops that come off by themselves: from the tip when the hole is near to it, and behind a throw. */
   private shed(gone: number): void {
-    const { drops, world: { flight }, color, great } = this;
+    const { drops, world: { flight }, great } = this;
     if (!flight) return void (this.drips = this.trails = 0);
     const { at, speed, tip, mass } = flight, fast = Math.hypot(speed.x, speed.y) || 1, wide = 0.4 * Math.cbrt(mass);
     this.drips += gone * feel.DRIPS * this.danger ** 2;
     for (; this.drips > 1; this.drips--) {
       const v = this.carry(flight, tip.x, tip.y);
-      drops.add({ kind: Drop.Bead, at: { x: tip.x + 0.05 * any(), y: tip.y + 0.05 * any() }, speed: { x: 0.92 * v.x + 0.4 * any(), y: 0.92 * v.y + 0.4 * any() }, size: 0.010 + 0.02 * Math.random() ** 2, life: 1.5, color });
+      drops.add({ kind: Drop.Bead, at: { x: tip.x + 0.05 * any(), y: tip.y + 0.05 * any() }, speed: { x: 0.92 * v.x + 0.4 * any(), y: 0.92 * v.y + 0.4 * any() }, size: 0.010 + 0.02 * Math.random() ** 2, life: 1.5, color: this.juice });
     }
     this.trails += this.isThrown ? gone * (feel.TRAILS.small + (feel.TRAILS.great - feel.TRAILS.small) * great) : 0;
     for (; this.trails > 1; this.trails--) {
       const aside = wide * any(), slow = 0.80 + 0.16 * Math.random(), isSpark = Math.random() < 0.6;
       drops.add({
         kind: isSpark ? Drop.Spark : Drop.Bead, at: { x: at.x - (0.7 * wide * speed.x + aside * speed.y) / fast, y: at.y - (0.7 * wide * speed.y - aside * speed.x) / fast },
-        speed: { x: slow * speed.x + 0.25 * any(), y: slow * speed.y + 0.25 * any() }, size: isSpark ? 0.011 : 0.008 + 0.02 * Math.random() ** 2, life: 0.7 + 1.3 * Math.random(), color: isSpark && great > 0.5 ? PALE : color,
+        speed: { x: slow * speed.x + 0.25 * any(), y: slow * speed.y + 0.25 * any() }, size: isSpark ? 0.011 : 0.008 + 0.02 * Math.random() ** 2, life: 0.7 + 1.3 * Math.random(), color: isSpark && great > 0.5 ? PALE : this.juice,
       });
     }
   }
