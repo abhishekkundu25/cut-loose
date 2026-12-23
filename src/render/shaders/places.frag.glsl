@@ -184,6 +184,9 @@ vec3 giant(vec2 p) {
   vec2 light = normalize(turned(SUN.xy, lean));
   float behind = dot(q, -light), aside = abs(dot(q, vec2(-light.y, light.x))), shaded = smoothstep(0.0, 0.15, behind) * smoothstep(1.02, 0.96, aside);
   vec3 rings = ring * mix(vec3(0.19, 0.155, 0.115), vec3(0.150, 0.170, 0.205), smoothstep(1.4, 2.2, onRing)) * (1.0 - 0.92 * shaded);
+  // Its air shines a little beyond its edge.
+  color += vec3(0.05, 0.10, 0.18) * exp(-max(r - 1.0, 0.0) / 0.045) * smoothstep(-0.5, 0.8, dot(q / max(r, 1e-3), light));
+  vec3 ringed = color * (1.0 - 0.8 * ring) + rings;
   if (r < 1.0) {
     vec3 n = vec3(q, sqrt(1.0 - r * r));
     float day = dot(n, normalize(vec3(turned(SUN.xy, lean), SUN.z))), up = n.y * cos(0.5) - n.z * sin(0.5) * 0.55;
@@ -193,14 +196,13 @@ vec3 giant(vec2 p) {
     // The rings throw a shadow on it.
     float under = smoothstep(0.03, 0.0, abs(q.y - 0.10 - 0.16 * sqrt(max(1.0 - q.x * q.x, 0.0))) - 0.045);
     vec3 globe = body * (0.56 * smoothstep(-0.12, 0.75, day) * (1.0 - 0.55 * under) + 0.006) + vec3(0.10, 0.20, 0.36) * pow(1.0 - n.z, 3.0) * smoothstep(-0.3, 0.6, day);
-    color = mix(color, globe, smoothstep(1.0, 0.985, r));
+    float edge = smoothstep(1.0, 0.97, r);
     clear = 0.0;
     // Only the near half of the rings is before it.
-    if (q.y < 0.0) color = color * (1.0 - 0.85 * ring) + rings;
+    color = q.y < 0.0 ? mix(color, globe, edge) * (1.0 - 0.85 * ring) + rings : mix(ringed, globe, edge);
   } else {
-    color = color * (1.0 - 0.8 * ring) + rings;
+    color = ringed;
     clear = 1.0 - 0.9 * ring;
-    color += vec3(0.05, 0.10, 0.18) * exp(-(r - 1.0) / 0.045) * smoothstep(-0.5, 0.8, dot(q / r, light));
   }
   for (int i = 0; i < 2; i++) {
     vec2 at = (p - middle - (i == 0 ? vec2(-1.95, -0.62) : vec2(0.35, -1.55)) * size) / (i == 0 ? 0.085 : 0.055);

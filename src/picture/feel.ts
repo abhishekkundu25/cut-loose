@@ -85,11 +85,11 @@ export const GLOOM = { deep: 0.62, falls: 3, comes: 12 } as const;
  */
 export const FAR = { rim: 0.1, comes: 1.2, hints: 0.3 } as const;
 /**
- * The way to the next hole: how many real seconds it takes, which are those that the rules leave for it, how far above that the
+ * The way to the next hole: how many real seconds it takes, which the rules leave for it, how far above that the
  * jelly comes in, in how many it then goes over to where it flies, how fast stars rush by and how fast its trail streams away
  * from there, and so many sparks fly when it gets away.
  */
-export const PASSAGE = { lasts: 3.4, y: 2.85, settles: 0.4, rushes: 1.1, wind: 9, sparks: 90 } as const;
+export const PASSAGE = { lasts: TUNING.escape.leaves, y: 2.85, settles: 0.4, rushes: 1.1, wind: 9, sparks: 90 } as const;
 /** The hole takes the name of the game in: the first letters are at the rim after so many seconds, and the last are gone after so many. */
 export const NAME = { reaches: 0.22, gone: 0.75 } as const;
 /** The sky goes to and fro by so many metres, in so many seconds. Only what is behind the hole moves, and that shows how the hole bends it. */

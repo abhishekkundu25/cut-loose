@@ -1,4 +1,5 @@
 /** Joins world, rules, picture, page and sound. */
+import { keepFresh } from "./app/version.ts";
 import type { GameEvent, Rules, Spot, Wish } from "./contract.ts";
 import { createDemo } from "./page/demo.ts";
 import { Fingers } from "./page/fingers.ts";
@@ -7,6 +8,7 @@ import { Page } from "./page/index.ts";
 import { setCalm } from "./page/motion.ts";
 import { Panel } from "./page/panel.ts";
 import { keepStill } from "./page/phone.ts";
+import { Photo } from "./page/photo.ts";
 import { Pulse } from "./page/pulse.ts";
 import { readSettings, safely, writeSettings, type Settings } from "./page/settings.ts";
 import { Teacher } from "./page/teacher.ts";
@@ -38,12 +40,17 @@ const picture = createPicture(stage, world), pulse = new Pulse();
 const game: Rules = createRules({ read: () => keep.read(RECORDS), write: (text) => keep.write(RECORDS, text) });
 /** What plays behind the title has rules of its own, or it would leave records. */
 const show: Rules = createRules(), demo = createDemo(world, stroke);
-const teacher = new Teacher(new Set((keep.read(KNOWS) ?? "").split(",") as Lesson[]));
+const teacher = new Teacher(new Set((keep.read(KNOWS) ?? "").split(",").filter(Boolean) as Lesson[]));
 let hand: Hand = matchMedia("(pointer: coarse)").matches ? "finger" : "mouse", flavour: string | null = null;
 
 const page = new Page(ui, () => hand, { play: begin, menu: halt });
 const panel = new Panel(document.body, settings, { onChange: apply, onPress: () => sound.button(), onClose: goOn });
 const flow = new Flow((phase) => page.show(phase, game.memory, flavour));
+/** It shows the jelly and the hole that it has to do with, but on the way to the next one above all the jelly. */
+const photo = new Photo(ui, canvas, () => {
+  const { mood, half } = stage, isAway = flow.phase === "escaped", hole = isAway ? mood.far.at : mood.hole.at, jelly = world.flight ? stage.jellyAt(world.flight.at) : hole, much = isAway ? 0.2 : 0.5;
+  return { at: { x: jelly.x + much * (hole.x - jelly.x), y: jelly.y + much * (hole.y - jelly.y) }, half };
+});
 
 function apply({ music, effects, muted, calm }: Settings): void {
   sound.setMusic(music);
@@ -79,7 +86,7 @@ function advance(real: number, gap = real): void {
     world.do(command);
     if (command.kind !== "launch") continue;
     flavour = command.flavour;
-    picture.flavour = FLAVOURS.find(({ id }) => id === flavour) ?? FLAVOURS[Math.floor(Math.random() * FLAVOURS.length)]!;
+    picture.flavour = FLAVOURS.find(({ id }) => id === flavour) ?? FLAVOURS[0]!;
     page.paint(picture.flavour.swatch);
   }
   if (isTitle) failed ||= events.some((event) => event.kind === "run" && event.phase === "over") ? real : 0;
@@ -91,6 +98,7 @@ function advance(real: number, gap = real): void {
     // It has left the finger behind.
     if (flow.phase !== "flying") fingers.forgetAll();
     page.hear(events, teacher.lesson);
+    photo.hear(events);
     sound.follow(world.flight, real);
     sound.hear(events, real);
     const buzz = settings.buzz ? pulse.hear(events, real) : null;
@@ -99,6 +107,7 @@ function advance(real: number, gap = real): void {
   picture.hear(events, real);
   page.look(world.half, world.hole.rim);
   stage.render(real, gap);
+  photo.look(real);
 }
 
 const spotOf = ({ x, y }: Spot): Spot => ({ x: ((2 * x) / innerWidth - 1) * world.half.x, y: (1 - (2 * y) / innerHeight) * world.half.y });
@@ -176,8 +185,9 @@ page.show("title", game.memory);
 picture.showName();
 advance(0);
 // A script that plays by itself has the clock.
-if (asked.has("driven")) Object.assign(window, { world, stage, rules: game, picture, advance, begin, flow });
+if (asked.has("driven")) Object.assign(window, { world, stage, rules: game, picture, advance, begin, flow, photo });
 else requestAnimationFrame(frame);
 const loading = document.querySelector<HTMLElement>("#loading")!;
 loading.style.opacity = "0";
 setTimeout(() => loading.remove(), 300);
+if (import.meta.env.PROD) void keepFresh("./sw.js", () => flow.phase === "flying" || flow.phase === "escaped").catch(() => {});

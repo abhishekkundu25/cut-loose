@@ -56,12 +56,12 @@ void main() {
     which = p.x < 0.0 ? 4 - int(place) : 5 + int(place);
     middle = vec2(sign(p.x) * (first + place * step2), 0.0);
   }
-  // They come one after the other, and never hang quite still.
+  // They come one after the other, straight, and then never hang quite still.
   float age = uTitle.x - 0.07 * float(which), grown = age > 0.0 ? 1.0 - exp(-6.5 * age) * cos(11.0 * age) : 0.0;
   if (grown <= 0.02) discard;
-  float sway = 0.045 * sin(0.9 * uClock + 2.4 * float(which));
+  float loose = smoothstep(1.2, 4.0, age), sway = 0.045 * loose * sin(0.9 * uClock + 2.4 * float(which));
   vec2 q = (p - middle) / (size * grown);
-  q = mat2(cos(sway), sin(sway), -sin(sway), cos(sway)) * q + vec2(0.0, 0.022 * sin(1.3 * uClock + 1.9 * float(which)));
+  q = mat2(cos(sway), sin(sway), -sin(sway), cos(sway)) * q + vec2(0.0, 0.022 * loose * sin(1.3 * uClock + 1.9 * float(which)));
 
   vec2 found = letterAt(which, q);
   float pixel = uDot / (size * grown) * was / r, soft = 0.75 * pixel, cover = smoothstep(THICK + soft, THICK - soft, found.x), shade = 0.55 * smoothstep(THICK + 0.10, THICK, found.x);
