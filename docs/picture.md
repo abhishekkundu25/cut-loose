@@ -40,15 +40,15 @@ Everything that answers to an event is in `src/picture/index.ts`, and its number
 ## The page
 The laps stand in the black of the hole, where nothing else is ever seen and where one looks anyway. The best stands above.
 
-There are three texts (`words.ts`), and each says what to do next:
+There are three pieces of advice (`words.ts`), and each says what to do next. After a run it is the one that would have made it longer, and "Tap to go again" stands behind it (mouse: "Click").
 
-| When | Text |
+| Text | When |
 |---|---|
-| Until the first good cut in this browser | Swipe off the side next to the hole (mouse: Press and drag to cut off ...) |
-| After a cut on the wrong side | Cut off the side next to the hole, and the rest flies free |
-| After a run | Cut before the tip touches the ring. Tap to go again (mouse: Click ...) |
+| Swipe off the side next to the hole (mouse: Press and drag to cut off ...) | Until the first good cut in this browser, after a cut on the wrong side, and after a run without any cut |
+| Cut before the tip touches the ring | After a run that ended with enough jelly left |
+| Cut off less each time | After a run that ended with less than 30% of a whole jelly |
 
-As long as the first two show, a light runs along a line on the jelly that would be a good cut, so that nobody has to read. After the end a touch anywhere starts the next run at once. Only in the first quarter of a second it does nothing, because the hand that has just cut may still be moving.
+While somebody has to learn how to cut, a light runs along a line on the jelly that would be a good one, so that nobody has to read. After the end a touch anywhere starts the next run at once. Only in the first quarter of a second it does nothing, because the hand that has just cut may still be moving.
 
 Before the page opens it makes three cuts that nobody sees, because the first ones take many times as long as any other.
 

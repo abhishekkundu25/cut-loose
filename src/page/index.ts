@@ -1,6 +1,6 @@
 /** What stands on the page besides the picture: the laps, the best of them, and at most one text. It only listens. */
 import type { GameEvent } from "../contract.ts";
-import { again, begin, turnAround, type Hand } from "./words.ts";
+import { after, howTo, type Hand } from "./words.ts";
 import "./page.css";
 
 export interface Page {
@@ -30,7 +30,7 @@ export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boo
     best.classList.toggle("gold", isRecord);
   };
 
-  let fitted = 0;
+  let fitted = 0, cuts = 0, mass = 1;
   return {
     fit(rim) {
       if (rim !== fitted) root.style.setProperty("--rim", `${rim}px`);
@@ -39,11 +39,18 @@ export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boo
     hear(events) {
       for (const event of events) {
         if (event.kind === "run") {
-          if (event.phase === "ready") say(isNew() ? begin(hand()) : null);
-          else if (event.phase === "over") say(again(hand()));
-          if (event.phase !== "over") (number.textContent = ""), show(event.best);
-        } else if (event.kind === "cut") say(null);
-        else if (event.kind === "past" && event.outer) say(turnAround());
+          if (event.phase === "over") say(after({ cuts, mass }, hand()));
+          else if (event.phase === "ready") {
+            say(isNew() ? howTo(hand()) : null);
+            number.textContent = "";
+            show(event.best);
+            cuts = 0;
+          }
+        } else if (event.kind === "cut") {
+          cuts++;
+          say(null);
+        } else if (event.kind === "swallowed") mass = event.mass;
+        else if (event.kind === "past" && event.outer) say(howTo(hand()));
         else if (event.kind === "record" && event.what === "laps") show(event.value, true);
         else if (event.kind === "lap") {
           number.textContent = String(event.laps);
