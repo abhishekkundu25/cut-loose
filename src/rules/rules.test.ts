@@ -379,6 +379,18 @@ describe("the end tells what was nearest, with true numbers", () => {
     expect(over!.nearest).toEqual({ what: "size", got: enough - 0.05, goal: enough, gave: 0.5, needs: 0.42 });
   });
 
+  it("a jelly that was one bite too small to try, but not one that was two bites away", () => {
+    const { from } = TUNING.escape, nearest = (grown: number) => {
+      const { rules } = begin(createRules(memory()));
+      rules.step(FRAME, [{ kind: "ate", time: 1, id: 0, at: { x: 3, y: 0 }, mass: TUNING.sweets.mass }], flying(3, { mass: grown }));
+      return events(rules.step(FRAME, [swallowed(0.8)], null).events, "run")[0]!.nearest;
+    };
+    expect(nearest(0.8)).toEqual({ what: "size", got: 0.8, goal: from });
+    expect(nearest(from - TUNING.sweets.mass - 0.05)).toBeNull();
+    // It could have tried.
+    expect(nearest(1)).toBeNull();
+  });
+
   it("or the best run, when that was within reach, and nothing when all was far away", () => {
     const keep = memory(), laps = (many: number) => Array.from({ length: many }, (_, i) => lap(i + 1));
     expect(play(keep, laps(10)).over.nearest).toBeNull();

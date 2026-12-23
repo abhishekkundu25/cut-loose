@@ -1,6 +1,7 @@
 /** What was nearest when a run ended, with true numbers. */
 import type { Memory, Nearest } from "../contract.ts";
 import type { Tally } from "./memory.ts";
+import type { Tuning } from "./tuning.ts";
 
 /** A cut that might have set the jelly free. */
 export interface Try {
@@ -17,13 +18,15 @@ const near = ({ what, got, goal }: Nearest): number => (what === "late" ? goal /
 /** What is farther off than this is no comfort. */
 const FAR = 0.5;
 
-/** `before` is what was remembered when the run began. The first run of all has nothing to be compared with but the edge. */
-export function nearestOf(run: Tally, tries: readonly Try[], before: Memory, flavour: string, { edge, enough }: { readonly edge: number; readonly enough: number }): Nearest | null {
+/** `before` is what was remembered when the run began, and `grown` how large the jelly was at most after a meal. The first run of all has nothing to be compared with but the way out. */
+export function nearestOf(run: Tally, tries: readonly Try[], grown: number, before: Memory, flavour: string, { escape: { edge, enough, from }, sweets }: Tuning): Nearest | null {
   const all: Nearest[] = tries.flatMap(({ high, mass, gave, needs }): Nearest[] => {
     const more = { gave, needs };
     if (mass >= enough && high < edge) return [{ what: "escape", got: high, goal: edge, ...more }];
     return mass < enough && high >= edge && 1 - needs >= (enough * (1 - gave)) / mass ? [{ what: "size", got: mass, goal: enough, ...more }] : [];
   });
+  // One more bite, and it would have been large enough to try.
+  if (tries.length === 0 && grown < from && grown + sweets.mass >= from) all.push({ what: "size", got: grown, goal: from });
   const best = before.jellies[flavour]?.laps ?? 0;
   if (before.laps >= run.laps && before.laps > 0) all.push({ what: "laps", got: run.laps, goal: before.laps + 1 });
   if (best >= run.laps && best > 0 && best < before.laps) all.push({ what: "jelly", got: run.laps, goal: best + 1 });

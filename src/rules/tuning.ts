@@ -5,8 +5,8 @@ import { HOLE, LAUNCH } from "../world/feel.ts";
 export const TUNING = {
   /** The first one, as the search in docs/world.md found it. The softness of the jelly belongs to it. */
   hole: HOLE,
-  /** So much of a whole jelly comes in. It has to eat before it is large enough to get away. */
-  mass: 0.7,
+  /** So much of a whole jelly comes in. It has to eat before it is large enough to get away. With less than this an average thumb is lost after ten seconds in half of all runs. */
+  mass: 0.85,
   /**
    * Where a jelly comes into its first orbit. It differs from run to run, so that nobody learns it by heart. In the very first
    * run it is nearer to the hole, since the page runs at half speed there.
@@ -46,7 +46,7 @@ export const TUNING = {
      */
     edge: 10, enough: 0.4, from: 0.95,
     /** Real seconds from the cut until it is at the next hole, and how large it is by then at least. As large as in the beginning, so that it has to eat at each hole before it can leave it. A whole one would go on with one cut at each. */
-    leaves: 3.4, heals: 0.7,
+    leaves: 3.4, heals: 0.85,
   },
   /** What is new at each hole after the first, in this order and then from the beginning. It adds up. */
   changes: ["hungrier", "around", "fewer", "faster"] as readonly Change[],

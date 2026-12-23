@@ -42,7 +42,8 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   let seeds: readonly number[] = [0], seen = new Set<Kind>();
   /** The day whose run this is, and whether it is the go that counts. */
   let day: string | undefined, counts = false;
-  let tally = NOTHING, tries: Try[] = [];
+  /** What this run has brought, the cuts that might have set the jelly free, and how large it was at most after a meal. */
+  let tally = NOTHING, tries: Try[] = [], grown = 0;
   /** Laps around the holes before this one. What is to be beaten in this run. */
   let base = 0, before = memory.now;
   /** What the last step has promised: a cut like this gets away. */
@@ -94,7 +95,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     if (pace !== place.pace) commands.push({ kind: "time", pace: (pace = place.pace), over: 0.2 });
     events.push({ kind: "dare", level: 0 }, { kind: "escape", near: 0, least: 1, most: 0 });
     events.push({
-      kind: "run", phase, score: tally.laps, best: memory.now.laps, laps: tally.laps, why, holes: tally.holes, flavour, nearest: nearestOf(tally, tries, before, flavour, tuning.escape), ...(day !== undefined && { day, counts }),
+      kind: "run", phase, score: tally.laps, best: memory.now.laps, laps: tally.laps, why, holes: tally.holes, flavour, nearest: nearestOf(tally, tries, grown, before, flavour, tuning), ...(day !== undefined && { day, counts }),
     });
   }
 
@@ -150,6 +151,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     for (const event of happened) {
       if (event.kind === "lap") count({ laps: base + event.laps });
       else if (event.kind === "top") count({ throw: Math.max(tally.throw, event.high) });
+      else if (event.kind === "ate") grown = Math.max(grown, flight?.mass ?? 0);
       else if (event.kind === "cut") cut(event);
       else if (event.kind === "swallowed") end(event.mass < tuning.small ? "small" : "late");
     }
@@ -179,7 +181,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
       // The run of a day is the same for everybody, so nothing in it may hang on who plays or how often.
       const isFirst = memory.now.runs === 0 && day === undefined, round = Math.floor(memory.now.runs / JELLIES.length);
       seeds = day === undefined ? [seed] : [...day].map((letter) => letter.charCodeAt(0));
-      [half, dice, commands, events, tally, tries, before, base, ids, seen] = [size, random(...seeds), [], [], NOTHING, [], memory.now, 0, 0, new Set(memory.now.guests)];
+      [half, dice, commands, events, tally, tries, grown, before, base, ids, seen] = [size, random(...seeds), [], [], NOTHING, [], 0, memory.now, 0, 0, new Set(memory.now.guests)];
       // Each jelly comes once before any comes again.
       flavour = wish.flavour ?? (day === undefined ? random(31, round).shuffle(JELLIES)[memory.now.runs % JELLIES.length]! : dice.pick(JELLIES));
       place = placeOf(1, dice.chance(0.5));
