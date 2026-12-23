@@ -1,0 +1,157 @@
+/**
+ * Players made of code, for tuning. They know only what the contract tells, look at the jelly and decide when to cut and
+ * where. What they see is a little wrong, and their hand is off in time and place. These are guesses about people, not
+ * measurements.
+ */
+import type { Flight, Spot, World } from "../contract.ts";
+import type { Random } from "./random.ts";
+
+export interface Hand {
+  /** Metres that a line is off by where it crosses the jelly. */
+  readonly off: number;
+  /** Seconds that a swipe comes too early or too late. */
+  readonly late: number;
+  /** The part by which distances and lengths are misjudged. */
+  readonly sees: number;
+  /** Seconds from one swipe to the next. */
+  readonly rests: number;
+}
+
+/** On a picture that is 9 metres wide: a thumb has 43 pixels for each of them on a phone, and a mouse 89 on a computer. */
+export const HANDS = {
+  thumb: {
+    beginner: { off: 0.3, late: 0.1, sees: 0.25, rests: 0.8 },
+    average: { off: 0.19, late: 0.06, sees: 0.14, rests: 0.55 },
+    good: { off: 0.12, late: 0.035, sees: 0.08, rests: 0.4 },
+  },
+  mouse: {
+    beginner: { off: 0.16, late: 0.1, sees: 0.25, rests: 0.8 },
+    average: { off: 0.08, late: 0.06, sees: 0.14, rests: 0.55 },
+    good: { off: 0.04, late: 0.035, sees: 0.08, rests: 0.4 },
+  },
+} as const satisfies Record<string, Record<string, Hand>>;
+export type Skill = keyof (typeof HANDS)["thumb"];
+/** Never wrong. It shows what a way to play is worth by itself. */
+export const PERFECT: Hand = { off: 0, late: 0, sees: 0, rests: 0.3 };
+
+/** What tells a player that it is time, and where it cuts. */
+export interface Nerve {
+  /**
+   * `gap`: when the tip is nearer to the rim than `at` metres. `stretch`: when the jelly is `at` times as long as at rest.
+   * `top`: as `gap`, and once more at the farthest point, which makes the orbit round. Two do not look at the danger: `clock`
+   * cuts `at` seconds after the last cut, and `laps` so many laps after it.
+   */
+  readonly by: "gap" | "stretch" | "top" | "clock" | "laps";
+  readonly at: number;
+  /** Where it cuts, from the tip on: 0.5 is through the middle. */
+  readonly takes: number;
+  /** The same for a jelly that is nearly gone, since a small one is thrown less. In between it takes something in between. */
+  readonly small?: number;
+}
+
+export interface Player {
+  /** Moves the blade for the next `dt` seconds. */
+  play(world: World, dt: number): void;
+}
+
+/** Seconds that a swipe takes, and how long it is in metres. */
+const SWIPE = 0.13, LONG = 2.6;
+/** The far end has to be this much farther from the hole than the tip, in lengths of the jelly, or one sees no tail. */
+const POINTS = 0.6;
+
+export function createPlayer(hand: Hand, nerve: Nerve, dice: Random): Player {
+  let clock = 0, last = 0, lapped = 0, rests = 0, before: Pick<Flight, "at" | "gap" | "laps"> | null = null, closes = 0, seen = Infinity, stroke: { from: Spot; to: Spot; time: number } | null = null;
+  /** It was thrown, and has not cut at the farthest point yet. */
+  let flies = false;
+  /** How wrong it is this time. */
+  let error = { sees: 1, late: 0 };
+  const err = () => (error = { sees: Math.max(0.3, 1 + hand.sees * dice.normal()), late: hand.late * dice.normal() });
+  err();
+
+  const lengthOf = ({ at, tip }: Flight) => 2 * Math.hypot(at.x - tip.x, at.y - tip.y);
+
+  /** Whether a swipe that begins now goes through at the right moment. */
+  function isTime(flight: Flight): boolean {
+    const ahead = SWIPE / 2 + error.late;
+    if (nerve.by === "clock") return clock - last + ahead >= nerve.at;
+    if (nerve.by === "laps") return flight.laps - lapped >= nerve.at;
+    const { at, tip, gap, stretch } = flight, points = (Math.hypot(at.x, at.y) - Math.hypot(tip.x, tip.y)) / (lengthOf(flight) / 2);
+    if (points < POINTS) return false;
+    if (nerve.by === "top" && flies && gap > 1.2 && closes > -0.8) {
+      flies = false;
+      return true;
+    }
+    if (nerve.by === "stretch") return stretch * error.sees >= nerve.at;
+    const isNear = (gap - closes * ahead) * error.sees <= nerve.at;
+    flies ||= isNear;
+    return isNear;
+  }
+
+  /** Across the jelly where it will be in the middle of the swipe. `speed` is what one sees. */
+  function swipe({ at, tip, mass }: Flight, speed: Spot): void {
+    const ahead = SWIPE / 2, r2 = at.x ** 2 + at.y ** 2, turn = ((at.x * speed.y - at.y * speed.x) / r2) * ahead, cos = Math.cos(turn), sin = Math.sin(turn), out = 1 + ((at.x * speed.x + at.y * speed.y) / r2) * ahead;
+    const spin = ({ x, y }: Spot): Spot => ({ x: out * (x * cos - y * sin), y: out * (x * sin + y * cos) }), middle = spin(at), end = spin(tip);
+    const dx = middle.x - end.x, dy = middle.y - end.y, long = Math.hypot(dx, dy) || 1, ax = dx / long, ay = dy / long, side = dice.chance(0.5) ? 1 : -1;
+    const far = 2 * long * (nerve.takes + ((nerve.small ?? nerve.takes) - nerve.takes) * (1 - mass)), spot = (t: number): Spot => {
+      const place = far + Math.SQRT2 * hand.off * dice.normal();
+      return { x: end.x + place * ax - side * t * ay, y: end.y + place * ay + side * t * ax };
+    };
+    stroke = { from: spot(-LONG / 2), to: spot(LONG / 2), time: 0 };
+  }
+
+  return {
+    play(world, dt) {
+      const { flight } = world;
+      clock += dt;
+      rests -= dt;
+      if (stroke) {
+        if (stroke.time === 0) world.stroke("start", stroke.from);
+        stroke.time += dt;
+        const { from, to } = stroke, t = Math.min(1, stroke.time / SWIPE), at = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+        world.stroke("move", at);
+        if (t < 1) return;
+        world.stroke("end", at);
+        stroke = null;
+        [rests, last, lapped] = [hand.rests, clock, flight?.laps ?? 0];
+        err();
+        before = null;
+        return;
+      }
+      if (!flight) {
+        [before, last, lapped, rests] = [null, clock, 0, 0];
+        return;
+      }
+      const { at, gap, laps } = flight, was = before;
+      before = { at, gap, laps };
+      if (!was || laps < was.laps) return;
+      closes = (was.gap - gap) / dt;
+      // Every time it comes near one looks anew.
+      if (gap > 1.2 && seen <= 1.2) err();
+      seen = gap;
+      if (rests <= 0 && isTime(flight)) swipe(flight, { x: (at.x - was.at.x) / dt, y: (at.y - was.at.y) / dt });
+    },
+  };
+}
+
+/** Swipes to and fro over the orbit without a look, as fast as a hand can. The rules must not reward that. */
+export function createScribbler(dice: Random): Player {
+  const FAST = 19;
+  let t = 0, stroke = -1;
+  const wide = dice.between(0.8, 2), out = dice.between(1.4, 3), tilt = dice.between(0, 2 * Math.PI);
+  const spot = (): Spot => {
+    const u = wide * Math.cos(t * FAST), v = out + 0.6 * Math.sin(t * 2.1);
+    return { x: u * Math.cos(tilt) - v * Math.sin(tilt), y: u * Math.sin(tilt) + v * Math.cos(tilt) };
+  };
+  return {
+    play(world, dt) {
+      const turn = Math.floor((t * FAST) / Math.PI);
+      if (turn > stroke) {
+        if (stroke >= 0) world.stroke("end", spot());
+        world.stroke("start", spot());
+        stroke = turn;
+      }
+      t += dt;
+      world.stroke("move", spot());
+    },
+  };
+}

@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import type { GameEvent } from "../contract.ts";
+import { createFlatWorld } from "./flat.ts";
+import { createPlayer, createScribbler, HANDS, PERFECT, type Hand, type Nerve } from "./players.ts";
+import { random } from "./random.ts";
+import { createRules } from "./rules.ts";
+import { PICTURES, playRun } from "./runs.ts";
+
+const FRAME = 1 / 60, RUNS = 16, LONGEST = 100;
+const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+const seeds = Array.from({ length: RUNS }, (_, i) => 500 + i), { average, beginner } = HANDS.mouse;
+const laps = (nerve: Nerve, hand: Hand = average) => mean(seeds.map((seed) => playRun(createPlayer(hand, nerve, random(seed, 7)), seed, { longest: LONGEST }).laps));
+
+const DARES: Nerve = { by: "gap", at: 0.3, takes: 0.3, small: 0.4 };
+
+describe("daring well is the best way to play", () => {
+  const best = laps(DARES);
+
+  it("and nobody gets two thirds as far without a look, not even with a perfect hand", () => {
+    for (const at of [1.5, 2, 2.7, 3.5]) expect(laps({ by: "clock", at, takes: 0.35 }, PERFECT), `every ${at} seconds`).toBeLessThan((2 / 3) * best);
+    for (const at of [0.6, 1, 1.5]) expect(laps({ by: "laps", at, takes: 0.35 }, PERFECT), `every ${at} laps`).toBeLessThan((2 / 3) * best);
+    expect(mean(seeds.map((seed) => playRun(createScribbler(random(seed, 7)), seed, { longest: LONGEST }).laps)), "scribbles").toBeLessThan(best / 3);
+  }, 30_000);
+
+  it("too early, too late, too little and too much are all clearly worse", () => {
+    for (const [name, nerve, part] of [
+      ["early", { by: "stretch", at: 1.25, takes: 0.35, small: 0.4 }, 0.75], ["early and again at the top", { by: "top", at: 0.8, takes: 0.35 }, 0.6], ["last moment", { by: "gap", at: -0.05, takes: 0.3 }, 0.6],
+      ["smallest tail", { by: "gap", at: 0.3, takes: 0.13 }, 0.4], ["largest tail", { by: "gap", at: 0.3, takes: 0.62 }, 0.7],
+    ] as const satisfies readonly (readonly [string, Nerve, number])[]) expect(laps(nerve), name).toBeLessThan(part * best);
+  }, 30_000);
+
+  it("a steadier hand gets visibly more, most of all with a thumb", () => {
+    expect(laps(DARES, beginner)).toBeLessThan(0.8 * best);
+    const thumb = (["beginner", "average", "good"] as const).map((skill) => laps(DARES, HANDS.thumb[skill])) as [number, number, number];
+    expect(thumb[1]).toBeGreaterThan(1.3 * thumb[0]);
+    expect(thumb[2]).toBeGreaterThan(1.2 * thumb[1]);
+  }, 30_000);
+});
+
+/** How a run goes that begins with so much of a jelly, until it is over or `until` says so. */
+function follow(hand: Hand, seed: number, mass: number, until: (heard: readonly GameEvent[], mass: number) => boolean): boolean {
+  const world = createFlatWorld(PICTURES.computer), rules = createRules(), player = createPlayer(hand, DARES, random(seed, 7));
+  rules.start(seed, PICTURES.computer);
+  for (let time = 0; time < 90; time += FRAME) {
+    player.play(world, FRAME);
+    const heard = world.step(FRAME), { commands, events } = rules.step(FRAME, heard, world.flight);
+    for (const command of commands) world.do(command.kind === "launch" ? { ...command, mass } : command);
+    if (until(heard, world.flight?.mass ?? 0)) return true;
+    if (events.some((event) => event.kind === "run" && event.phase === "over")) return false;
+  }
+  return false;
+}
+const part = (tries: number, works: (seed: number) => boolean) => Array.from({ length: tries }, (_, seed) => works(seed)).filter(Boolean).length / tries;
+
+describe("for a beginner", () => {
+  it("the first cut nearly always throws the jelly", () => {
+    expect(part(60, (seed) => follow(beginner, seed, 1, (heard) => heard.some(({ kind }) => kind === "top")))).toBeGreaterThan(0.85);
+  });
+
+  it("nothing is lost with half a jelly, and one can come back from a third", () => {
+    expect(part(60, (seed) => follow(beginner, seed, 0.5, (_, mass) => mass >= 0.7))).toBeGreaterThan(0.6);
+    expect(part(60, (seed) => follow(beginner, seed, 0.33, (_, mass) => mass >= 0.6))).toBeGreaterThan(0.35);
+  });
+});
