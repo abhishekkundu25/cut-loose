@@ -11,7 +11,7 @@ import type { Stiffness } from "../physics/material.ts";
 export const EYE = 18;
 
 /** The hole, until the rules say how it is. The softness of the jelly belongs to it. */
-export const HOLE: Hole = { rim: 0.8, pull: 52, drain: 1.33, thins: 5 };
+export const HOLE: Hole = { rim: 0.8, pull: 52, drain: 0.36, thins: 3 };
 /** From here a jelly takes about a lap until one sees a tail. */
 export const LAUNCH = 2.65;
 

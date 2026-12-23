@@ -1,3 +1,4 @@
 /** What scripts without a page need. */
-export { HOLE, LAUNCH } from "./feel.ts";
+export { weigh } from "../arena/flight.ts";
+export { HOLE, LAUNCH, SOFT } from "./feel.ts";
 export { JellyWorld } from "./world.ts";

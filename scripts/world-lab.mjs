@@ -4,11 +4,11 @@ import { build } from "vite";
 
 const root = resolve(import.meta.dirname, "..");
 
-/** Builds src/world for Node. With `--feel other.ts` it has the numbers of that file in place of src/world/feel.ts, to try some without a change for others. */
-export async function openLab() {
+/** Builds src/world for Node, unless it `isBuilt`. With `--feel other.ts` it has the numbers of that file in place of src/world/feel.ts, to try some without a change for others. */
+export async function openLab(isBuilt = false) {
   const args = process.argv, feel = args.includes("--feel") ? resolve(args[args.indexOf("--feel") + 1]) : null, outDir = join(root, ".builds/01/lab", feel ? String(process.pid) : "own");
   const instead = { name: "feel", enforce: "pre", resolveId: (source) => (feel && source === "./feel.ts" ? feel : null) };
-  await build({ root, configFile: false, logLevel: "error", plugins: [instead], build: { ssr: "src/world/lab.ts", outDir, emptyOutDir: true, target: "es2023" } });
+  if (!isBuilt) await build({ root, configFile: false, logLevel: "error", plugins: [instead], build: { ssr: "src/world/lab.ts", outDir, emptyOutDir: true, target: "es2023" } });
   return import(join(outDir, "lab.js"));
 }
 
