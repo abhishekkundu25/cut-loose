@@ -74,7 +74,7 @@ vec3 twins(vec2 p) {
   bool isWide = uHalf.x > uHalf.y;
   vec4 wide = mist(p, 16.0), near = mist(p + 0.8 * (wide.rb - 0.5), 7.0);
   vec3 color = vec3(0.0046, 0.0022, 0.0060) + near.r * wide.b * vec3(0.022, 0.006, 0.012);
-  vec2 big = seenAt(vec2(0.74, -0.62), vec2(-0.40, 0.66)), way = isWide ? normalize(vec2(-0.16, 1.0)) : normalize(vec2(1.0, -0.10));
+  vec2 big = seenAt(vec2(-0.74, -0.62), vec2(-0.40, 0.66)), way = isWide ? normalize(vec2(0.16, 1.0)) : normalize(vec2(1.0, -0.10));
   float apart = 2.35 * min(uHalf.x, uHalf.y) / 3.4;
   vec2 off = p - big, q = vec2(dot(off, way), dot(off, vec2(-way.y, way.x))) / apart - vec2(0.32, 0.0);
   float hold = holdAt(q), depth = SADDLE - hold, r = length(q + vec2(0.32, 0.0)) / 0.446;
@@ -215,7 +215,7 @@ vec3 giant(vec2 p) {
 // A swarm of a hundred thousand old stars, so close together that they are one light in the middle.
 vec3 city(vec2 p) {
   vec3 color = vec3(0.0045, 0.0028, 0.0050) + vec3(0.0060, 0.0030, 0.0035) * mist(p, 15.0).r;
-  vec2 middle = seenAt(vec2(-0.58, -0.52), vec2(0.05, -0.62)), q = p - middle;
+  vec2 middle = seenAt(vec2(-0.58, -0.52), vec2(0.05, 0.62)), q = p - middle;
   float r = length(q) / (min(uHalf.x, uHalf.y) / 3.4), dense = 1.0 / (1.0 + pow(r / 0.42, 2.4));
   const vec3 OLD = vec3(1.0, 0.62, 0.34), PALE = vec3(1.0, 0.90, 0.74), HOT = vec3(0.62, 0.78, 1.0);
   color += vec3(0.80, 0.50, 0.28) * (0.34 * dense * dense + 0.045 * dense);

@@ -13,11 +13,13 @@ const CUT: Extract<GameEvent, { kind: "cut" }> = { kind: "cut", time: 1, stroke:
 function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
   const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 }, { value: 0.4 });
   const mood: Mood = {
-    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0 }, lap: new THREE.Vector4(0, 0, 0, 0), lapColor: new THREE.Color(), title: { since: 0, torn: 0, letters: [0, 1, 2, 3, 4, 5, 6] }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, way: 1, turn: 1, lean: new THREE.Vector2(), meals: [{ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) }], wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(), auraColor: new THREE.Color(), danger: 0, stretch: 0, flash: 0, gloom: 0,
+    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0, comes: 0, hails: 0, laps: 10 }, lap: new THREE.Vector4(0, 0, 0, 0), lapColor: new THREE.Color(), title: { since: 0, torn: 0, letters: [0, 1, 2, 3, 4, 5, 6] }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, way: 1, turn: 1, lean: new THREE.Vector2(), meals: [{ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) }], wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(), auraColor: new THREE.Color(), danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: [0, 1].map(() => ({ at: new THREE.Vector3(), color: new THREE.Color(0) })),
   };
+  // The jelly is even from its tip to its other end.
+  const spread = (ax: number) => ({ low: ax * FLIGHT.at.x - 0.8, deep: 1.6 / 40, parts: new Float64Array(40).fill(1 / 40) });
   const now = { hole: { rim: 0.4, pull: 20, drain: 0 }, flight: FLIGHT as Flight | null, aim: null as World["aim"], time: 0, ...world };
-  const picture = createPicture({ mood, overlay, half, sweets: new Map(), scaleAt: () => 1, jellyAt: ({ x, y }) => ({ x, y, size: 1 }), wound: () => {}, bite: () => {}, hide: () => {}, welcome: () => {} }, now);
+  const picture = createPicture({ mood, overlay, half, sweets: new Map(), scaleAt: () => 1, jellyAt: ({ x, y }) => ({ x, y, size: 1 }), spread, wound: () => {}, bite: () => {}, hide: () => {}, welcome: () => {} }, now);
   const go = (seconds: number, events: readonly GameEvent[] = []) => {
     picture.hear(events, FRAME);
     for (let time = FRAME; time < seconds; time += FRAME) picture.hear([], FRAME);
@@ -107,19 +109,64 @@ describe("the picture", () => {
     expect(mood.place).toBe(0);
   });
 
-  it("shows the way out while a cut can do it, and not before", () => {
-    const { mood, overlay, go } = open(), escape = (near: number): GameEvent => ({ kind: "escape", near, least: 0.3, most: 0.5 });
-    go(1, [escape(0.6)]);
+  const escape = (near: number, comes: number): GameEvent => ({ kind: "escape", near, least: near < 1 ? 1 : 0.3, most: 0.5, comes });
+
+  it("shows the way out while a cut can do it, and before that where it will be", () => {
+    const { mood, overlay, go } = open();
+    go(1, [escape(0.8, 1)]);
     expect(overlay.frees).toBeLessThan(0.02);
+    expect(overlay.waits).toBeGreaterThan(0.9);
     const before = mood.far.calls;
     expect(before).toBeGreaterThan(0);
-    go(0.5, [escape(1)]);
+    // One line, where the gold will begin.
+    expect(overlay.zone.x).toBeCloseTo(overlay.zone.z);
+    go(0.5, [escape(1, 1)]);
     expect(overlay.frees).toBeGreaterThan(0.9);
+    expect(overlay.waits).toBeLessThan(0.02);
     expect(mood.far.calls).toBeGreaterThan(2 * before);
-    // Between the tip and the other end of the jelly, the least nearer to the tip than the most.
-    expect(overlay.zone.x).toBeGreaterThan(FLIGHT.tip.x);
-    expect(overlay.zone.z).toBeGreaterThan(overlay.zone.x);
-    expect(overlay.zone.z).toBeLessThan(2 * FLIGHT.at.x - FLIGHT.tip.x);
+    // From the least that has to be given up nearly to the most, and that is nearer to the tip.
+    const far = ({ x, y }: Spot) => Math.hypot(x, y), { x, y, z, w } = overlay.zone;
+    expect(far({ x: z, y: w }) - far({ x, y })).toBeCloseTo(1.6 * 0.2, 2);
+    expect(far({ x, y })).toBeCloseTo(1.2 + 1.6 * 0.3, 1);
+  });
+
+  it("turns the line of the finger to gold when that cut gets away, and never for less or more", () => {
+    const { picture, overlay, now, go } = open();
+    picture.stroke("start", { x: 1.6, y: -1 });
+    picture.stroke("move", { x: 1.6, y: 0 });
+    // Across the jelly, which is even from 1.2 to 2.8, so this gives up a fifth of it, and so on.
+    const isGolden = (share: number, near = 1) => {
+      const x = 1.2 + 1.6 * share;
+      now.aim = { from: { x, y: -0.3 }, to: { x, y: 0.3 } };
+      go(FRAME, [escape(near, 1)]);
+      return overlay.golden > 0;
+    };
+    expect([0.2, 0.28, 0.32, 0.4, 0.48, 0.52, 0.7].map((share) => isGolden(share))).toEqual([false, false, true, true, true, false, false]);
+    expect(isGolden(0.4, 0.9)).toBe(false);
+  });
+
+  it("shows the gate where the jelly will be when a finger gets there, and not where it is", () => {
+    const { overlay, now, go } = open();
+    // The world has to go on, or nothing moves.
+    const run = (frames: number, event?: GameEvent) => { for (let i = 0; i < frames; i++) (now.time += FRAME), go(FRAME, event ? [event] : []); };
+    run(30, escape(1, 1));
+    // It flies upwards on the right of the hole.
+    expect(overlay.zone.y).toBeGreaterThan(0.05);
+    expect(overlay.zone.y).toBeLessThan(0.3);
+  });
+
+  it("lets the next hole come nearer with each lap, and tells when it is there", () => {
+    const { mood: { far }, go } = open(), seen: number[] = [];
+    for (const comes of [0, 0.3, 0.6, 0.9]) (go(2, [escape(0, comes)]), seen.push(far.rim));
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThan(1.1 * seen[i - 1]!);
+    expect(far.hails).toBeLessThan(0.02);
+    go(0.05, [escape(0, 1)]);
+    expect(far.hails).toBeGreaterThan(0.8);
+    go(4, [escape(0, 1)]);
+    expect(far.hails).toBeLessThan(0.02);
+    // Only once.
+    go(0.05, [escape(0, 1)]);
+    expect(far.hails).toBeLessThan(0.02);
   });
 
   it("carries a jelly that gets away to the next hole, which has another colour and another sky", () => {

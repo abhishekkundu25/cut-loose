@@ -28,8 +28,8 @@ export const CLOSE = 0.34;
 
 /** A cut has to leave such a part of the jelly on the far side of the hole, and so much of a whole one, or it is the end. */
 export const LEAVES = { part: LEAST_KEPT, mass: TUNING.least } as const;
-/** How soon the line of the aim is there, and gone. */
-export const AIM = { comes: 40, goes: 16 } as const;
+/** How soon the line of the aim is there, and gone, and how soon its flash is over when it turns gold. */
+export const AIM = { comes: 40, goes: 16, snaps: 14 } as const;
 
 /** How far a whole jelly reaches from its middle when it is round. */
 export const ROUND = JELLY.radius;
@@ -82,10 +82,17 @@ export const END = { grips: 0.15, winds: 0.62, flash: 5.5, bursts: 0.24 } as con
 export const GLOOM = { deep: 0.62, falls: 3, comes: 12 } as const;
 
 /**
- * The next hole, as one sees it from the first run on: how far it reaches in the picture, in how many seconds it comes when the
- * sky is another one, and how strongly it shines at most before one can get there.
+ * The next hole, as one sees it from the first run on: how far it reaches in the picture when the jelly begins to circle, and when
+ * it is near enough, how much farther out it stands at first, how soon it follows, how strongly it shines at most before one can
+ * get there, and for a moment with each lap that brings it nearer, and how soon the light of its arrival is over.
  */
-export const FAR = { rim: 0.1, comes: 1.2, hints: 0.3 } as const;
+export const FAR = { least: 0.032, most: 0.13, out: 1.16, near: 0.92, follows: 3.5, hints: 0.3, lap: 0.45, hails: 1.5 } as const;
+/**
+ * The gate that shows where a cut gets away. It stands where the jelly will be when a finger gets there, so many real seconds
+ * ahead. A line drawn where the jelly is right now would be met half a metre later and give up a tenth more than it says. It
+ * reaches so far beyond the jelly on both sides, and before it is open one sees from this nearness on where it will be.
+ */
+export const GATE = { ahead: 0.055, beyond: 0.62, from: 0.25 } as const;
 /**
  * The way to the next hole: how many real seconds it takes, which the rules leave for it, how far above that the
  * jelly comes in, in how many it then goes over to where it flies, how fast stars rush by and how fast its trail streams away

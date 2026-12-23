@@ -468,6 +468,10 @@ body {
     --columns: 7;
     --low: calc(max(12px, env(safe-area-inset-bottom)) + 2 * var(--cell) + 26px);
   }
+  /* While one flies there are no jellies below, and next to where the text stands otherwise comes the next hole. */
+  :is([data-phase="flying"], [data-phase="escaped"]) .says {
+    bottom: max(9vh, calc(env(safe-area-inset-bottom) + 34px));
+  }
   /* Two rows of jellies need all of the lowest part. */
   #ui .photo {
     bottom: calc(var(--low) + 74px);

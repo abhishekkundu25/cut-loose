@@ -11,6 +11,7 @@ import { Overlay, SWEET, SWEETS } from "./overlay";
 import { drawsFloats, floatTarget, ScreenPass, shader, type Uniforms } from "./passes";
 import { paths } from "./paths";
 import { PAINTING, Places } from "./places";
+import { spreadOf, type Spread } from "./shares";
 import toneChunk from "./shaders/tone.glsl?raw";
 import faceChunk from "./shaders/face.glsl?raw";
 import discChunk from "./shaders/disc.glsl?raw";
@@ -42,8 +43,12 @@ export interface Mood {
   rim: number;
   /** Where the hole is in the picture, how large compared to usual, and which of the TINTS it has. All that is around it goes with it. */
   readonly hole: { readonly at: THREE.Vector2; size: number; tint: number };
-  /** The next hole, small and far away: where it is in the picture, how far it reaches there, its colour, and from 0 to 1 how strongly it calls because one can get there now. */
-  readonly far: { readonly at: THREE.Vector2; rim: number; tint: number; calls: number };
+  /**
+   * The next hole, small and far away: where it is in the picture, how far it reaches there, its colour, and from 0 to 1 how
+   * strongly it calls because one can get there now. Around it stands one mark for each of so many `laps` until it is near enough,
+   * of which the part `comes` is done, and `hails` is the light of the moment in which it is there.
+   */
+  readonly far: { readonly at: THREE.Vector2; rim: number; tint: number; calls: number; comes: number; hails: number; laps: number };
   /** How far around the jelly is, as a ring in the hole: at which angle a lap begins, how many radians it has come since, how bright that is, and the light of a full one, all from 0 on. */
   readonly lap: THREE.Vector4;
   readonly lapColor: THREE.Color;
@@ -97,6 +102,8 @@ export interface Stage {
   scaleAt(at: Spot): number;
   /** Where the jelly is in the picture when it is at that place of the world, and how large. */
   jellyAt(at: Spot): { readonly x: number; readonly y: number; readonly size: number };
+  /** How the jelly that is played is spread along a way through it, as it is drawn right now, or null when there is none. */
+  spread(ax: number, ay: number): Spread | null;
   /** A cut has just been made along this line. Its two parts spring back from it, by so many metres, and shine from there in this colour. */
   wound(from: Spot, to: Spot, back: number, color: THREE.Color): void;
   /** The jelly has just eaten something at this place. It bulges there by so many metres, and the light runs from there. */
@@ -201,7 +208,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const mist = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const slices = new THREE.WebGLRenderTarget(COLUMNS * SLICE, COLUMNS * SLICE, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const mood: Mood = {
-    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0 }, lap: new THREE.Vector4(0, 0, 0, 0), lapColor: new THREE.Color(), title: { since: 0, torn: 0, letters: ["melon", "orange", "kiwi", "soda", "lollipop", "marble", "galaxy"].map((id) => FLAVOURS.findIndex((one) => one.id === id)) }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, way: -1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(0, 0, 0, 0), auraColor: new THREE.Color(0), danger: 0, stretch: 0, flash: 0, gloom: 0,
+    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0, comes: 0, hails: 0, laps: 10 }, lap: new THREE.Vector4(0, 0, 0, 0), lapColor: new THREE.Color(), title: { since: 0, torn: 0, letters: ["melon", "orange", "kiwi", "soda", "lollipop", "marble", "galaxy"].map((id) => FLAVOURS.findIndex((one) => one.id === id)) }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, way: -1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(0, 0, 0, 0), auraColor: new THREE.Color(0), danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
     meals: Array.from({ length: MEALS }, () => ({ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) })),
   };
@@ -223,7 +230,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     ...places.uniforms,
     uHalf: { value: half }, uPoint: { value: 0.01 }, uDot: { value: 0.01 }, uClock: { value: 0 }, uDrift: { value: mood.drift }, uWave: { value: mood.wave },
     uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uWay: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uDanger: { value: 0 }, uStretch: { value: 0 }, uFlash: { value: 0 }, uFire: { value: new THREE.Color() },
-    uAt: { value: mood.hole.at }, uTint: { value: 0 }, uFar: { value: new THREE.Vector3() }, uFarTint: { value: 1 }, uCalls: { value: 0 }, uLap: { value: mood.lap }, uLapColor: { value: mood.lapColor },
+    uAt: { value: mood.hole.at }, uTint: { value: 0 }, uFar: { value: new THREE.Vector3() }, uFarTint: { value: 1 }, uCalls: { value: 0 }, uComes: { value: new THREE.Vector3() }, uLap: { value: mood.lap }, uLapColor: { value: mood.lapColor },
     uPaths: { value: light }, uLean: { value: new THREE.Vector4() }, uMeals: { value: mood.meals.map(() => new THREE.Vector4()) }, uMealColor: { value: mood.meals.map(({ color }) => color) },
     uMist: { value: mist.texture }, uRoom: { value: room.target.texture }, uToKey: { value: TO_KEY }, uSize: { value: SIZE },
     uGlowAt: { value: mood.glows.map(({ at }) => at) }, uGlow: { value: mood.glows.map(({ color }) => color) },
@@ -428,6 +435,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     shared.uFar.value.set(far.at.x, far.at.y, far.rim);
     shared.uFarTint.value = far.tint;
     shared.uCalls.value = far.calls;
+    shared.uComes.value.set(far.comes, far.hails, far.laps);
     overlay.hole.set(hole.at.x, hole.at.y, hole.size);
     shared.uLean.value.set(Math.sin(lean.x), Math.cos(lean.x), Math.cos(lean.y), Math.sin(lean.y));
     meals.forEach(({ from, age, much }, i) => shared.uMeals.value[i]!.set(discTurn(from, lean), age, much, from));
@@ -504,6 +512,10 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       for (const [id, { isLost }] of bodies) if (!isLost) removeBody(id);
     },
     scaleAt: (at) => domeAt(at, half), jellyAt,
+    spread(ax, ay) {
+      for (const { isLost, position, surface } of bodies.values()) if (!isLost) return spreadOf(position, surface.indices, ax, ay);
+      return null;
+    },
     get isAlive() {
       return isAlive;
     },

@@ -70,13 +70,19 @@ export class Overlay {
   readonly aim = new THREE.Vector4();
   reached = 0;
   aimed = 0;
-  /** 0 to 1: that cut would be the end, so it is shown in red, or it would set the jelly free, so it is golden. */
+  /** 0 to 1: that cut would be the end, so it is shown in red, or it would set the jelly free, so it is golden, and up to 2 at first. */
   warns = 0;
   golden = 0;
-  /** Where a cut sets the jelly free: the middle of that band on the side of the hole and on the other one, how far it reaches to each side, and from 0 to 1 how strongly it shows. */
+  /**
+   * Where a cut sets the jelly free: the middle of that band on the side of the hole and on the other one, how far it reaches to
+   * each side, and from 0 to 1 how strongly it shows. Before that it is only a pale line there, as strong as `waits`. One begins
+   * at its end that lies against the clock when `zoneWay` is 1, and at the other one when that is -1.
+   */
   readonly zone = new THREE.Vector4();
   zoneWide = 0;
+  zoneWay = 1;
   frees = 0;
+  waits = 0;
   /** Where the hole is in the picture, and how large compared to usual. */
   readonly hole = new THREE.Vector3(0, 0, 1);
   /** Stars that rush by: where they come from, how far one has come, and how fast that goes, 0 to 1. */
@@ -115,7 +121,7 @@ export class Overlay {
 
   /** `point` is how many metres a pixel of the page is wide, `rim` how far the hole reaches, and `picture` what is already drawn, whose alpha tells the jelly from the rest, on so many pixels of the `screen`. */
   constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>, rim: THREE.IUniform<number>, picture: THREE.IUniform<THREE.Texture | null> = { value: null }, screen: THREE.IUniform<THREE.Vector2> = { value: new THREE.Vector2(1, 1) }) {
-    this.uniforms = { uPicture: picture, uScreen: screen, uHole: { value: this.hole }, uRush: { value: this.rush }, uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWarns: { value: 0 }, uGolden: { value: 0 }, uZone: { value: this.zone }, uZoneWide: { value: 0 }, uFrees: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWayColor: { value: this.wayColor }, uWake: { value: this.wake }, uGlow: { value: 0 }, uStreak: { value: 0 }, uFlies: { value: this.flies } };
+    this.uniforms = { uPicture: picture, uScreen: screen, uHole: { value: this.hole }, uRush: { value: this.rush }, uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWarns: { value: 0 }, uGolden: { value: 0 }, uZone: { value: this.zone }, uZoneWide: { value: 0 }, uZoneWay: { value: 1 }, uFrees: { value: 0 }, uWaits: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWayColor: { value: this.wayColor }, uWake: { value: this.wake }, uGlow: { value: 0 }, uStreak: { value: 0 }, uFlies: { value: this.flies } };
     const over = { uniforms: this.uniforms, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide } as const;
     this.trail = new THREE.Mesh(this.trailBand.geometry, shader({ vertex: trailVertex, fragment: trailFragment, ...over }));
     this.course = new THREE.Mesh(this.wayBand.geometry, shader({ vertex: wayVertex, fragment: wayFragment, ...over }));
@@ -226,21 +232,23 @@ export class Overlay {
 
   /** Whether there is anything to draw. */
   prepare(): boolean {
-    const { uTime, uReached, uAimed, uWarns, uGolden, uZoneWide, uFrees, uWay, uWayLong, uStreak, uGlow } = this.uniforms, pixels = this.long / this.point.value;
+    const { uTime, uReached, uAimed, uWarns, uGolden, uZoneWide, uZoneWay, uFrees, uWaits, uWay, uWayLong, uStreak, uGlow } = this.uniforms, pixels = this.long / this.point.value;
     uTime.value = this.time;
     uReached.value = this.reached;
     uAimed.value = this.aimed;
     uWarns.value = this.warns;
     uGolden.value = this.golden;
     uZoneWide.value = this.zoneWide;
+    uZoneWay.value = this.zoneWay;
     uFrees.value = this.frees;
+    uWaits.value = this.waits;
     uWay.value = this.way;
     uStreak.value = this.streak;
     uGlow.value = this.glow;
     uWayLong.value.set(pixels, pixels * this.drawn);
     this.blade.visible = this.aimed > 0.005;
     this.stars.visible = this.rush.w > 0.005;
-    this.band.visible = this.frees > 0.005;
+    this.band.visible = this.frees > 0.005 || this.waits > 0.005;
     this.sparks.visible = this.time < this.until;
     return this.scene.children.some(({ visible }) => visible);
   }

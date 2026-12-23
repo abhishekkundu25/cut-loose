@@ -63,7 +63,16 @@ Somebody who has asked for less movement gets no drift, no waves, no trembling a
 ## The next hole
 From the first run on it stands small and far off in every sky (`farFrom` in `places.ts`), so that one sees that there is somewhere to go. It is drawn by the same code as the hole itself.
 
-- **It calls.** `escape.near` lets it shine a little when the jelly is large, and blaze in gold while a cut can set it free. Then a golden band lies across the jelly between the least and the most that such a cut may give up (`zone.frag.glsl`), and the line of the finger turns gold when it lies in there.
+- **It comes nearer** with `escape.comes`, which goes from 0 to 1 in ten laps: it grows from 2 to 8 pixels on a phone and moves in from the edge. Around it stands one mark for each of those laps, and those that are done shine. So one sees from the first lap on that something is coming, and how far off it is. It stays in one place through all skies, so that one sees that it is the same. When the last mark is lit, they become one ring, a golden wave goes out from it, and space shakes.
+- **It calls.** While a cut can set the jelly free it blazes in gold, and a gate stands across the jelly (`zone.frag.glsl`): a golden band with a ring at each end. The full ring is the one to begin at, since the jelly flies towards that. Before it is open, a pale dotted line shows where that will be, so that a thumb can be there in time.
+
+**What is shown as gold gets away.** The band lies between the least and the most that such a cut may give up. Three things make that true:
+
+1. Where a share of the jelly lies is measured on its surface as it is drawn in that frame (`shares.ts`). A cut there gives up what was asked for to 0.007 of the jelly. An egg, for which it was taken before, was off by up to 0.05.
+2. The gate stands where the jelly will be 0.055 seconds later, when a finger gets there. Drawn where the jelly is right now, a swipe along it met that half a metre on, and gave up a tenth more than it said, which was too much.
+3. The line of the finger turns gold by the same measure, along `world.aim`, and snaps thicker when it does.
+
+115 swipes on the page itself with real strokes of 15 to 30 m/s along the middle of the band, begun at any moment while it was there: from the full ring on 52 of 52 got away, the other way 55 of 63, and those that did not were all slower than 20 m/s. All 68 cuts before which the line was golden got away. The band is 0 pixels wide on a phone when it opens, 6 to 7 halfway through and some 20 at the end, so the longer one dares, the easier it is to hit. For a thumb: of swipes that were up to 3 pixels beside the middle 46 of 52 got away from the full ring on, up to 6 pixels 32, up to 9 pixels 27.
 - **The way there** (`passage.ts`) takes as long as the rules leave for it, 3.4 seconds. The world stands still for a fifth of a second, longer than for any other cut. The old hole falls back behind the jelly, stars rush out of the new one, and the trail streams away from there. Then there is a second in which nothing happens but the jelly from close by. Then the next hole comes up, spreads its own sky, and takes the jelly in. The jelly is real all the time. Only its place in the picture is not that of the world (`mood.carried`).
 
 ## The name of the game

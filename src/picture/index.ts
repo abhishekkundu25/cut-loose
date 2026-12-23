@@ -3,9 +3,11 @@ import type { Flight, GameEvent, Listener, Spot, World } from "../contract.ts";
 import { FLAVOURS, Light, type Flavour, type Stage } from "../render/index.ts";
 import { PAST, STEPS } from "../render/overlay.ts";
 import { farFrom, PLACES } from "../render/places.ts";
+import { placeOf, shareAt } from "../render/shares.ts";
 import { TINTS } from "../render/stage.ts";
 import { Drop, Drops } from "./drops.ts";
 import * as feel from "./feel.ts";
+import { TUNING } from "../rules/tuning.ts";
 import { momentAt } from "./passage.ts";
 import { Trail } from "./trail.ts";
 import { wayOut } from "./way.ts";
@@ -24,7 +26,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
 const any = (): number => 2 * Math.random() - 1;
 
 /** What the picture needs of the stage and of the world. */
-type Canvas = Pick<Stage, "mood" | "overlay" | "half" | "sweets" | "scaleAt" | "jellyAt" | "wound" | "bite" | "hide" | "welcome">;
+type Canvas = Pick<Stage, "mood" | "overlay" | "half" | "sweets" | "scaleAt" | "jellyAt" | "spread" | "wound" | "bite" | "hide" | "welcome">;
 type Sight = Pick<World, "flight" | "hole" | "aim" | "time">;
 
 export interface Picture extends Listener {
@@ -78,14 +80,20 @@ class Show implements Picture {
   private lost = Infinity;
   /** Real seconds until what is left of the jelly bursts, since it is too little. */
   private bursts = Infinity;
-  /** Real seconds since the jelly has got away, from which far hole that began, and from 1 to 0 how far it is still where that has carried it. */
+  /** Real seconds since the jelly has got away, where the next hole was then and how large, and from 1 to 0 how far it is still where that has carried it. */
   private away = Infinity;
-  private from: Spot = { x: 0, y: 0 };
+  private from = { x: 0, y: 0, rim: 0 };
   private lands = 0;
   /** Whether the name of the game is there, still or on its way into the hole. */
   private name: "none" | "there" | "torn" = "none";
   /** How near it is to getting away, and which part of it a cut has to give up at least and at most for that. */
   private exit: Pick<Of<"escape">, "near" | "least" | "most"> = { near: 0, least: 0, most: 0 };
+  /** 0 to 1: the line of the finger has just turned gold. */
+  private snaps = 0;
+  /** How near the next hole has come, 0 to 1. Only at 1 can the jelly get there. */
+  private comes = 0;
+  /** Seconds of the world in a real one. */
+  private rate = 1;
   /** Places that one has got to by laps, and by holes. */
   private laps = 0;
   private holes = 0;
@@ -115,7 +123,9 @@ class Show implements Picture {
   private readonly been: { x: number; y: number; size: number; age: number }[] = [];
   private readonly wake = new Float32Array(4 * PAST);
 
-  constructor(private readonly stage: Canvas, private readonly world: Sight) {}
+  constructor(private readonly stage: Canvas, private readonly world: Sight) {
+    stage.mood.far.laps = TUNING.escape.laps;
+  }
 
   /** What the picture has seen the end of does not fly any more, whatever the world says. */
   private get flight(): Flight | null {
@@ -177,7 +187,7 @@ class Show implements Picture {
         this.been.length = 0;
         this.drops.clear();
         this.lost = this.bursts = this.since = Infinity;
-        this.breath = this.stage.overlay.way = 0;
+        this.breath = this.stage.overlay.way = this.comes = 0;
         this.isGone = this.isOver = false;
         mood.torn = 0;
         this.guests.clear();
@@ -216,6 +226,8 @@ class Show implements Picture {
         mood.lap.w = Math.max(mood.lap.w, feel.LAP.full);
         this.laps++;
         this.travel();
+        // The next hole answers, since that has brought it nearer.
+        if (this.comes < 1) mood.far.calls = Math.max(mood.far.calls, feel.FAR.lap);
         return;
       case "record":
         this.isBest ||= event.what === "laps";
@@ -224,7 +236,7 @@ class Show implements Picture {
         return this.crown();
       case "escape":
         this.exit = event;
-        return;
+        return this.hail(event.comes ?? 1);
       case "escaped":
         return this.leave(event);
       case "swallowed":
@@ -420,6 +432,16 @@ class Show implements Picture {
     this.isThrown = false;
   }
 
+  /** The next hole comes nearer. When it is near enough, all of space feels it. */
+  private hail(comes: number): void {
+    const { overlay, mood: { far } } = this.stage, isNews = this.comes < 1 && comes >= 1 && this.flight !== null;
+    this.comes = comes;
+    if (!isNews) return;
+    far.hails = far.calls = 1;
+    overlay.add({ kind: Light.Glow, x: far.at.x, y: far.at.y, size: 1.9, life: 0.8, color: GOLD, power: 0.8 });
+    this.shake(far.at, feel.WAVE.best);
+  }
+
   /** Every few laps one gets to another place, and with each hole. It spreads out from there. */
   private travel(): void {
     const { mood } = this.stage, place = (Math.floor(this.laps / feel.TRAVELS) + this.holes) % PLACES;
@@ -432,7 +454,7 @@ class Show implements Picture {
   private leave({ at, holes }: Of<"escaped">): void {
     const { stage: { mood: { far } }, flown, drops } = this;
     this.away = 0;
-    this.from = { x: far.at.x, y: far.at.y };
+    this.from = { x: far.at.x, y: far.at.y, rim: far.rim };
     this.holes = holes;
     this.held = feel.HOLD.free;
     this.isThrown = false;
@@ -446,20 +468,21 @@ class Show implements Picture {
 
   /** Where the hole, the next one and the jelly are: at rest, or on the way from one hole to the other. */
   private pass(dt: number): void {
-    const { stage: { mood, overlay, half, scaleAt }, holes } = this, { hole, far, carried } = mood, { lasts, settles, y } = feel.PASSAGE, { rim, comes } = feel.FAR;
+    const { stage: { mood, overlay, half, scaleAt }, holes, comes } = this, { hole, far, carried } = mood, { lasts, settles, y } = feel.PASSAGE;
     if (this.away === Infinity) {
       hole.at.set(0, 0);
       [hole.size, hole.tint, far.tint, overlay.rush.w] = [1, holes % TINTS, (holes + 1) % TINTS, 0];
       this.lands = Math.max(0, this.lands - dt / settles);
       carried.much = smooth(this.lands);
-      // It is somewhere else when the sky is another one, and it is not there at once.
-      const wanted = farFrom(mood.place, half), isThere = Math.hypot(far.at.x - wanted.x, far.at.y - wanted.y) < 1e-3;
-      far.rim = Math.min(rim, Math.max(0, far.rim + ((isThere ? rim : -4 * rim) * dt) / comes));
-      if (far.rim === 0) far.at.copy(wanted);
+      // It stands far out at first, and comes with each lap.
+      const { least, most, out, near, follows } = feel.FAR, wanted = farFrom(half), at = out + (near - out) * comes, soon = far.rim === 0 ? 1 : nearer(follows, dt);
+      far.at.set(far.at.x + soon * (at * wanted.x - far.at.x), far.at.y + soon * (at * wanted.y - far.at.y));
+      far.rim += (least + (most - least) * comes ** 1.4 - far.rim) * nearer(follows, dt);
+      far.comes = comes;
       return;
     }
     this.away += dt;
-    const lands = { x: 0, y }, now = momentAt(Math.min(1, this.away / lasts), mood.rim, { ...this.from, rim }, lands), wasThere = far.rim === 0;
+    const lands = { x: 0, y }, now = momentAt(Math.min(1, this.away / lasts), mood.rim, this.from, lands), wasThere = far.rim === 0;
     hole.at.set(now.hole.x, now.hole.y);
     hole.size = now.hole.size;
     far.at.set(now.far.x, now.far.y);
@@ -473,16 +496,33 @@ class Show implements Picture {
     if (!wasThere) this.travel();
   }
 
-  /** The way out shows itself when it is there: the next hole calls, and the jelly shows where to cut. */
+  /** The way out shows itself when it is there: the next hole calls, and a gate stands where a cut sets the jelly free. */
   private call(dt: number): void {
-    const { stage: { mood, overlay }, flight, exit: { near, least, most } } = this, isOpen = flight !== null && this.away === Infinity && near >= 1;
-    const calls = this.away < Infinity ? 1 - part(this.away, 0.2, 1.2) : isOpen ? 1 : flight ? feel.FAR.hints * part(near, 0.4, 1) : 0;
-    mood.far.calls += (calls - mood.far.calls) * nearer(calls > mood.far.calls ? 14 : 5, dt);
-    overlay.frees += ((isOpen ? 1 : 0) - overlay.frees) * nearer(isOpen ? 22 : 12, dt);
-    if (!isOpen) return;
-    const { at, tip } = flight, scale = this.stage.scaleAt(at), dx = 2 * (at.x - tip.x), dy = 2 * (at.y - tip.y), from = reachOf(least), to = reachOf(most);
-    overlay.zone.set(scale * (tip.x + from * dx), scale * (tip.y + from * dy), scale * (tip.x + to * dx), scale * (tip.y + to * dy));
-    overlay.zoneWide = scale * (this.wide + 0.16);
+    const { stage: { mood, overlay, scaleAt, spread }, flight, exit: { near, least, most } } = this, { ahead, beyond, from } = feel.GATE, isHere = flight !== null && this.away === Infinity && this.comes >= 1, isOpen = isHere && near >= 1, isSoon = isHere && near > from, { far } = mood;
+    const calls = this.away < Infinity ? 1 - part(this.away, 0.2, 1.2) : isOpen ? 1 : isHere ? feel.FAR.hints * (0.4 + 0.6 * near) : 0;
+    far.calls += (calls - far.calls) * nearer(calls > far.calls ? 14 : 5, dt);
+    far.hails *= 1 - nearer(feel.FAR.hails, dt);
+    // It is gone as soon as it does not hold any more. Only when somebody has gone through it, one sees it for a moment longer.
+    overlay.frees += ((isOpen ? 1 : 0) - overlay.frees) * (flight ? nearer(isOpen ? 22 : this.away < Infinity ? 12 : 50, dt) : 1);
+    overlay.waits += ((isSoon && !isOpen ? smooth(part(near, from, 0.7)) : 0) - overlay.waits) * nearer(12, dt);
+    if (!isSoon) return;
+    const { at, tip } = flight, long = Math.hypot(at.x - tip.x, at.y - tip.y) || 1, ax = (at.x - tip.x) / long, ay = (at.y - tip.y) / long, along = spread(ax, ay);
+    if (!along) return;
+    // It opens at its outer end, so until then that is all there is to see of it.
+    const outer = placeOf(along, most), inner = isOpen ? placeOf(along, least) : outer, start = ax * tip.x + ay * tip.y, scale = scaleAt(at);
+    const [a, b] = [inner, outer].map((place) => this.later(flight, { x: tip.x + (place - start) * ax, y: tip.y + (place - start) * ay }, ahead * this.rate)) as [Spot, Spot], long2 = Math.hypot(b.x, b.y) || 1;
+    // Its line lies ahead, but it also reaches beyond the jelly where that is still.
+    const tx = -b.y / long2, ty = b.x / long2, goes = (b.x - at.x) * tx + (b.y - at.y) * ty, back = -goes / 2;
+    overlay.zone.set(scale * (a.x + back * tx), scale * (a.y + back * ty), scale * (b.x + back * tx), scale * (b.y + back * ty));
+    overlay.zoneWide = scale * (this.wide + beyond + Math.abs(goes) / 2);
+    // Against the jelly, which then flies into the blade. The other way a slow finger comes too late.
+    overlay.zoneWay = mood.way;
+  }
+
+  /** Where one of the places of the jelly will be after some time of the world. It goes around the hole as a whole, and nearer or farther. */
+  private later({ at, speed }: Flight, { x, y }: Spot, time: number): Spot {
+    const square = at.x * at.x + at.y * at.y, turn = ((at.x * speed.y - at.y * speed.x) / square) * time, out = 1 + ((at.x * speed.x + at.y * speed.y) / square) * time, c = out * Math.cos(turn), s = out * Math.sin(turn);
+    return { x: c * x - s * y, y: s * x + c * y };
   }
 
   /** A wave goes through space and moves the stars by so many metres, unless there still is a stronger one. */
@@ -501,6 +541,7 @@ class Show implements Picture {
   /** `dt` is real time, and `gone` that of the world. */
   private go(dt: number, gone: number): void {
     const { stage: { mood, overlay }, trail, world, still, drops, flight } = this, { hole } = world;
+    if (dt > 0) this.rate = gone / dt;
     this.since += dt;
     mood.clock += dt;
     if (!still) mood.drift.set(feel.DRIFT.far * Math.sin((6.283 * mood.clock) / feel.DRIFT.x), feel.DRIFT.far * Math.sin((6.283 * mood.clock) / feel.DRIFT.y));
@@ -605,12 +646,23 @@ class Show implements Picture {
     if (line) {
       const { from, to } = line, dx = scale * (to.x - from.x), dy = scale * (to.y - from.y), { every, takes } = feel.SHOWN;
       overlay.aim.set(scale * from.x, scale * from.y, scale * to.x, scale * to.y);
-      const gives = aim && flight ? givenUp(flight, aim) : null, { near, least, most } = this.exit;
-      overlay.golden = gives !== null && near >= 1 && gives >= least && gives <= most ? 1 : 0;
-      overlay.warns = gives !== null && !overlay.golden && (1 - gives < feel.LEAVES.part || (1 - gives) * flight!.mass < feel.LEAVES.mass) ? 1 : 0;
+      const gives = aim && flight ? this.givenUp(flight, aim) : null, { near, least, most } = this.exit;
+      const isGolden = gives !== null && near >= 1 && gives >= least && gives <= most;
+      if (isGolden && overlay.golden === 0) this.snaps = 1;
+      overlay.golden = isGolden ? 1 + this.snaps : 0;
+      overlay.warns = gives !== null && !isGolden && (1 - gives < feel.LEAVES.part || (1 - gives) * flight!.mass < feel.LEAVES.mass) ? 1 : 0;
       overlay.reached = aim && tip ? Math.min(1, Math.max(0, ((tip.x - scale * from.x) * dx + (tip.y - scale * from.y) * dy) / Math.max(dx * dx + dy * dy, 1e-6))) : Math.min(1, (mood.clock % every) / takes);
     }
+    this.snaps *= 1 - nearer(feel.AIM.snaps, dt);
     overlay.aimed += ((line ? 1 : 0) - overlay.aimed) * nearer(line ? feel.AIM.comes : feel.AIM.goes, dt);
+  }
+
+  /** The part of the jelly that a cut along this line would give up, or null when that goes along the jelly and not across it. */
+  private givenUp({ at, tip }: Flight, { from, to }: { readonly from: Spot; readonly to: Spot }): number | null {
+    const ax = at.x - tip.x, ay = at.y - tip.y, long = Math.hypot(to.x - from.x, to.y - from.y) || 1, side = ax * (from.y - to.y) + ay * (to.x - from.x) > 0 ? 1 : -1, nx = (side * (from.y - to.y)) / long, ny = (side * (to.x - from.x)) / long;
+    if (nx * ax + ny * ay < 0.2 * Math.hypot(ax, ay)) return null;
+    const along = this.stage.spread(nx, ny);
+    return along && shareAt(along, nx * from.x + ny * from.y);
   }
 
   /** The light that the jelly leaves behind, stronger the greater the throw. */
@@ -726,26 +778,6 @@ class Show implements Picture {
       sweet.light += (wanted - sweet.light) * nearer(9, dt);
     }
   }
-}
-
-/** The part of the jelly on the side of the hole up to a place of the line from its tip through its middle, which is 0 at the tip and 1 at the other end. The jelly counts as an egg that is cut across. */
-const partUpTo = (t: number): number => (3 - 2 * t) * t * t;
-/** The place on that line up to which there is such a part. */
-function reachOf(much: number): number {
-  let low = 0, high = 1;
-  for (let i = 0; i < 14; i++) {
-    const middle = (low + high) / 2;
-    if (partUpTo(middle) < much) low = middle;
-    else high = middle;
-  }
-  return low;
-}
-
-/** The part that a cut along this line would give up, or null when that goes along the jelly and not across it. */
-function givenUp({ at, tip }: Pick<Flight, "at" | "tip">, { from, to }: { readonly from: Spot; readonly to: Spot }): number | null {
-  const ax = at.x - tip.x, ay = at.y - tip.y, dx = to.x - from.x, dy = to.y - from.y, turned = ax * dy - ay * dx;
-  if (Math.abs(turned) < 0.2 * Math.hypot(ax, ay) * Math.hypot(dx, dy)) return null;
-  return partUpTo(Math.min(1, Math.max(0, ((from.x - tip.x) * dy - (from.y - tip.y) * dx) / turned / 2)));
 }
 
 /** A cut that is good to begin with: straight through between the end next to the hole and the middle. */

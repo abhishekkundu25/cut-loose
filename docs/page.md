@@ -23,7 +23,9 @@ Each says what to do next. All of them are in `words.ts`, but for those on butto
 | Swipe along the line | From the first launch until the first good cut in this browser. A light runs along that line on the jelly, and the world goes at half its speed |
 | Cut nearer to the hole | After a cut on the wrong side, until the next good one |
 | Throw it through the pearls | Once in a run for 5 seconds, when a cut has left less than 0.62 of a whole jelly, until somebody has eaten once |
-| Wait for gold, then cut | Once in a run for 5 seconds, when the jelly has grown to more than 0.9, until somebody has got away once |
+| Fly 10 laps to escape | Once in a run for 5 seconds, when somebody knows how to eat, until the next hole has come once |
+| Eat more to escape | Once in a run for 5 seconds, when the next hole has come and the jelly is too small to get there, until somebody has got away once |
+| Wait for gold, then cut | The same when it is large enough. Never before the next hole has come, since until then there is no gold |
 | Cut sooner here · Follow it the other way · Take every pearl · Be quicker here | For 3.6 seconds at a new hole that is hungrier, goes the other way round, has fewer pearls, is faster |
 | Catch the comet · Eat the whole string | When there is one for the first time on this device, until it is eaten, but no longer than 6 seconds |
 | Best 7 | Above a run, and golden from the lap on that beats it |
@@ -37,14 +39,14 @@ Each says what to do next. All of them are in `words.ts`, but for those on butto
 | Your best run yet | More laps than ever |
 | 2 laps short of a new best · 2 laps short of your best kiwi | |
 | 0.4 m short of your highest throw · 0.03 s off your closest cut | |
-| 0.6 m short of an escape · One bite too small to escape | A cut that would have set it free if it had given up more, or less |
+| 0.6 m short of an escape · One bite too small to escape | A cut that would have set it free if it had given up more, or less. The second one also when the jelly was one meal short of being large enough at all |
 
 | What to do better | |
 |---|---|
 | Tap, and swipe along the line | There was no cut, and never one before |
 | Tap, and cut nearer to the hole | The last cut was on the wrong side |
-| Tap, and cut in the gold | An escape was nearest |
-| Tap, and cut sooner · eat before you cut · cut off less | The hole got it, too little was left, it flew away with too little |
+| Tap, and cut in the gold | An escape was nearest, and a cut could have done it |
+| Tap, and cut sooner · eat before you cut · cut off less | The hole got it, too little was left or it was never large enough to escape, it flew away with too little |
 
 **Numbers** are no texts. They stand in the hole for 1.3 seconds in place of the laps, where they hide nothing: `0.08 s left` after a cut at the last moment, golden when none was ever closer, and `6.2 m high` for a new highest throw.
 

@@ -3,12 +3,16 @@
  * their unit, such as "0.08 s left", are no texts: they tell how daring somebody was.
  */
 import type { Change, GameEvent, Nearest } from "../contract.ts";
+import { TUNING } from "../rules/tuning.ts";
 
 /** How somebody cuts: with a finger, or with a mouse. */
 export type Hand = "finger" | "mouse";
 
-/** What has to be learned, each until it was done once: to cut, to cut on the right side, to eat, and to get away. */
-export type Lesson = "cut" | "inner" | "eat" | "free";
+/**
+ * What has to be learned, each until it was done once: to cut, to cut on the right side, to eat, to hold on until the next hole
+ * has come, to be large enough by then, and to get away.
+ */
+export type Lesson = "cut" | "inner" | "eat" | "hold" | "grow" | "free";
 
 const tap = (hand: Hand): string => (hand === "finger" ? "Tap" : "Click");
 
@@ -16,7 +20,7 @@ const tap = (hand: Hand): string => (hand === "finger" ? "Tap" : "Click");
 export const toPlay = (hand: Hand): string => `${tap(hand)} to play`;
 
 export const lessonFor = (lesson: Lesson, hand: Hand): string =>
-  ({ cut: `${hand === "finger" ? "Swipe" : "Drag"} along the line`, inner: "Cut nearer to the hole", eat: "Throw it through the pearls", free: "Wait for gold, then cut" })[lesson];
+  ({ cut: `${hand === "finger" ? "Swipe" : "Drag"} along the line`, inner: "Cut nearer to the hole", eat: "Throw it through the pearls", hold: `Fly ${TUNING.escape.laps} laps to escape`, grow: "Eat more to escape", free: "Wait for gold, then cut" })[lesson];
 
 /** What the next hole asks for. */
 export const ARRIVALS: Readonly<Record<Change, string>> = { hungrier: "Cut sooner here", around: "Follow it the other way", fewer: "Take every pearl", faster: "Be quicker here" };
@@ -58,7 +62,7 @@ export function nearTo({ isBest, nearest, flavour }: Ended): string | null {
 const BETTER = { late: "cut sooner", small: "eat before you cut", far: "cut off less" } as const;
 /** What to do in the next run, and how that begins. */
 export function toDo({ missed, why, nearest }: Ended, hand: Hand): string {
-  // The gold shows where a cut gets away.
-  const better = missed ? lessonFor(missed, hand).toLowerCase() : nearest?.what === "escape" || nearest?.what === "size" ? "cut in the gold" : BETTER[why];
+  // The gold shows where a cut gets away. But when none could, since the jelly was never large enough, it has to eat.
+  const nearly = nearest?.what === "escape" || nearest?.what === "size" ? (nearest.gave === undefined ? BETTER.small : "cut in the gold") : null, better = missed ? lessonFor(missed, hand).toLowerCase() : (nearly ?? BETTER[why]);
   return `${tap(hand)}, and ${better}`;
 }

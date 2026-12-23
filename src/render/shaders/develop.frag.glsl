@@ -11,6 +11,7 @@ uniform int uTint; // which colour it has
 uniform vec3 uFar; // the next hole: where it is, and how far it reaches
 uniform int uFarTint;
 uniform float uCalls; // 0 to 1: how strongly that shines, because one can get there now
+uniform vec3 uComes; // how near that has come, 0 to 1, the light of the moment in which it is there, and in how many laps it comes
 uniform float uPoint;
 uniform float uFlare; // how much brighter than usual the rim is
 uniform float uDanger; // 0 to 1: how near the end is
@@ -69,13 +70,20 @@ vec3 rimAt(float x, float turn, int tint) {
 void farHole(inout vec3 c, vec2 p, float cover) {
   vec2 q = p - uFar.xy;
   float r = length(q), rim = uFar.z;
-  if (rim <= 0.0 || r > max(8.0 * rim, 1.6) || cover <= 0.0) return;
+  if (rim <= 0.0 || r > max(8.0 * rim, 1.9) || cover <= 0.0) return;
   float out2 = (r - rim) / uPoint, edge = smoothstep(-0.7, 0.7, out2), x = max(out2, 0.0);
   vec4 disc = r < 7.6 * rim ? discAt(q * uRim / rim, uFarTint, false) : vec4(0.0);
   // Its light is thinner so far away, but for the moment in which it calls.
   vec3 seen = c * edge * (1.0 - disc.a) + developed(disc.rgb * (0.9 + 1.2 * uCalls)).rgb + edge * rimAt(1.6 * x, atan(q.y, q.x), uFarTint) * 0.8;
   float turn = atan(q.y, q.x) + 0.12 * uClock, rays = 0.55 + 0.45 * cos(6.0 * turn) * cos(3.0 * turn + 1.0);
   seen += edge * uCalls * vec3(1.0, 0.80, 0.42) * (0.75 * exp(-x * uPoint / (1.6 * rim)) + 0.55 * rays * exp(-x * uPoint / (3.6 * rim)));
+  // One mark around it for each lap until it is near enough. Those that are done shine, and at the end they are one ring.
+  const vec3 GOLD = vec3(1.0, 0.82, 0.44);
+  float dial = 3.0 * rim + 0.24, place = fract(atan(q.x, q.y) / 6.2831853) * uComes.z, which = floor(place), at = (which + 0.5) / uComes.z * 6.2831853, done = clamp(uComes.x * uComes.z - which, 0.0, 1.0);
+  float d = length(q - dial * vec2(sin(at), cos(at))) / uPoint, size = mix(0.65, 1.0, done) * clamp(0.036 / uPoint, 2.3, 5.0), off = (r - dial) / uPoint, isHere = step(1.0, uComes.x);
+  seen += (1.0 - isHere) * mix(vec3(0.44, 0.52, 0.72), GOLD, done) * (exp(-pow(d / size, 4.0)) + 0.35 * done * exp(-0.17 * d * d / size));
+  float wide = (r - dial * (1.0 + 1.5 * (1.0 - uComes.y))) / uPoint;
+  seen += GOLD * (isHere * (0.34 + 0.5 * uCalls) * exp(-0.5 * off * off) + uComes.y * uComes.y * (exp(-0.10 * wide * wide) + 0.35 * exp(-0.006 * wide * wide)));
   c = mix(c, seen, cover);
 }
 

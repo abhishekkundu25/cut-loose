@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { ARRIVALS, GUESTS, lessonFor, nearTo, toBeat, toDo, toPlay, type Ended, type Hand, type Lesson } from "./words.ts";
 
 const HANDS: readonly Hand[] = ["finger", "mouse"], END: Ended = { missed: null, why: "late", isBest: false, nearest: null, flavour: "kiwi" };
-const doing = [...HANDS.flatMap((hand) => [toPlay(hand), ...(["cut", "inner", "eat", "free"] as Lesson[]).map((lesson) => lessonFor(lesson, hand)), ...(["late", "small", "far"] as const).flatMap((why) => ([null, "cut", "inner"] as const).map((missed) => toDo({ ...END, why, missed }, hand)))]), ...Object.values(ARRIVALS), ...Object.values(GUESTS)];
+const doing = [...HANDS.flatMap((hand) => [toPlay(hand), ...(["cut", "inner", "eat", "hold", "grow", "free"] as Lesson[]).map((lesson) => lessonFor(lesson, hand)), ...(["late", "small", "far"] as const).flatMap((why) => ([null, "cut", "inner"] as const).map((missed) => toDo({ ...END, why, missed }, hand)))]), ...Object.values(ARRIVALS), ...Object.values(GUESTS)];
 
 describe("the texts", () => {
   it("say what to do, in a few words", () => {
     for (const text of doing) {
-      expect(text).toMatch(/^(Tap|Click|Swipe|Drag|Cut|Throw|Wait|Follow|Take|Be|Catch|Eat)\b/);
+      expect(text).toMatch(/^(Tap|Click|Swipe|Drag|Cut|Throw|Wait|Follow|Take|Be|Catch|Eat|Fly)\b/);
       expect(text.split(" ").length).toBeLessThanOrEqual(7);
     }
   });
@@ -37,7 +37,10 @@ describe("the texts", () => {
     expect(toDo({ ...END, missed: "inner" }, "mouse")).toBe("Click, and cut nearer to the hole");
   });
 
-  it("send somebody who nearly got away to the gold", () => {
-    expect(toDo({ ...END, nearest: { what: "escape", got: 8, goal: 9 } }, "finger")).toBe("Tap, and cut in the gold");
+  it("send somebody who nearly got away to the gold, and somebody who was never large enough to the pearls", () => {
+    expect(toDo({ ...END, nearest: { what: "escape", got: 8, goal: 9, gave: 0.4, needs: 0.5 } }, "finger")).toBe("Tap, and cut in the gold");
+    expect(toDo({ ...END, nearest: { what: "size", got: 0.36, goal: 0.4, gave: 0.65, needs: 0.5 } }, "finger")).toBe("Tap, and cut in the gold");
+    const never: Ended = { ...END, nearest: { what: "size", got: 0.8, goal: 0.95 } };
+    expect([nearTo(never), toDo(never, "finger")]).toEqual(["One bite too small to escape", "Tap, and eat before you cut"]);
   });
 });
