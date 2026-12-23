@@ -7,7 +7,7 @@ Spec: [../../specs/2-game.md](../../specs/2-game.md)
 | 01 | [Sound and music, by Astra](01-sound.md) | none | `src/sound/`, `docs/sound.md` | done, 7a1dd85 |
 | 02 | [A picture one cannot look away from](02-picture.md) | none | `src/render/`, `src/picture/`, `src/page/`, `src/main.ts`, `index.html`, `docs/picture.md` | done, a262d7f |
 | 03 | [A run that leads somewhere](03-rules.md) | phase 1 | `src/rules/`, `src/world/`, `flat.html`, `docs/rules.md`, `docs/world.md` | running |
-| 04 | [The page of the game](04-page.md) | 03 for its events | `src/page/`, `src/picture/`, `src/render/`, `src/main.ts`, `index.html`, `public/`, `docs/page.md`, `docs/picture.md` | running |
+| 04 | [The page of the game](04-page.md) | 03 for its events | `src/page/`, `src/picture/`, `src/render/`, `src/main.ts`, `index.html`, `public/`, `docs/page.md`, `docs/picture.md` | done, 134caa1 |
 | 06 | Sounds of the escape, records and the next hole, by Astra | contract of 03 (6ebe779) | `src/sound/`, `docs/sound.md` | done, eec202e |
 | 05 | Fresh eyes, second round, speed, clean-up | 04 | all | waiting |
 
