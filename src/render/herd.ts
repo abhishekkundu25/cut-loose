@@ -1,12 +1,13 @@
 import * as THREE from "three";
-import { jellyGeometry } from "./jellyGeometry";
 
 /** The buffers of one jelly. Those of the herd are copies. */
 interface Member {
   position: Float32Array;
   normal: Float32Array;
   rest: Float32Array;
+  /** 4 times the number of the flavour, and the kind of the surface. */
   code: Float32Array;
+  /** How much light is left in it, 0 to 1. */
   life: Float32Array;
   indices: Uint32Array;
 }
@@ -157,8 +158,12 @@ function gapFor(length: number, taken: [number, number][], most: number): number
 }
 
 function emptyGeometry(vertices: number, indices: number): THREE.BufferGeometry {
-  const floats = (size: number) => new Float32Array(size * vertices);
-  return jellyGeometry(floats(3), floats(3), floats(3), floats(1), floats(1), new Uint32Array(indices));
+  const geometry = new THREE.BufferGeometry(), numbers = (size: number) => new THREE.BufferAttribute(new Float32Array(size * vertices), size);
+  // What changes while a jelly is there, and what does not.
+  for (const [name, size] of [["position", 3], ["normal", 3], ["life", 1]] as const) geometry.setAttribute(name, numbers(size).setUsage(THREE.DynamicDrawUsage));
+  for (const [name, size] of [["rest", 3], ["code", 1]] as const) geometry.setAttribute(name, numbers(size));
+  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
+  return geometry;
 }
 
 function write(attribute: THREE.BufferAttribute, from: Float32Array, at: number): void {
