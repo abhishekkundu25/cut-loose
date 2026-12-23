@@ -100,6 +100,8 @@ export interface World {
   readonly hole: Hole;
   /** Null while nothing flies. */
   readonly flight: Flight | null;
+  /** The straight cut that would be made if the blade went on like this, from side to side of the jelly. Null while there is none. */
+  readonly aim?: { readonly from: Spot; readonly to: Spot } | null;
   do(command: Command): void;
   stroke(phase: "start" | "move" | "end", at: Spot): void;
   /** `dt` is real time. Returns what happened. */
