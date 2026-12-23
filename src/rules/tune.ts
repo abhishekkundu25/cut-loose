@@ -20,6 +20,7 @@ export interface Job {
 /** Ways to play. Of each kind the best one counts, so that nobody can say that it was only played badly. */
 export const WAYS: Record<string, readonly Nerve[]> = {
   dares: [0.35, 0.2].flatMap((at) => [0.3, 0.4].map((small) => ({ by: "gap", at, takes: 0.3, small }) as const)),
+  "goes for the way out": [0.1, 0.05, 0].map((free) => ({ by: "gap", at: 0.2, takes: 0.3, small: 0.4, free })),
   "looks at the stretch": [1.5, 1.65, 1.8].map((at) => ({ by: "stretch", at, takes: 0.32, small: 0.38 })),
   early: [[0.35, 0.4], [0.42, 0.45]].map(([takes, small]) => ({ by: "stretch", at: 1.25, takes: takes!, small: small! })),
   "last moment": [0.3, 0.4].map((takes) => ({ by: "gap", at: -0.05, takes })),
@@ -73,12 +74,12 @@ export const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0)
 export const at = (list: readonly number[], share: number): number => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(share * list.length))] ?? NaN;
 /** By how much a mean may be off, for two of three times. */
 export const error = (list: readonly number[]) => Math.sqrt(mean(list.map((a) => (a - mean(list)) ** 2)) / Math.max(1, list.length - 1));
-export const tell = ({ by, at, takes, small = takes }: Nerve) => `${by} ${at}, ${100 * takes}${small === takes ? "" : `-${100 * small}`}%`;
+export const tell = ({ by, at, takes, small = takes, free }: Nerve) => `${by} ${at}${free === undefined ? "" : ` or ${free}`}, ${100 * takes}${small === takes ? "" : `-${100 * small}`}%`;
 
 export function describe(name: string, how: string, reports: readonly Report[], than: number): string {
   const laps = reports.map(({ laps }) => laps), cuts = reports.flatMap(({ cuts }) => cuts), ends = (why: Report["why"]) => Math.round((100 * reports.filter((run) => run.why === why).length) / reports.length);
   return [
-    name.padEnd(18), how.padEnd(18), `${mean(laps).toFixed(1).padStart(5)} ± ${error(laps).toFixed(1)} laps`, (mean(laps) / than).toFixed(2), `(${[0.1, 0.5, 0.9].map((share) => at(laps, share).toFixed(0)).join(" / ")})`.padEnd(15), `${mean(reports.map(({ lasts }) => lasts)).toFixed(0).padStart(3)} s`,
+    name.padEnd(21), how.padEnd(20), `${mean(laps).toFixed(1).padStart(5)} ± ${error(laps).toFixed(1)} laps`, (mean(laps) / than).toFixed(2), `(${[0.1, 0.5, 0.9].map((share) => at(laps, share).toFixed(0)).join(" / ")})`.padEnd(15), `${mean(reports.map(({ lasts }) => lasts)).toFixed(0).padStart(3)} s`,
     `cuts ${mean(reports.map(({ cuts }) => cuts.length)).toFixed(1).padStart(4)}`, `every ${[0.1, 0.5, 0.9].map((share) => at(cuts.map(({ after }) => after), share).toFixed(1)).join(" / ")} s`, `high ${[0.5, 0.9].map((share) => at(cuts.map(({ high }) => high), share).toFixed(1)).join(" / ")}`,
     `mass ${mean(reports.map(({ mass }) => mass)).toFixed(2)}`, `free ${((100 * reports.filter(({ holes }) => holes > 0).length) / reports.length).toFixed(0)}% ${mean(reports.map(({ holes }) => holes)).toFixed(2)}`, `away ${(100 * mean(reports.map(({ away, lasts }) => away / lasts))).toFixed(0)}%`, `late ${ends("late")} small ${ends("small")} far ${ends("far")}${ends("time") ? ` NO END ${ends("time")}` : ""}`,
   ].join("  ");
