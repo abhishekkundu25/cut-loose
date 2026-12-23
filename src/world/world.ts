@@ -121,7 +121,7 @@ export class JellyWorld implements World {
         this.morsels.clear();
         return this.drop();
       case "morsel":
-        return this.morsels.add(command.id, command.at, command.speed, command.mass, this.jelly?.piece.flavour ?? FLAVOURS[0]!);
+        return this.morsels.add(command.id, command.at, command.speed, command.mass, command.stays ?? false, this.jelly?.piece.flavour ?? FLAVOURS[0]!);
     }
   }
 

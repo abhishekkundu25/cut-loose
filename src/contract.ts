@@ -30,8 +30,8 @@ export type Command =
   /** A jelly comes into a round orbit at this distance, in place of what was there. `mass` is 1 for a whole one. */
   | { readonly kind: "launch"; readonly distance: number; readonly mass: number; readonly flavour: string; readonly clockwise: boolean }
   | { readonly kind: "hole"; readonly hole: Hole; readonly over: number }
-  /** A small jelly to eat, on an orbit of its own. What touches it melts into the jelly. */
-  | { readonly kind: "morsel"; readonly id: MorselId; readonly at: Spot; readonly speed: Spot; readonly mass: number }
+  /** A small jelly to eat, on an orbit of its own. What touches it melts into the jelly. One that `stays` is not slowed down by the gas, so it circles where it is until somebody eats it. */
+  | { readonly kind: "morsel"; readonly id: MorselId; readonly at: Spot; readonly speed: Spot; readonly mass: number; readonly stays?: boolean }
   /** How fast time runs, reached in `over` seconds. */
   | { readonly kind: "time"; readonly pace: number; readonly over: number }
   | { readonly kind: "clear" };

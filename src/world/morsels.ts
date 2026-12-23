@@ -12,6 +12,8 @@ export interface Morsel {
   readonly speed: { x: number; y: number };
   readonly mass: number;
   readonly radius: number;
+  /** The gas does not slow it down. */
+  readonly stays: boolean;
 }
 
 interface Shown extends Morsel {
@@ -30,9 +32,9 @@ export class Morsels {
 
   constructor(private readonly scene: Pick<Stage, "addBody" | "updateBody" | "removeBody">) {}
 
-  add(id: MorselId, at: Spot, speed: Spot, mass: number, flavour: Flavour): void {
+  add(id: MorselId, at: Spot, speed: Spot, mass: number, stays: boolean, flavour: Flavour): void {
     this.remove(id);
-    const shape = smallBall(), { rest, restNormal } = shape.surface, one: Shown = { id, at: { ...at }, speed: { ...speed }, mass, radius: JELLY.radius * Math.cbrt(mass), surface: { position: new Float32Array(rest.length), normal: restNormal.slice() } };
+    const shape = smallBall(), { rest, restNormal } = shape.surface, one: Shown = { id, at: { ...at }, speed: { ...speed }, mass, radius: JELLY.radius * Math.cbrt(mass), stays, surface: { position: new Float32Array(rest.length), normal: restNormal.slice() } };
     this.all.set(id, one);
     this.place(one);
     this.scene.addBody(numberOf(id), shape, one.surface, { flavour });
@@ -46,10 +48,10 @@ export class Morsels {
     for (const id of [...this.all.keys()]) this.remove(id);
   }
 
-  /** They fly on, by the same pull and through the same gas as everything. What the hole gets is gone. */
+  /** They fly on, by the same pull as everything, and through the same gas unless they stay. What the hole gets is gone. */
   step(dt: number, { pull, rim, drain, thins = 0 }: Hole): void {
     for (const one of [...this.all.values()]) {
-      const { at, speed } = one, x = at.x + (dt / 2) * speed.x, y = at.y + (dt / 2) * speed.y, far = Math.hypot(x, y), keeps = 1 - (dt * drain) / far ** thins, force = (dt * pull) / far ** 3;
+      const { at, speed, stays } = one, x = at.x + (dt / 2) * speed.x, y = at.y + (dt / 2) * speed.y, far = Math.hypot(x, y), keeps = stays ? 1 : 1 - (dt * drain) / far ** thins, force = (dt * pull) / far ** 3;
       speed.x = keeps * (speed.x - force * x);
       speed.y = keeps * (speed.y - force * y);
       at.x = x + (dt / 2) * speed.x;

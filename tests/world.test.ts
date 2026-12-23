@@ -382,9 +382,9 @@ describe("a cut", () => {
 
 describe("something to eat", () => {
   /** On a round orbit of its own, the same way round as the jelly: so far from the hole, and so many radians ahead of the top. */
-  const serve = (world: JellyWorld, id: number, r: number, ahead: number, mass: number) => {
+  const serve = (world: JellyWorld, id: number, r: number, ahead: number, mass: number, stays = false) => {
     const angle = Math.PI / 2 + ahead, v = Math.sqrt(world.hole.pull / r);
-    world.do({ kind: "morsel", id, at: { x: r * Math.cos(angle), y: r * Math.sin(angle) }, speed: { x: -v * Math.sin(angle), y: v * Math.cos(angle) }, mass });
+    world.do({ kind: "morsel", id, at: { x: r * Math.cos(angle), y: r * Math.sin(angle) }, speed: { x: -v * Math.sin(angle), y: v * Math.cos(angle) }, mass, ...(stays && { stays }) });
   };
   const middle = ({ position: p }: DeformedSurface): Spot => {
     let x = 0, y = 0;
@@ -410,6 +410,19 @@ describe("something to eat", () => {
     expect(scene.bodies.size).toBe(before);
     world.do({ kind: "clear" });
     expect(scene.bodies.size).toBe(0);
+  });
+
+  test("sinks through the gas as jelly does, unless it is told to stay", () => {
+    const { world, scene } = launch(), own = new Set(scene.bodies.keys());
+    serve(world, 0, 3.6, 2, 0.1);
+    serve(world, 1, 3.6, 4, 0.1, true);
+    const [sinks, stays] = [...scene.bodies.entries()].filter(([id]) => !own.has(id)).map(([, { surface }]) => () => far(middle(surface))) as [() => number, () => number];
+    run(world, 8);
+    // The gas brings a round orbit nearer by twice what it takes from the speed.
+    const { drain, thins = 0 } = HOLE;
+    expect(sinks()).toBeCloseTo((3.6 ** thins - 2 * thins * drain * 8) ** (1 / thins), 1);
+    expect(sinks()).toBeLessThan(3.5);
+    expect(stays()).toBeCloseTo(3.6, 2);
   });
 
   test("melts into the jelly that touches it: mass, momentum and turning around the hole stay what they were, and it is a round one again", () => {
