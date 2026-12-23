@@ -4,6 +4,7 @@
  * in real jelly. `node scripts/rules-fit.mjs` brings it to that.
  */
 import type { Flight, GameEvent, Hole, MorselId, Spot, World } from "../contract.ts";
+import { HOLE } from "../world/feel.ts";
 
 /** What the jelly is made of. */
 export interface Stuff {
@@ -15,8 +16,7 @@ export interface Stuff {
   readonly damping: number;
 }
 /** As the jelly of the real world is at the moment. */
-export const STUFF: Stuff = { size: 0.47, firm: 2.3, damping: 7 };
-export const HOLE: Hole = { rim: 0.75, pull: 36, drain: 0.245, thins: 2.5 };
+export const STUFF: Stuff = { size: 0.44, firm: 2.4, damping: 8 };
 
 /** A piece of jelly, to be drawn: two numbers for each point, and pairs of points that hold each other. */
 export interface Lump {
@@ -62,7 +62,7 @@ const NEAR = 0.05, ENOUGH = 0.6;
 /** When less than this stays outside, it was the far end that was cut off. */
 const LEAST_KEPT = 0.25;
 /** As in the real world: what is inside of the rim sinks this fast, what hangs on it loses its way, and after so long nothing can be saved. */
-const SINK = 5, REEL = 10, HELD = 0.15;
+const SINK = 7, REEL = 14, HELD = 0.15;
 
 export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
   let time = 0, pace = 1, goal = 1, change = 0, events: GameEvent[] = [];
@@ -214,11 +214,16 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
    * What the jelly touches melts into it, with its speed, and makes it round again. If it only swelled, it would get shorter
    * from cut to cut and thicker towards the eye, and nothing would throw it any more. More than a whole one it never gets.
    */
-  function eat(): void {
+  function eat(one: Lump): void {
+    const { x: cx, y: cy } = middle(one.x);
+    let reach = 0;
+    for (let i = 0; i < one.x.length; i += 2) reach = Math.max(reach, (one.x[i]! - cx) ** 2 + (one.x[i + 1]! - cy) ** 2);
+    reach = Math.sqrt(reach) + one.skin;
     morsels = morsels.filter(({ id, at, speed, mass: more, size }) => {
-      if (!jelly || !touches(jelly, at.x, at.y, size)) return true;
+      // Most of them are far away.
+      if (!jelly || (at.x - cx) ** 2 + (at.y - cy) ** 2 > (reach + size) ** 2 || !touches(jelly, at.x, at.y, size)) return true;
       const whole = Math.min(1, mass + more), was = middle(jelly.v), dx = (more * (speed.x - was.x)) / whole, dy = (more * (speed.y - was.y)) / whole;
-      jelly = rounded(jelly, stuff.size * Math.cbrt(whole));
+      jelly = rounded(jelly, stuff.size * Math.cbrt(whole), mass / whole);
       jelly.v.forEach((_, i, v) => (v[i]! += i % 2 ? dy : dx));
       mass = whole;
       ghost = ghostOf(jelly);
@@ -233,7 +238,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     if (morsels.length > 0) {
       for (const one of morsels) float(one, hole, dt);
       morsels = morsels.filter(({ at }) => far(at) > hole.rim);
-      if (jelly) eat();
+      if (jelly) eat(jelly);
     }
     tails = tails.filter((one) => {
       const isNew = one.held === 0;
@@ -363,25 +368,29 @@ function roundOne(size: number): Pick<Lump, "home" | "links" | "rest" | "skin"> 
   return { home: Float64Array.from(points), links: Uint16Array.from(links), rest: new Float64Array(links.length / 2).fill(wide), skin: wide / 2 };
 }
 
-/** A round one in the place of what is left of another, drawn out and turning in the same way. */
-function rounded({ x, v, home, held }: Lump, size: number): Lump {
+/**
+ * A round one in the place of what is left of another, and drawn out in the same way. What came to it, all but the part
+ * `share`, did not turn, so it turns more slowly than before.
+ */
+function rounded({ x, v, home, held }: Lump, size: number, share: number): Lump {
   const ball = roundOne(size), { x: hx, y: hy } = middle(home);
   let aa = 0, ab = 0, bb = 0;
   for (let i = 0; i < home.length; i += 2) {
     const a = home[i]! - hx, b = home[i + 1]! - hy;
     aa += a * a, ab += a * b, bb += b * b;
   }
-  /** The straight map from the shape at rest that fits all of its points best. */
-  const placed = (list: Float64Array): Float64Array => {
+  const wide = (list: Float64Array) => list.reduce((sum, a) => sum + a * a, 0) / list.length, slower = Math.min(1, (share * (aa + bb)) / home.length / wide(ball.home));
+  /** The straight map from the shape at rest that fits all of its points best, and `much` of it. */
+  const placed = (list: Float64Array, much: number): Float64Array => {
     const { x: cx, y: cy } = middle(list), all = aa * bb - ab * ab || 1, m = [0, 0, 0, 0];
     for (let i = 0; i < home.length; i++) {
       const k = i - (i % 2), a = home[k]! - hx, b = home[k + 1]! - hy, off = list[i]! - (i % 2 ? cy : cx), row = 2 * (i % 2);
-      m[row]! += (off * (a * bb - b * ab)) / all;
-      m[row + 1]! += (off * (b * aa - a * ab)) / all;
+      m[row]! += (much * off * (a * bb - b * ab)) / all;
+      m[row + 1]! += (much * off * (b * aa - a * ab)) / all;
     }
     return ball.home.map((_, i, h) => (i % 2 ? cy + m[2]! * h[i - 1]! + m[3]! * h[i]! : cx + m[0]! * h[i]! + m[1]! * h[i + 1]!));
   };
-  return { ...ball, x: placed(x), v: placed(v), held };
+  return { ...ball, x: placed(x, 1), v: placed(v, slower), held };
 }
 
 /** The points for which `takes` is true, with the links between them. */

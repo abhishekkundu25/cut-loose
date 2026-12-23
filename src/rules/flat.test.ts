@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { GameEvent, Hole, Spot } from "../contract.ts";
-import { createFlatWorld, HOLE, STUFF, type FlatWorld, type Stuff } from "./flat.ts";
+import { HOLE } from "../world/feel.ts";
+import { createFlatWorld, STUFF, type FlatWorld, type Stuff } from "./flat.ts";
 
 const FRAME = 1 / 60, CALM: Hole = { ...HOLE, drain: 0 };
 /** Hard as wood, so that nothing but the cut moves its middle. */
@@ -166,7 +167,7 @@ test("what nobody eats goes on around the hole", () => {
   run(world, 3);
   const { at } = world.morsels[0]!;
   expect(far(at)).toBeCloseTo(4, 2);
-  expect(at.x).toBeGreaterThan(2);
+  expect(at.x).toBeCloseTo(4 * Math.sin(3 * Math.sqrt(HOLE.pull / 64)), 1);
   world.do({ kind: "clear" });
   expect(world.morsels).toEqual([]);
 });
