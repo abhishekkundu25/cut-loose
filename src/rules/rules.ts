@@ -42,7 +42,7 @@ type Way = Readonly<Pick<Of<"escape">, "least" | "most">>;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
-  const memory = createMemory(keep), { enough, edge, leaves, from } = tuning.escape;
+  const memory = createMemory(keep), { enough, edge, leaves, from, give } = tuning.escape;
   let phase: "off" | "flying" | "escaped" | "over" = "off", half: Spot = { x: 1, y: 1 }, dice: Random = random(0), commands: Command[] = [], events: GameEvent[] = [];
   /** The world still tells of the last jelly in the step in which it gets the commands for a new one. */
   let isFresh = false;
@@ -116,8 +116,9 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
       events.push({ kind: "close", seconds, at });
       count({ late: Math.min(tally.late ?? Infinity, seconds) });
     }
-    // What was promised holds, also if the throw falls short by a little.
-    if (comes === 1 && mass >= enough && (high >= edge || (promise && tail >= promise.least))) return escape(event);
+    // What was promised holds, also if the throw falls short by a little or a little too much was given up.
+    const isEnough = mass >= enough || (promise !== null && tail <= promise.most + give), isFar = high >= edge || (promise !== null && tail >= promise.least);
+    if (comes === 1 && isEnough && isFar) return escape(event);
     if (promise) tries.push({ high, mass, gave: tail, needs: promise.least });
     if (mass < tuning.least) end("small");
   }

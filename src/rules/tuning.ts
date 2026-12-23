@@ -47,6 +47,8 @@ export const TUNING = {
      * way would not be open for as long as somebody needs to see it and cut.
      */
     enough: 0.4, from: 0.95,
+    /** A cut that was promised to get away may give up so much more of the jelly than was said, since that falls on while the blade is in it. */
+    give: 0.03,
     /** Real seconds from the cut until it is at the next hole, and how large it is by then at least. */
     leaves: 3.4, heals: 1,
   },

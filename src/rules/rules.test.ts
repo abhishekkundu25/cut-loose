@@ -147,8 +147,18 @@ describe("the escape", () => {
     }
   });
 
+  it("forgives a cut that gave up a little more than was said, but only where it was said", () => {
+    const { most } = told(begin().rules, flying(2, { ...large, free: 0.42 })), more = cut({ tail: most + 0.02, mass: enough - 0.02, high: 20 }), escapes = (free: number) => {
+      const { rules } = begin();
+      told(rules, flying(2, { ...large, free }));
+      return events(rules.step(FRAME, [more], flying(2)).events, "escaped").length;
+    };
+    expect(escapes(0.42)).toBe(1);
+    expect(escapes(1)).toBe(0);
+  });
+
   it("does not happen when too little is left, or when the throw is too weak", () => {
-    for (const happened of [cut({ tail: 0.6, mass: enough - 0.05, high: 20 }), cut({ tail: 0.35, mass: 0.65, high: edge - 2 })]) {
+    for (const happened of [cut({ tail: 1 - enough + 0.05, mass: enough - 0.05, high: 20 }), cut({ tail: 0.35, mass: 0.65, high: edge - 2 })]) {
       const { rules } = begin();
       told(rules, flying(2, { ...large, free: 0.42 }));
       expect(events(rules.step(FRAME, [happened], flying(2)).events, "escaped")).toEqual([]);
@@ -396,9 +406,9 @@ describe("the end tells what was nearest, with true numbers", () => {
   it("one that would have got away with a little more left", () => {
     const { rules } = begin(createRules(memory()));
     rules.step(FRAME, [], flying(2, { mass: 1, gap: 0.05, stretch: 2, laps: TUNING.escape.laps, free: 0.42 }));
-    rules.step(FRAME, [cut({ tail: 0.5, mass: enough - 0.05, high: 14 })], flying(2));
+    rules.step(FRAME, [cut({ tail: 0.65, mass: enough - 0.05, high: 14 })], flying(2));
     const [over] = events(rules.step(FRAME, [swallowed(0.8)], null).events, "run");
-    expect(over!.nearest).toEqual({ what: "size", got: enough - 0.05, goal: enough, gave: 0.5, needs: 0.42 });
+    expect(over!.nearest).toEqual({ what: "size", got: enough - 0.05, goal: enough, gave: 0.65, needs: 0.42 });
   });
 
   it("a jelly that was one bite too small to try, but not one that was two bites away", () => {
