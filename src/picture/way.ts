@@ -13,9 +13,10 @@ const been = new Float32Array(2 * STEPS);
  * point, since the hole pulls harder on a jelly that is drawn out. So the point sets off so much slower that it turns there.
  *
  * Writes x and y of `out.length / 2` places, the first one where the jelly is. Returns how many: fewer when it gets farther
- * than `most` metres from the hole, and none when it falls in.
+ * than `most` metres from the hole, and none when it does not come out of it.
  */
 export function wayOut(hole: Hole, at: Spot, speed: Spot, high: number, most: number, out: Float32Array): number {
+  if (high <= Math.hypot(at.x, at.y)) return 0;
   let slow = SLOWEST, fast = FASTEST;
   for (let i = 0; i < HALVES; i++) {
     const middle = (slow + fast) / 2;

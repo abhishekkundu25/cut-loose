@@ -81,7 +81,7 @@ const measure = (seconds) => new Promise((done) => {
 
 const browser = option("--browser", "chrome") === "webkit" ? await webkit.launch() : await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
 try {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: ratio });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: ratio, hasTouch: width < 600 });
   page.on("pageerror", (error) => console.log("error:", error.stack));
   page.on("console", (message) => ["error", "warning"].includes(message.type()) && console.log(message.text().slice(0, 1500)));
   await page.goto(`http://localhost:${port}/?driven${args.includes("--flat") ? "&flat" : ""}`);
