@@ -5,7 +5,7 @@ import type { Phase } from "./flow.ts";
 import { Hud } from "./hud.ts";
 import { Shelf } from "./shelf.ts";
 import type { Teacher } from "./teacher.ts";
-import { ARRIVALS, lessonFor, nearTo, toDo, toPlay, type Hand } from "./words.ts";
+import { ARRIVALS, GUESTS, lessonFor, nearTo, toDo, toPlay, type Hand } from "./words.ts";
 import "./page.css";
 
 export interface PageHooks {
@@ -15,7 +15,7 @@ export interface PageHooks {
   menu(): void;
 }
 
-/** Milliseconds for which one reads what a new hole asks for. */
+/** Milliseconds for which one reads what a new hole asks for, or what has never been there. */
 const READS = 3600;
 /** Somebody who has not played as often as this has enough to learn without a run of the day. */
 const SEASONED = 3;
@@ -73,8 +73,9 @@ export class Page {
     this.hud.hear(events, this.memory);
     const now = performance.now();
     for (const event of events) {
-      if (event.kind === "arrived") {
-        this.say(null, ARRIVALS[event.change]);
+      const news = event.kind === "arrived" ? ARRIVALS[event.change] : event.kind === "guest" && event.isNew ? GUESTS[event.what] : null;
+      if (news) {
+        this.say(null, news);
         this.until = now + READS;
       } else if (event.kind === "run") {
         this.until = 0;

@@ -21,6 +21,9 @@ export const lessonFor = (lesson: Lesson, hand: Hand): string =>
 /** What the next hole asks for. */
 export const ARRIVALS: Readonly<Record<Change, string>> = { hungrier: "Cut sooner here", around: "Follow it the other way", fewer: "Take every pearl", faster: "Be quicker here" };
 
+/** What is there for the first time. */
+export const GUESTS: Readonly<Record<Extract<GameEvent, { kind: "guest" }>["what"], string>> = { comet: "Catch the comet", pearl: "Catch the white pearl" };
+
 /** What a run was, as far as it tells what to do better. */
 export interface Ended {
   /** What about cutting was not done, if anything. */

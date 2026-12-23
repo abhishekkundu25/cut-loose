@@ -1,11 +1,14 @@
 in vec2 vAt;
 flat in vec3 vLight;
+flat in int vWhat;
 out vec4 outColor;
 uniform sampler2D uPicture; // its alpha tells where there is jelly
 uniform vec2 uScreen; // in pixels
 void main() {
-  const vec3 GOLD = vec3(1.0, 0.73, 0.24), PALE = vec3(1.0, 0.97, 0.86), AMBER = vec3(0.80, 0.42, 0.06);
-  float d = length(vAt), pixel = 1.0 / max(vLight.z, 1.0), size = max(0.34, 4.2 * pixel), x = d / size;
+  // Gold, but a comet is of ice, and a white pearl shimmers.
+  vec3 GOLD = vWhat == 1 ? vec3(0.36, 0.78, 1.0) : vWhat == 2 ? mix(vec3(1.0, 0.80, 0.90), vec3(0.76, 0.96, 0.94), 0.5 + 0.5 * sin(5.0 * vAt.x + 3.0 * vAt.y)) : vec3(1.0, 0.73, 0.24);
+  vec3 PALE = vWhat == 0 ? vec3(1.0, 0.97, 0.86) : vec3(0.97, 1.0, 1.0), AMBER = vWhat == 1 ? vec3(0.06, 0.34, 0.78) : vWhat == 2 ? vec3(0.62, 0.56, 0.80) : vec3(0.80, 0.42, 0.06);
+  float d = length(vAt), pixel = 1.0 / max(vLight.z, 1.0), size = max(vWhat == 2 ? 0.46 : 0.34, 4.2 * pixel), x = d / size;
   // As far as it can be touched there is a breath of light, and around it a dark hair, or it would be lost on the disc.
   vec4 sum = vec4(GOLD * 0.85 * exp(-2.8 * d) * smoothstep(1.45, 0.5, d), 0.0);
   sum = mix(sum, vec4(0.05, 0.02, 0.0, 1.0), 0.62 * exp(-pow((d - size - pixel) / (1.3 * pixel + 0.02), 2.0)));

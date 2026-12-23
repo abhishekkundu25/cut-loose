@@ -129,6 +129,8 @@ export interface Sweet {
   readonly reach: number;
   /** 1 as usual, less when the jelly does not get there, and more when it is on its way to it. */
   light: number;
+  /** 0 is a pearl of sugar, 1 a comet, 2 a white pearl. */
+  what: 0 | 1 | 2;
 }
 interface Shown extends Sweet {
   readonly at: { x: number; y: number };
@@ -394,12 +396,12 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     for (const [id, one] of sweets) {
       if (count === SWEETS) break;
       one.age += dt;
-      const { position, at, light } = one, many = position.length / 3;
+      const { position, at, light, what } = one, many = position.length / 3;
       (at.x = 0), (at.y = 0);
       for (let i = 0; i < position.length; i += 3) (at.x += position[i]! / many), (at.y += position[i + 1]! / many);
       // Far out the picture is drawn together, and there one could seem to touch what is still far away. So next to the jelly each has its true distance from that.
       const own = domeAt(at, half), dx = at.x - mine.x, dy = at.y - mine.y, near = bodies.size ? THREE.MathUtils.smoothstep(NEAR.from - Math.hypot(dx, dy), 0, NEAR.from - NEAR.to) : 0, mix = (a: number, b: number) => a + near * (b - a);
-      eaten.set([hole.x + large * mix(own * at.x, mineScale * (mine.x + dx)), hole.y + large * mix(own * at.y, mineScale * (mine.y + dy)), large * mix(own, mineScale) * one.reach * Math.min(1, one.age / COMES), (id * -0.618034) % 1, light], SWEET * count++);
+      eaten.set([hole.x + large * mix(own * at.x, mineScale * (mine.x + dx)), hole.y + large * mix(own * at.y, mineScale * (mine.y + dy)), large * mix(own, mineScale) * one.reach * Math.min(1, one.age / COMES), (id * -0.618034) % 1, light, what], SWEET * count++);
     }
     overlay.setSweets(eaten, count);
   }
@@ -506,7 +508,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     },
     addBody(id, { surface }, { position, normal }, { flavour, isLost }) {
       removeBody(id);
-      if (id < 0) return void sweets.set(id, { position, reach: reachOf(position), age: 0, at: { x: position[0]!, y: position[1]! }, light: 1 });
+      if (id < 0) return void sweets.set(id, { position, reach: reachOf(position), age: 0, at: { x: position[0]!, y: position[1]! }, light: 1, what: 0 });
       const taken = new Set([...bodies.values()].map(({ slot }) => slot));
       let slot = 0;
       while (taken.has(slot)) slot++;

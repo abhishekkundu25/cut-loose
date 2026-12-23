@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ARRIVALS, lessonFor, nearTo, toBeat, toDo, toPlay, type Ended, type Hand, type Lesson } from "./words.ts";
+import { ARRIVALS, GUESTS, lessonFor, nearTo, toBeat, toDo, toPlay, type Ended, type Hand, type Lesson } from "./words.ts";
 
 const HANDS: readonly Hand[] = ["finger", "mouse"], END: Ended = { missed: null, why: "late", isBest: false, nearest: null, flavour: "kiwi" };
-const doing = [...HANDS.flatMap((hand) => [toPlay(hand), ...(["cut", "inner", "eat", "free"] as Lesson[]).map((lesson) => lessonFor(lesson, hand)), ...(["late", "small", "far"] as const).flatMap((why) => ([null, "cut", "inner"] as const).map((missed) => toDo({ ...END, why, missed }, hand)))]), ...Object.values(ARRIVALS)];
+const doing = [...HANDS.flatMap((hand) => [toPlay(hand), ...(["cut", "inner", "eat", "free"] as Lesson[]).map((lesson) => lessonFor(lesson, hand)), ...(["late", "small", "far"] as const).flatMap((why) => ([null, "cut", "inner"] as const).map((missed) => toDo({ ...END, why, missed }, hand)))]), ...Object.values(ARRIVALS), ...Object.values(GUESTS)];
 
 describe("the texts", () => {
   it("say what to do, in a few words", () => {
     for (const text of doing) {
-      expect(text).toMatch(/^(Tap|Click|Swipe|Drag|Cut|Throw|Wait|Follow|Take|Be)\b/);
+      expect(text).toMatch(/^(Tap|Click|Swipe|Drag|Cut|Throw|Wait|Follow|Take|Be|Catch)\b/);
       expect(text.split(" ").length).toBeLessThanOrEqual(7);
     }
   });

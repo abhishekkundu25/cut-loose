@@ -25,6 +25,7 @@ Each says what to do next. All of them are in `words.ts`, but for those on butto
 | Throw it through the pearls | Once in a run for 5 seconds, when a cut has left less than 0.62 of a whole jelly, until somebody has eaten once |
 | Wait for gold, then cut | Once in a run for 5 seconds, when the jelly has grown to more than 0.9, until somebody has got away once |
 | Cut sooner here · Follow it the other way · Take every pearl · Be quicker here | For 3.6 seconds at a new hole that is hungrier, goes the other way round, has fewer pearls, is faster |
+| Catch the comet · Catch the white pearl | For 3.6 seconds when there is one for the first time on this device |
 | Best 7 | Above a run, and golden from the lap on that beats it |
 | Make today's run count · Beat 7 in today's run | The same in the run of the day: in the go that counts, and in any other |
 | Play today's run | On the button for it, with the laps of the go that counted. From the fourth run on |

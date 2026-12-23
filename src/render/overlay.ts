@@ -53,7 +53,7 @@ export const SAMPLES = 24, STEPS = 96, PAST = 40;
 /** So many drops at most, and numbers of each: see picture/drops.ts. */
 export const DROPS = 480, NUMBERS = 12;
 /** So many things to eat at most are shown at once, and numbers of each. */
-export const SWEETS = 64, SWEET = 5;
+export const SWEETS = 64, SWEET = 6;
 /** So many stars rush by at once. */
 const RUSH = 190;
 
@@ -146,7 +146,7 @@ export class Overlay {
     const lights = new THREE.InstancedBufferGeometry();
     lights.setIndex([0, 1, 2, 2, 1, 3]);
     lights.setAttribute("aSweet", new THREE.InterleavedBufferAttribute(this.sweetData, 4, 0));
-    lights.setAttribute("aLight", new THREE.InterleavedBufferAttribute(this.sweetData, 1, 4));
+    lights.setAttribute("aKind", new THREE.InterleavedBufferAttribute(this.sweetData, 2, 4));
     this.sweets = new THREE.Mesh(lights, shader({ vertex: sweetVertex, fragment: sweetFragment, ...over }));
 
     const lanes = new THREE.InstancedBufferGeometry(), all = new Float32Array(3 * RUSH);
@@ -193,7 +193,7 @@ export class Overlay {
     this.course.geometry.setDrawRange(0, 6 * (count - 1));
   }
 
-  /** `data` has for each its place in the picture, from how far a jelly touches it there, a number of its own from 0 to 1, and how bright it is: 1 as usual, more when the jelly is on its way to it. */
+  /** `data` has for each its place in the picture, from how far a jelly touches it there, a number of its own from 0 to 1, how bright it is, 1 as usual and more when the jelly is on its way to it, and what it is, see `Sweet`. */
   setSweets(data: Float32Array, count: number): void {
     this.sweets.visible = count > 0;
     (this.sweets.geometry as THREE.InstancedBufferGeometry).instanceCount = count;

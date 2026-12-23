@@ -13,7 +13,7 @@ import { wayOut } from "./way.ts";
 type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
 type Rgb = readonly [number, number, number];
 
-const PALE: Rgb = [1, 0.92, 0.74], GOLD: Rgb = [1, 0.8, 0.42];
+const PALE: Rgb = [1, 0.92, 0.74], GOLD: Rgb = [1, 0.8, 0.42], ICE: Rgb = [0.55, 0.86, 1], WHITE: Rgb = [1, 0.94, 0.98];
 /** The light of the blade, to be added up. */
 const BLADE = new THREE.Color().setRGB(...PALE, THREE.SRGBColorSpace);
 /** How near something gets in `dt` seconds to where it wants to be. */
@@ -106,6 +106,9 @@ class Show implements Picture {
   private readonly band = new Float32Array(3 * STEPS);
   /** Where each thing to eat was in the last frame, and how fast. */
   private sweets = new Map<number, { readonly x: number; readonly y: number; readonly vx: number; readonly vy: number }>();
+  /** What is no plain pearl, and parts of drops that are yet to fall from a comet. */
+  private readonly guests = new Map<number, Of<"guest">["what"]>();
+  private tails = 0;
   /** The middle of the jelly jumps when it is cut or eats. So far behind that its wake still begins. */
   private lags: Spot = { x: 0, y: 0 };
   /** Where the jelly has been in the picture and how large, the newest first, and how long ago. */
@@ -177,6 +180,7 @@ class Show implements Picture {
         this.breath = this.stage.overlay.way = 0;
         this.isGone = this.isOver = false;
         mood.torn = 0;
+        this.guests.clear();
         mood.lap.x = Math.atan2(event.at.y, event.at.x);
         // But for the letters, which it is just eating.
         if (this.name === "none") for (const meal of mood.meals) meal.age = Infinity;
@@ -194,6 +198,12 @@ class Show implements Picture {
         return this.eat(event.at, event.mass);
       case "ate":
         return this.taste(event);
+      case "guest": {
+        this.guests.set(event.id, event.what);
+        const sweet = this.stage.sweets.get(-1 - event.id);
+        if (sweet) sweet.what = event.what === "comet" ? 1 : 2;
+        return;
+      }
       case "top":
         this.isThrown = false;
         this.breath = this.great;
@@ -321,16 +331,18 @@ class Show implements Picture {
   }
 
   /** The jelly has eaten something. That bursts into light, which runs into the jelly. */
-  private taste({ at }: Of<"ate">): void {
+  private taste({ at, id }: Of<"ate">): void {
+    const guest = this.guests.get(id), color = guest === "comet" ? ICE : guest ? WHITE : GOLD;
+    this.guests.delete(id);
     const { flown, drops, stage: { overlay } } = this, { bulges, drops: many } = feel.BITE;
     if (!flown) return;
     const v = this.carry(flown, at.x, at.y), inward = Math.atan2(flown.at.y - at.y, flown.at.x - at.x), seen = this.seen(at);
-    this.stage.bite(at, bulges, new THREE.Color().setRGB(...GOLD, THREE.SRGBColorSpace));
-    overlay.add({ kind: Light.Glow, ...seen, size: 0.55, life: 0.15, color: GOLD, power: 1 });
-    for (let i = 0; i < many; i++) {
+    this.stage.bite(at, bulges, new THREE.Color().setRGB(...color, THREE.SRGBColorSpace));
+    overlay.add({ kind: Light.Glow, ...seen, size: guest ? 1.1 : 0.55, life: guest ? 0.3 : 0.15, color, power: 1 });
+    for (let i = 0; i < (guest ? 2 * many : many); i++) {
       // Most of it goes into the jelly, and the rest flies off.
       const isIn = i % 4 > 0, angle = isIn ? inward + 0.8 * any() : 6.283 * Math.random(), fast = isIn ? 2.5 + 3 * Math.random() : 0.8 + 2 * Math.random();
-      drops.add({ kind: Drop.Spark, at: { x: at.x + 0.12 * any(), y: at.y + 0.12 * any() }, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size: 0.010 + 0.010 * Math.random(), life: isIn ? 0.16 + 0.12 * Math.random() : 0.3 + 0.4 * Math.random(), color: i % 3 ? GOLD : PALE, own: 1 });
+      drops.add({ kind: Drop.Spark, at: { x: at.x + 0.12 * any(), y: at.y + 0.12 * any() }, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size: 0.010 + 0.010 * Math.random(), life: isIn ? 0.16 + 0.12 * Math.random() : 0.3 + 0.4 * Math.random(), color: i % 3 ? color : PALE, own: 1 });
     }
   }
 
@@ -505,6 +517,7 @@ class Show implements Picture {
     this.aim(dt);
     this.course(dt, gone);
     this.follow(dt);
+    this.smoke(gone);
     this.shed(gone);
     this.end(dt);
     this.flare += feel.FLARE.drop * drops.step(gone, hole);
@@ -626,6 +639,22 @@ class Show implements Picture {
     overlay.setWake(wake, been.length);
   }
 
+  /** The tail of a comet. It leaves that behind, and the light of the hole blows it outwards. */
+  private smoke(gone: number): void {
+    this.tails += gone * feel.TAIL;
+    const many = Math.floor(this.tails);
+    this.tails -= many;
+    for (const [id, what] of this.guests) {
+      const comet = what === "comet" && this.sweets.get(-1 - id);
+      if (!comet) continue;
+      const { x, y, vx, vy } = comet, r = Math.hypot(x, y) || 1;
+      for (let i = 0; i < many; i++) {
+        const slow = 0.35 + 0.35 * Math.random(), out = 0.5 + 0.8 * Math.random();
+        this.drops.add({ kind: Drop.Spark, at: { x: x + 0.05 * any(), y: y + 0.05 * any() }, speed: { x: slow * vx + (out * x) / r, y: slow * vy + (out * y) / r }, size: 0.007 + 0.012 * Math.random() ** 2, life: 0.4 + 0.9 * Math.random(), color: ICE });
+      }
+    }
+  }
+
   /** Drops that come off by themselves: from the tip when the hole is near to it, and behind a throw. */
   private shed(gone: number): void {
     const { drops, flight, great } = this;
@@ -690,7 +719,7 @@ class Show implements Picture {
           (vx += falls * x), (vy += falls * y), (x += (each / 3) * vx), (y += (each / 3) * vy);
         }
       }
-      const wanted = isHit ? feel.PROMISE.light : Math.hypot(ax, ay) - reach - wide < far ? 1 : feel.PROMISE.dim;
+      const wanted = isHit ? feel.PROMISE.light : sweet.what || Math.hypot(ax, ay) - reach - wide < far ? 1 : feel.PROMISE.dim;
       sweet.light += (wanted - sweet.light) * nearer(9, dt);
     }
   }

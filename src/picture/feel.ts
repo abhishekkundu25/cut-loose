@@ -62,6 +62,8 @@ export const STRETCH = 1.7;
 export const WOUND = { beads: 26, more: 90, sparks: 22, parts: 2.6 } as const;
 /** When the jelly eats: by so many metres it bulges towards that for a moment, and so many sparks fly. */
 export const BITE = { bulges: 0.10, drops: 40 } as const;
+/** Drops in a second that a comet leaves behind. */
+export const TAIL = 90;
 /** Drops in a second that the tip loses just before the end, and that a throw leaves behind, a small one and a great one. */
 export const DRIPS = 34, TRAILS = { small: 5, great: 70 } as const;
 
