@@ -1,7 +1,7 @@
 /**
  * The rules without jelly, to be tried by hand. A swipe across the jelly cuts, and a touch, a click or the space bar begins
- * anew. `?phone` makes the picture narrow, `?seed=7` chooses a run, and `?bot=good` lets a player made of code play, with
- * `&gap=0.1` for how much it dares.
+ * anew. `?phone` makes the picture narrow, `?seed=7` chooses a run, `?day` is the run of today, and `?bot=good` lets a player made
+ * of code play, with `&gap=0.1` for how much it dares.
  */
 import type { GameEvent, Spot } from "../contract.ts";
 import { createFlatWorld } from "./flat.ts";
@@ -15,6 +15,8 @@ const STORE = "cut-loose-flat", asked = new URLSearchParams(location.search), is
 const NEAREST = 4.5;
 /** What to do next, by what has ended the run. */
 const NEXT = { late: "Cut before the tip touches the ring", small: "Eat before you cut again: wait longer, and it flies higher", far: "Cut off less when it is that low" } as const;
+/** What the next hole asks for. */
+const HERE = { hungrier: "Cut sooner here", around: "Follow it the other way", fewer: "Eat everything", faster: "Be quicker here" } as const;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#picture")!, pen = canvas.getContext("2d")!;
 const world = createFlatWorld({ x: 1, y: 1 }), picture = createFlatPicture(canvas, world);
@@ -33,11 +35,13 @@ addEventListener("resize", fit);
 fit();
 
 let heard: readonly GameEvent[] = [], bot: Player | null = null, laps = 0, said = "", over = -1;
+/** Laps around the holes before this one, and how many those are. */
+let base = 0, holes = 0;
 function begin(): void {
   const seed = Number(asked.get("seed") ?? Math.floor(Math.random() * 1e9));
-  rules.start(seed, world.half);
-  [laps, said, over, heard] = [0, "", -1, []];
-  if (skill) bot = createPlayer(HANDS[isPhone ? "thumb" : "mouse"][skill], { by: "gap", at: Number(asked.get("gap") ?? 0.3), takes: 0.3, small: 0.4 }, random(seed, 7));
+  rules.start(seed, world.half, asked.has("day") ? { day: new Date().toISOString().slice(0, 10) } : {});
+  [laps, base, holes, said, over, heard] = [0, 0, 0, "", -1, []];
+  if (skill) bot = createPlayer(HANDS[isPhone ? "thumb" : "mouse"][skill], { by: "gap", at: Number(asked.get("gap") ?? 0.3), takes: 0.3, small: 0.4, free: 0.1 }, random(seed, 7));
 }
 
 const spotOf = ({ clientX, clientY }: PointerEvent): Spot => {
@@ -73,7 +77,9 @@ function write(text: string, y: number, size: number, colour: string, weight = 5
 
 function show(events: readonly GameEvent[]): void {
   for (const event of events) {
-    if (event.kind === "lap") laps = event.laps;
+    if (event.kind === "lap") laps = base + event.laps;
+    else if (event.kind === "escaped") [holes, said] = [event.holes, "Away"];
+    else if (event.kind === "arrived") [base, said] = [event.laps, HERE[event.change]];
     else if (event.kind === "past" && event.outer) said = "Cut on the side of the hole";
     else if (event.kind === "cut") said = "";
     else if (event.kind === "run" && event.phase === "over") [over, said] = [0, NEXT[event.why ?? "late"]];
@@ -81,7 +87,7 @@ function show(events: readonly GameEvent[]): void {
   pen.textAlign = "center";
   pen.textBaseline = "middle";
   write(String(laps), high / 2, 0.7 * scale, "#fff", 600);
-  write(`best ${rules.memory.laps}`, high / 2 + 0.45 * scale, 0.22 * scale, "#9aa5c4");
+  write(holes > 0 ? `hole ${holes + 1}` : `best ${rules.memory.laps}`, high / 2 + 0.45 * scale, 0.22 * scale, "#9aa5c4");
   // Below all that flies, if there is room.
   const foot = Math.min(high - 58, high / 2 + 1.12 * NEAREST * scale);
   if (said) write(said, foot, 19, "#ffe2b0");

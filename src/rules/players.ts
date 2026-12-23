@@ -64,7 +64,7 @@ const SWIPE = 0.13, LONG = 2.6;
 const POINTS = 0.6;
 
 /** Where along a drawn out ball a cut goes that gives up this part of it, from the tip on. */
-function lengthFor(share: number): number {
+export function lengthFor(share: number): number {
   let low = 0, high = 1;
   for (let i = 0; i < 20; i++) {
     const at = (low + high) / 2;
