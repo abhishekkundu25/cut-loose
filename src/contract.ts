@@ -23,6 +23,8 @@ export interface Hole {
    * same everywhere. But then a high throw takes long and loses much on the way, and so it earns fewer laps than a low one.
    */
   readonly thins?: number;
+  /** Farther out than this another hole pulls stronger, so what gets there is free. Left out when there is no other. */
+  readonly edge?: number;
 }
 
 /** What the rules tell the world. */
@@ -51,6 +53,8 @@ export interface Flight {
   readonly laps: number;
   /** Seconds until nothing can save it any more, if nobody cuts. Infinity while that is far off. */
   readonly left: number;
+  /** The part that a cut right now has to give up to throw the rest beyond the edge of the hole. 1 when no cut can do that. Worked out only when somebody asks. */
+  readonly free?: number;
 }
 
 /** What was nearest when a run ended, so that one wants it again. All numbers are true: `got` is what one had, and `goal` what it takes. */
