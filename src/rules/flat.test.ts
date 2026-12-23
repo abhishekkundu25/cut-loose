@@ -167,7 +167,7 @@ test("what nobody eats goes on around the hole", () => {
   run(world, 3);
   const { at } = world.morsels[0]!;
   expect(far(at)).toBeCloseTo(4, 2);
-  expect(at.x).toBeCloseTo(4 * Math.sin(3 * Math.sqrt(HOLE.pull / 64)), 1);
+  expect(at.x).toBeCloseTo(4 * Math.sin(world.time * Math.sqrt(HOLE.pull / 64)), 1);
   world.do({ kind: "clear" });
   expect(world.morsels).toEqual([]);
 });
