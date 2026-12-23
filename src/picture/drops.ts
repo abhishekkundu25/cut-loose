@@ -16,6 +16,8 @@ export interface DropOptions {
   readonly life: number;
   /** As the screen shows it. */
   readonly color: readonly [number, number, number];
+  /** 0 to 1: how much it belongs to the jelly, for the eye that goes along with that. */
+  readonly own?: number;
 }
 
 /** The longest step, or a drop next to the rim would jump over it. */
@@ -26,14 +28,14 @@ const STEP = 1 / 120;
  * is all there is to them. So they wind into the hole or trail behind a throw by themselves.
  */
 export class Drops {
-  /** For each one where it is, how fast, how large, which part of its life is left, what it is, how long that life is, its colour, and a spare number. */
+  /** For each one where it is, how fast, how large, which part of its life is left, what it is, how long that life is, its colour, and how much it belongs to the jelly. */
   readonly data = new Float32Array(NUMBERS * MOST);
   count = 0;
 
-  add({ kind, at, speed, size, life, color }: DropOptions): void {
+  add({ kind, at, speed, size, life, color, own = 0 }: DropOptions): void {
     // The first one is the oldest, or nearly.
     if (this.count === MOST) this.remove(0);
-    this.data.set([at.x, at.y, speed.x, speed.y, size, 1, kind, life, ...color, 0], NUMBERS * this.count++);
+    this.data.set([at.x, at.y, speed.x, speed.y, size, 1, kind, life, ...color, own], NUMBERS * this.count++);
   }
 
   /** Goes on by `dt` seconds of the world. Returns how many have gone into the hole. */

@@ -14,7 +14,9 @@ uniform vec3 uEye;
 uniform vec3 uRayX;
 uniform vec3 uRayY;
 uniform float uFocusZ;
-uniform float uFresh; // how much light is still in the faces of the last cut
+uniform vec4 uWounds[2]; // the last cut in the two parts that it has made: at rest, how far a place is from it
+uniform vec2 uParts; // which bodies they are
+uniform vec4 uSnap; // the light in the wound, which has the colour of the jelly, and how far it has run from there
 uniform sampler2D uSlices; // what is inside of each jelly, see slices.frag.glsl
 uniform vec3 uAbsorb[4 * MEDIA]; // what each of the four dyes of a jelly takes from light, and what it throws back
 uniform vec3 uScatter[4 * MEDIA];
@@ -211,11 +213,14 @@ void main() {
   else light = mix(light, bubble.x * (0.35 + 1.2 * exp(-absorb)) * exp(-0.8 * absorb * bubble.z * len) + 0.5 * light, bubble.y);
 
   light = light * (1.0 - shine) + reflection * shine;
-  // A fresh face is hot, and so is its edge, which is all that one sees of it from the side.
-  float edge = kind == 1 ? 1.0 : smoothstep(0.10, 0.75, turn);
-  light += uFresh * front.z * edge * vec3(2.6, 1.7, 0.8);
   // What was given up has no light of its own any more, only that of the rim.
   light = mix(luminance(light) * vec3(0.42, 0.25, 0.21) + 0.16 * fire, light, front.z);
+  // The last cut shines out of the wound, and a wave of its light runs through the jelly.
+  for (int i = 0; i < 2; i++) {
+    if (code >> 6 != int(uParts[i])) continue;
+    float deep = max(dot(uWounds[i], vec4(rest.xyz, 1.0)), 0.0), wave = (deep - uSnap.w) / 0.16;
+    light += uSnap.rgb * (0.9 * exp(-6.0 * deep) + 0.35 * exp(-2.0 * deep) + 0.7 * exp(-wave * wave)) + 0.9 * dot(uSnap.rgb, uSnap.rgb) * exp(-24.0 * deep);
+  }
   // Close to the hole it gets red and hot, so that one sees by its tip how near the end is.
   float cool = smoothstep(0.0, 1.0, away / uRim - 1.0), hot = pow(near, 4.5);
   light = light * mix(vec3(1.0, 0.34, 0.10), vec3(1.0), cool) + uFire * hot * (0.15 + 1.7 * turned * turned) * front.z;

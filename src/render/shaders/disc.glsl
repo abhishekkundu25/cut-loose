@@ -9,7 +9,7 @@ uniform float uRim; // how far the hole reaches, in metres
 uniform float uClock;
 uniform float uTurn; // 1 when all goes around the hole against the clock, -1 the other way
 uniform vec4 uLean; // sine and cosine of how far the disc leans back, and the direction of the line around which it does
-uniform vec4 uMeals[MEALS]; // what the hole has eaten: at which angle of the disc, how many seconds ago, how much of a whole jelly
+uniform vec4 uMeals[MEALS]; // what the hole has eaten: at which angle of the disc, how many seconds ago, how much of a whole jelly, and at which angle of the picture
 uniform vec3 uMealColor[MEALS];
 
 const float SHADOW = 5.196152, WIDEST = 40.0, INNER = 5.7, OUTER = 24.0;

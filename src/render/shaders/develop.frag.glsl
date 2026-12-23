@@ -29,6 +29,27 @@ vec3 smoothEdge(vec2 uv, vec2 t) {
   return l < low || l > high ? a : b;
 }
 
+// What the hole eats is wound up around the rim before it is gone. Its head runs ahead while the rest still comes down.
+void wind(inout vec3 c, float out2, float turn) {
+  for (int i = 0; i < MEALS; i++) {
+    float age = uMeals[i].y, much = uMeals[i].z, lasts = mix(0.42, 0.95, much), feeds = 0.08 + 0.36 * much;
+    if (age > lasts) continue;
+    float head = 15.0 * age, reach = head - 4.5 * min(age, feeds) - 15.0 * max(age - feeds, 0.0), hot = age / lasts;
+    // How far a place is behind the head, going around once or twice.
+    float behind = uTurn * (uMeals[i].w - turn) + head;
+    behind -= 6.2831853 * floor(behind / 6.2831853);
+    for (int k = 0; k < 2; k++, behind += 6.2831853) {
+      if (behind > reach) break;
+      float wide = (0.022 + 0.052 * sqrt(much)) * smoothstep(0.0, 1.1, behind) * smoothstep(0.0, 0.5, reach - behind) * (1.0 - 0.55 * hot) * smoothstep(1.0, 0.75, hot);
+      float d = abs(out2 - 0.85 * wide - 0.028 * float(k)) / max(wide, 0.7 * uPoint), soft = min(0.9 * uPoint / max(wide, 0.7 * uPoint), 1.0);
+      float cover = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, d)) * min(wide / (0.7 * uPoint), 1.0), round2 = sqrt(max(1.0 - d * d, 0.0));
+      vec3 own = encode(uMealColor[i]);
+      c = mix(c, mix(own * (0.62 + 0.5 * round2), vec3(1.0, 0.96, 0.86), (0.25 + 0.65 * hot) * round2), cover);
+      c += own * (0.42 * exp(-0.9 * max(d - 1.0, 0.0)) * (1.0 - cover) * smoothstep(0.0, 2.0 * uPoint, wide));
+    }
+  }
+}
+
 void main() {
   vec2 p = (vUv * 2.0 - 1.0) * uHalf;
   vec3 c = smoothEdge(vUv, 1.0 / vec2(textureSize(uSource, 0))), bloom = texture(uBloom, vUv).rgb * 0.16;
@@ -48,6 +69,7 @@ void main() {
   float turn = atan(p.y, p.x), alive = 1.0 + 0.16 * sin(3.0 * turn - 2.1 * uClock) + 0.10 * sin(7.0 * turn - 3.7 * uClock);
   vec3 rim = vec3(1.0, 0.95, 0.84) * exp(-0.55 * x * x) + vec3(1.0, 0.56, 0.18) * 0.62 * exp(-0.36 * x) + vec3(0.9, 0.26, 0.06) * 0.22 * exp(-0.09 * x);
   c += edge * rim * alive * uFlare;
+  if (out2 > -pixel && out2 < 0.5) wind(c, out2, turn);
   // The flash comes from the rim, and all that shines shines more.
   c += uFlash * edge * (0.8 * c + vec3(1.0, 0.93, 0.80) * 1.5 * exp(-1.1 * max(out2, 0.0) / uRim));
   outColor = vec4(c + grain(gl_FragCoord.xy), 1.0);

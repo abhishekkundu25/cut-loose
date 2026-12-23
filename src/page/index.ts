@@ -32,7 +32,7 @@ export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boo
     best.classList.toggle("gold", isRecord);
   };
 
-  let fitted = 0, cuts = 0, mass = 1;
+  let fitted = 0, cuts = 0;
   return {
     look(half, rim) {
       const wide = (innerWidth * rim) / (2 * half.x);
@@ -43,7 +43,7 @@ export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boo
     hear(events) {
       for (const event of events) {
         if (event.kind === "run") {
-          if (event.phase === "over") say(after({ cuts, mass }, hand()));
+          if (event.phase === "over") say(after({ cuts, why: event.why ?? "late" }, hand()));
           else if (event.phase === "ready") {
             say(isNew() ? howTo(hand()) : null);
             number.textContent = "";
@@ -53,8 +53,7 @@ export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boo
         } else if (event.kind === "cut") {
           cuts++;
           say(null);
-        } else if (event.kind === "swallowed") mass = event.mass;
-        else if (event.kind === "past" && event.outer) say(howTo(hand()));
+        } else if (event.kind === "past" && event.outer) say(howTo(hand()));
         else if (event.kind === "record" && event.what === "laps") show(event.value, true);
         else if (event.kind === "launched") line.style.transform = `rotate(${Math.atan2(event.at.x, event.at.y)}rad)`;
         else if (event.kind === "lap") {

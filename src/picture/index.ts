@@ -4,7 +4,6 @@ import { FLAVOURS, Light, type Flavour, type Stage } from "../render/index.ts";
 import { PAST, STEPS } from "../render/overlay.ts";
 import { Drop, Drops } from "./drops.ts";
 import * as feel from "./feel.ts";
-import { Thread } from "./thread.ts";
 import { Trail } from "./trail.ts";
 import { wayOut } from "./way.ts";
 
@@ -20,7 +19,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
 const any = (): number => 2 * Math.random() - 1;
 
 /** What the picture needs of the stage and of the world. */
-type Canvas = Pick<Stage, "mood" | "overlay" | "half" | "scaleAt">;
+type Canvas = Pick<Stage, "mood" | "overlay" | "half" | "scaleAt" | "wound" | "bite" | "hide">;
 type Sight = Pick<World, "flight" | "hole" | "aim" | "time">;
 
 export interface Picture extends Listener {
@@ -50,7 +49,6 @@ class Show implements Picture {
   flavour: Flavour = FLAVOURS[0]!;
   private readonly trail = new Trail();
   private readonly drops = new Drops();
-  private readonly thread = new Thread();
   /** Where the finger came down, for a world that does not know what it is going to cut. */
   private began: Spot = { x: 0, y: 0 };
   /** Real seconds since the last cut, and for how long the world stood still for it. */
@@ -65,9 +63,13 @@ class Show implements Picture {
   private dare = 0;
   private flare = 0;
   private gulp = 0;
-  /** Real seconds since the jelly was lost, and whether the flash has been. */
+  /** Real seconds since the hole has got the jelly. */
   private lost = Infinity;
-  private hasFlashed = false;
+  /** Real seconds until what is left of the jelly bursts, since it is too little. */
+  private bursts = Infinity;
+  /** Whether there is no jelly to be seen any more, and whether the light has gone out for that. */
+  private isGone = false;
+  private isOver = false;
   /** The jelly as it flew in the last frame, which the world does not know any more when it has cut or lost it. */
   private flown: Flight | null = null;
   /** The time of the world in the last frame. */
@@ -77,14 +79,21 @@ class Show implements Picture {
   private trails = 0;
   private glow = 0;
   private readonly way = new Float32Array(2 * STEPS);
+  /** The middle of the jelly jumps when it is cut or eats. So far behind that its wake still begins. */
+  private lags: Spot = { x: 0, y: 0 };
   /** Where the jelly has been, the newest first, and how long ago. */
   private readonly been: { at: Spot; age: number }[] = [];
   private readonly wake = new Float32Array(4 * PAST);
 
   constructor(private readonly stage: Canvas, private readonly world: Sight) {}
 
+  /** What the picture has seen the end of does not fly any more, whatever the world says. */
+  private get flight(): Flight | null {
+    return this.isGone ? null : this.world.flight;
+  }
+
   get pace(): number {
-    const { pace, back } = feel.HOLD, cut = pace + (1 - pace) * smooth(part(this.since, this.held, this.held + back)), { flight } = this.world;
+    const { pace, back } = feel.HOLD, cut = pace + (1 - pace) * smooth(part(this.since, this.held, this.held + back)), { flight } = this;
     const ends = flight ? 1 - (1 - feel.DANGER.pace) * smooth(1 - part(flight.left, 0, feel.DANGER.slows)) : 1;
     const breath = flight && this.isThrown ? 1 - (1 - feel.BREATH.pace) * this.great * smooth(part(Math.hypot(flight.at.x, flight.at.y) / this.high, feel.BREATH.from, 1)) : 1;
     return (this.shows ? feel.SLOWLY : 1) * cut * ends * breath;
@@ -105,19 +114,23 @@ class Show implements Picture {
     // The world begins its time anew sometimes, and never leaps ahead.
     const { time } = this.world, gone = Math.min(0.1, Math.max(0, time - this.time));
     this.time = time;
+    const { flown, flight } = this;
+    if (flown && flight && events.some(({ kind }) => kind === "cut" || kind === "ate")) this.lags = { x: this.lags.x + flown.at.x + gone * flown.speed.x - flight.at.x, y: this.lags.y + flown.at.y + gone * flown.speed.y - flight.at.y };
     this.go(dt, gone);
-    this.flown = this.world.flight;
+    this.flown = this.flight;
   }
 
   private tell(event: GameEvent): void {
     const { overlay, mood } = this.stage;
+    if (this.isGone && event.kind !== "launched" && event.kind !== "fed") return;
     switch (event.kind) {
       case "launched":
         this.isThrown = false;
         this.been.length = 0;
         this.drops.clear();
-        this.lost = this.since = Infinity;
-        overlay.setThread(null);
+        this.lost = this.bursts = this.since = Infinity;
+        this.isGone = this.isOver = false;
+        mood.torn = 0;
         for (const meal of mood.meals) meal.age = Infinity;
         return;
       case "cut":
@@ -135,6 +148,11 @@ class Show implements Picture {
         return;
       case "swallowed":
         return this.lose(event);
+      case "run":
+        if (event.phase !== "over" || this.lost < Infinity) return;
+        if (event.why === "far") return this.twinkle();
+        this.bursts = feel.END.bursts;
+        return;
       case "past":
         if (event.outer) this.shows = true;
         return;
@@ -155,13 +173,18 @@ class Show implements Picture {
     return this.flavour.glow;
   }
 
+  /** The same to be added up. */
+  private get light(): THREE.Color {
+    return new THREE.Color().setRGB(...this.color, THREE.SRGBColorSpace);
+  }
+
   /** The colour of one of its drops. */
   private get juice(): Rgb {
     const { juice } = this.flavour;
     return juice[Math.floor(Math.random() * juice.length)]!;
   }
 
-  private snap({ at, from, to, tail, mass, gap, left, speed, high }: Of<"cut">): void {
+  private snap({ at, from, to, tail, mass, stretch, gap, left, speed, high }: Of<"cut">): void {
     const { overlay, mood } = this.stage, dx = to.x - from.x, dy = to.y - from.y, close = 1 - part(left, 0.05, feel.CLOSE);
     this.since = 0;
     this.held = feel.HOLD.lasts + (feel.HOLD.close - feel.HOLD.lasts) * close;
@@ -169,14 +192,12 @@ class Show implements Picture {
     this.great = smooth(part(high, feel.GREAT.from, feel.GREAT.to));
     this.isThrown = true;
     this.shows = false;
-    // The middle of what is left is somewhere else, so its wake begins there.
-    this.been.length = 0;
-    mood.fresh = 1;
+    this.stage.wound(from, to, feel.BACK.least + (feel.BACK.most - feel.BACK.least) * part(stretch, 1, 2.2), this.light);
     this.shake(at, (feel.WAVE.least + (feel.WAVE.most - feel.WAVE.least) * Math.min(1, 2 * tail)) * (1 + close));
     mood.stretch = Math.max(this.great, 0.6 * close);
     overlay.add({ kind: Light.Flash, x: from.x - 0.22 * dx, y: from.y - 0.22 * dy, dx: 1.44 * dx, dy: 1.44 * dy, size: 0.09 + 0.09 * close, life: 0.17 + 0.1 * close, color: PALE });
-    overlay.add({ kind: Light.Glow, ...at, size: 0.9 + 0.9 * close, life: 0.2 + 0.15 * close, color: PALE, power: 0.35 + 0.35 * close });
-    this.lampAt(1, at, PALE, 0.9 + close);
+    overlay.add({ kind: Light.Glow, ...at, size: 0.9 + 0.9 * close, life: 0.2 + 0.15 * close, color: this.color, power: 0.4 + 0.4 * close });
+    this.lampAt(1, at, this.color, 0.7 + 0.8 * close);
     // When the hole has hold of the tail already, there is no event for that.
     if (gap === 0) this.eat({ x: (at.x * this.world.hole.rim) / Math.hypot(at.x, at.y), y: (at.y * this.world.hole.rim) / Math.hypot(at.x, at.y) }, (mass * tail) / (1 - tail));
     this.bleed(from, to, tail * (1 + 0.6 * close), speed);
@@ -192,10 +213,10 @@ class Show implements Picture {
     const dx = to.x - from.x, dy = to.y - from.y, way = Math.atan2(dy, dx), ahead = Math.min(10, Math.max(4, speed)), many = Math.round(beads + more * much);
     const add = (kind: (typeof Drop)[keyof typeof Drop], t: number, angle: number, fast: number, size: number, life: number, color: Rgb): void => {
       const at = { x: from.x + t * dx, y: from.y + t * dy }, v = this.carry(flown, at.x, at.y);
-      drops.add({ kind, at, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size, life, color });
+      drops.add({ kind, at, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size, life, color, own: 1 });
     };
-    for (let i = 0; i < many; i++) add(Drop.Bead, Math.random(), way + (i % 2 ? 1 : -1) * (Math.PI / 2 - 0.9 * Math.random()), parts * Math.random() ** 1.5, 0.010 + 0.05 * Math.random() ** 4, 1.8 + 3.4 * Math.random(), this.juice);
-    for (let i = 0; i < sparks * (1 + 2 * much); i++) add(Drop.Spark, 1 - 0.7 * Math.random() ** 2, way + 0.9 * any(), ahead * (0.1 + 0.45 * Math.random()), 0.008 + 0.008 * Math.random(), 0.3 + 0.8 * Math.random(), i % 2 ? PALE : this.juice);
+    for (let i = 0; i < many; i++) add(Drop.Bead, Math.random(), way + (i % 2 ? 1 : -1) * (Math.PI / 2 - 0.9 * Math.random()), parts * Math.random() ** 1.3, 0.009 + 0.042 * Math.random() ** 3, 1.8 + 3.4 * Math.random(), this.juice);
+    for (let i = 0; i < sparks * (1 + 2 * much); i++) add(Drop.Spark, 1 - 0.7 * Math.random() ** 2, way + 0.9 * any(), ahead * (0.2 + 0.45 * Math.random()), 0.008 + 0.008 * Math.random(), 0.3 + 0.8 * Math.random(), i % 2 ? PALE : this.juice);
   }
 
   /** How fast the jelly is at one of its places, since it turns around the hole as a whole. */
@@ -204,63 +225,94 @@ class Show implements Picture {
     return { x: out * x - turn * y, y: out * y + turn * x };
   }
 
-  /** The hole has eaten something. It shines, and wears the colour of it for a while. */
+  /** The hole gets something. It winds that up, and wears the colour of it for a while. */
+  private feed(at: Spot, much: number): void {
+    const { meals } = this.stage.mood, oldest = meals.reduce((a, b) => (b.age > a.age ? b : a));
+    [oldest.from, oldest.age, oldest.much] = [Math.atan2(at.y, at.x), 0, much];
+    // One of its own colours each time. A dark one would only look like a gap.
+    const bright = this.flavour.juice.filter((color) => Math.max(...color) > 0.5);
+    oldest.color.setRGB(...bright[Math.floor(Math.random() * bright.length)]!, THREE.SRGBColorSpace);
+  }
+
+  /** The hole has eaten a part of the jelly. It shines, space shakes, and something splashes up that falls back in on its way around. */
   private eat(at: Spot, mass: number): void {
-    const { mood } = this.stage, { color, drops } = this, oldest = mood.meals.reduce((a, b) => (b.age > a.age ? b : a), mood.meals[0]!), { hole: { pull } } = this.world, r = Math.hypot(at.x, at.y) || 1;
+    const { drops, world: { hole: { pull } }, stage: { mood: { turn } } } = this, r = Math.hypot(at.x, at.y) || 1, fast = Math.sqrt(pull / r) * turn;
+    this.feed(at, Math.min(1, 1.5 * Math.sqrt(mass)));
     this.flare = Math.max(this.flare, feel.FLARE.fed * Math.sqrt(mass));
     this.gulp = Math.max(this.gulp, feel.GULP.fed);
-    if (oldest) (oldest.from = Math.atan2(at.y, at.x)), (oldest.age = 0), (oldest.much = Math.min(1, 1.5 * Math.sqrt(mass))), oldest.color.setRGB(...color, THREE.SRGBColorSpace);
     this.shake({ x: 0, y: 0 }, feel.WAVE.fed * Math.sqrt(mass));
-    // What splashes up falls back in, on its way around.
-    const fast = Math.sqrt(pull / r) * mood.turn;
     for (let i = 0; i < 10 + 34 * mass; i++) {
       const up = 1 + 2.6 * Math.random(), on = fast * (0.55 + 0.6 * Math.random()), x = at.x / r, y = at.y / r;
       drops.add({ kind: i % 3 ? Drop.Spark : Drop.Bead, at: { x: 1.03 * at.x, y: 1.03 * at.y }, speed: { x: up * x - on * y, y: up * y + on * x }, size: 0.010 + 0.016 * Math.random(), life: 0.5 + 0.8 * Math.random(), color: i % 2 ? this.juice : GOLD });
     }
   }
 
-  /** The jelly has eaten something sweet. */
+  /** The jelly has eaten something. */
   private taste({ at }: Of<"ate">): void {
-    const { flown, drops, color } = this, { overlay } = this.stage, v = flown ? this.carry(flown, at.x, at.y) : { x: 0, y: 0 };
-    overlay.add({ kind: Light.Glow, ...this.seen(at), size: 0.8, life: 0.35, color, power: 0.5 });
-    for (let i = 0; i < 16; i++) {
-      const angle = Math.random() * 6.283, fast = 0.6 + 1.3 * Math.random();
-      drops.add({ kind: Drop.Spark, at, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size: 0.012, life: 0.35 + 0.4 * Math.random(), color: i % 2 ? PALE : this.juice });
+    const { flown, drops } = this, v = flown ? this.carry(flown, at.x, at.y) : { x: 0, y: 0 };
+    this.stage.bite(at, feel.BITE.bulges, this.light);
+    for (let i = 0; i < feel.BITE.drops; i++) {
+      const angle = Math.random() * 6.283, fast = 0.8 + 2.2 * Math.random();
+      drops.add({ kind: i % 3 ? Drop.Spark : Drop.Bead, at, speed: { x: v.x + fast * Math.cos(angle), y: v.y + fast * Math.sin(angle) }, size: 0.009 + 0.02 * Math.random() ** 2, life: 0.35 + 0.5 * Math.random(), color: i % 4 ? this.juice : PALE, own: 1 });
     }
   }
 
   /** The hole has the jelly. It draws it out into a thread, winds that up, and then comes the flash. */
-  private lose({ at, mass }: Of<"swallowed">): void {
-    const { flown, thread, world: { hole } } = this;
+  private lose({ at }: Of<"swallowed">): void {
     this.isThrown = false;
     this.lost = 0;
-    this.hasFlashed = false;
     this.gulp = feel.GULP.end;
-    if (flown) thread.begin(flown.tip, flown.at, flown.speed, 0.24 * Math.cbrt(Math.max(0.05, mass)), hole);
-    else thread.begin({ x: (at.x * hole.rim) / Math.hypot(at.x, at.y), y: (at.y * hole.rim) / Math.hypot(at.x, at.y) }, at, { x: 0, y: 0 }, 0.2, hole);
+    this.feed(this.flown?.tip ?? at, 1);
   }
 
-  private end(dt: number, gone: number): void {
-    const { stage: { mood, overlay }, thread, drops, world: { hole }, color } = this, { winds } = feel.END;
+  private end(dt: number): void {
+    const { stage: { mood }, world: { hole }, flight } = this, { grips, winds } = feel.END;
+    this.bursts -= dt;
+    if (this.bursts <= 0 && flight && !this.isGone) return this.burst(flight);
     this.lost += dt;
-    if (this.lost === Infinity || this.hasFlashed) return;
-    thread.step(gone, hole);
-    overlay.thread.setRGB(...color);
-    overlay.hot = part(this.lost, 0.45 * winds, winds);
-    overlay.setThread(thread.points);
+    if (this.lost === Infinity) return;
+    mood.torn = Math.min(1, this.lost / grips);
+    if (this.isOver) return;
     this.flare = Math.max(this.flare, 1.4 * part(this.lost, 0, winds));
     if (this.lost < winds) return;
-    this.hasFlashed = true;
-    overlay.setThread(null);
+    this.isOver = true;
     mood.flash = 1;
     this.flare = feel.FLARE.end;
-    this.eat({ x: hole.rim, y: 0 }, 1);
+    this.shake({ x: 0, y: 0 }, feel.WAVE.fed);
     // What is thrown out of the flash goes around once more.
     const fast = Math.sqrt(hole.pull / hole.rim) * mood.turn;
     for (let i = 0; i < 90; i++) {
       const angle = 6.283 * Math.random(), x = Math.cos(angle), y = Math.sin(angle), on = fast * (0.8 + 0.45 * Math.random()), out = 1.5 + 4.5 * Math.random();
-      drops.add({ kind: i % 4 ? Drop.Spark : Drop.Bead, at: { x: 1.05 * hole.rim * x, y: 1.05 * hole.rim * y }, speed: { x: out * x - on * y, y: out * y + on * x }, size: 0.010 + 0.022 * Math.random() ** 2, life: 0.7 + 1.6 * Math.random(), color: i % 3 ? this.juice : PALE });
+      this.drops.add({ kind: i % 4 ? Drop.Spark : Drop.Bead, at: { x: 1.05 * hole.rim * x, y: 1.05 * hole.rim * y }, speed: { x: out * x - on * y, y: out * y + on * x }, size: 0.010 + 0.022 * Math.random() ** 2, life: 0.7 + 1.6 * Math.random(), color: i % 3 ? this.juice : PALE });
     }
+  }
+
+  /** So little cannot hold together. It bursts, and its drops go where they have to. */
+  private burst(flight: Flight): void {
+    const { at, mass } = flight, size = 0.44 * Math.cbrt(mass);
+    for (let i = 0; i < 110; i++) {
+      const angle = 6.283 * Math.random(), far = Math.sqrt(Math.random()), x = Math.cos(angle), y = Math.sin(angle), place = { x: at.x + size * far * x, y: at.y + size * far * y }, v = this.carry(flight, place.x, place.y), fast = 0.4 + 2.8 * far * Math.random();
+      this.drops.add({ kind: i % 3 ? Drop.Bead : Drop.Spark, at: place, speed: { x: v.x + fast * x, y: v.y + fast * y }, size: 0.012 + 0.05 * Math.random() ** 2.5, life: 1.2 + 2.6 * Math.random(), color: i % 9 ? this.juice : PALE, own: 1 });
+    }
+    this.stage.overlay.add({ kind: Light.Glow, ...this.seen(at), size: 1.3, life: 0.3, color: this.color, power: 0.9 });
+    this.shake(at, feel.WAVE.most);
+    this.vanish();
+  }
+
+  /** It is so far away that one last light is all that one sees of it. */
+  private twinkle(): void {
+    const { flight } = this, { overlay } = this.stage;
+    if (!flight) return;
+    const at = this.seen(flight.at);
+    for (const [dx, dy] of [[1, 0], [0, 1]] as const) overlay.add({ kind: Light.Flash, x: at.x - 0.45 * dx, y: at.y - 0.45 * dy, dx: 0.9 * dx, dy: 0.9 * dy, size: 0.05, life: 0.55, color: this.color });
+    overlay.add({ kind: Light.Glow, ...at, size: 0.7, life: 0.6, color: this.color, power: 0.8 });
+    this.vanish();
+  }
+
+  private vanish(): void {
+    this.stage.hide();
+    this.isGone = this.isOver = true;
+    this.isThrown = false;
   }
 
   /** A wave goes through space and moves the stars by so many metres, unless there still is a stronger one. */
@@ -278,7 +330,7 @@ class Show implements Picture {
 
   /** `dt` is real time, and `gone` that of the world. */
   private go(dt: number, gone: number): void {
-    const { stage: { mood, overlay }, trail, world, still, drops } = this, { flight, hole } = world;
+    const { stage: { mood, overlay }, trail, world, still, drops, flight } = this, { hole } = world;
     this.since += dt;
     mood.clock += dt;
     if (!still) (mood.drift.x += feel.DRIFT.x * dt), (mood.drift.y += feel.DRIFT.y * dt);
@@ -291,15 +343,15 @@ class Show implements Picture {
     this.course(dt);
     this.follow(dt);
     this.shed(gone);
-    this.end(dt, gone);
+    this.end(dt);
     this.flare += feel.FLARE.drop * drops.step(gone, hole);
     if (dt > 0) overlay.streak = (gone / dt) * (1 + 1.6 * mood.stretch);
+    if (flight) overlay.flies.copy(flight.speed);
     overlay.setDrops(drops.data, drops.count);
     overlay.setTrail(trail.points, trail.update(dt));
     if (trail.down && trail.tip) this.lampAt(0, trail.tip, PALE, 0.22);
     else mood.glows[0]!.color.setRGB(0, 0, 0);
     mood.glows[1]!.color.multiplyScalar(1 - nearer(6, dt));
-    mood.fresh *= 1 - nearer(feel.FRESH, dt);
     mood.flash *= 1 - nearer(feel.END.flash, dt);
     mood.stretch *= 1 - nearer(feel.STRETCH, dt);
     mood.wave.z += feel.WAVE.speed * dt;
@@ -312,7 +364,7 @@ class Show implements Picture {
     const beat = Math.max(0, Math.sin(6.283 * feel.DARE.beats * mood.clock)) ** 3;
     mood.flare = 1 + feel.DARE.flare * this.stakes * (1 - this.danger) + 0.7 * this.danger * beat + this.flare;
     mood.bend = still ? 1 : 1 + this.gulp;
-    const dark = this.hasFlashed && this.lost < Infinity ? feel.GLOOM.deep : 0;
+    const dark = this.isOver ? feel.GLOOM.deep : 0;
     mood.gloom += (dark - mood.gloom) * nearer(dark > mood.gloom ? feel.GLOOM.falls : feel.GLOOM.comes, dt);
   }
 
@@ -321,7 +373,7 @@ class Show implements Picture {
 
   /** All closes in when there is less than a second left: colour, light, and the jelly shivers. */
   private threaten(dt: number): void {
-    const { mood } = this.stage, { flight } = this.world, { from, comes, goes } = feel.DANGER, near = flight ? smooth(1 - part(flight.left, 0.05, from)) : 0;
+    const { flight, stage: { mood } } = this, { from, comes, goes } = feel.DANGER, near = flight ? smooth(1 - part(flight.left, 0.05, from)) : 0;
     this.danger += (near - this.danger) * nearer(near > this.danger ? comes : goes, dt);
     mood.danger = this.danger;
     mood.shiver = feel.SHIVER * this.danger ** 2;
@@ -329,12 +381,13 @@ class Show implements Picture {
 
   /** The straight line that is about to be cut, or that somebody should cut who does not know how. */
   private aim(dt: number): void {
-    const { stage: { overlay, mood }, trail: { tip, down }, world, began } = this, { flight } = world, scale = flight ? this.stage.scaleAt(flight.at) : 1;
+    const { stage: { overlay, mood }, trail: { tip, down }, world, began, flight } = this, scale = flight ? this.stage.scaleAt(flight.at) : 1;
     const placeOf = ({ x, y }: Spot): Spot => ({ x: x / scale, y: y / scale });
     const aim = down && tip ? (world.aim === undefined ? { from: placeOf(began), to: placeOf(tip) } : world.aim) : null, shown = !aim && this.shows && flight ? across(flight) : null, line = aim ?? shown;
     if (line) {
       const { from, to } = line, dx = scale * (to.x - from.x), dy = scale * (to.y - from.y), { every, takes } = feel.SHOWN;
       overlay.aim.set(scale * from.x, scale * from.y, scale * to.x, scale * to.y);
+      overlay.warns = aim && flight && isDeadly(flight, aim) ? 1 : 0;
       overlay.reached = aim && tip ? Math.min(1, Math.max(0, ((tip.x - scale * from.x) * dx + (tip.y - scale * from.y) * dy) / Math.max(dx * dx + dy * dy, 1e-6))) : Math.min(1, (mood.clock % every) / takes);
     }
     overlay.aimed += ((line ? 1 : 0) - overlay.aimed) * nearer(line ? feel.AIM.comes : feel.AIM.goes, dt);
@@ -342,11 +395,14 @@ class Show implements Picture {
 
   /** The light that the jelly leaves behind, stronger the greater the throw. */
   private follow(dt: number): void {
-    const { stage: { overlay }, world: { flight }, been, wake, great } = this, { lasts, wide, throws, circles, great: most } = feel.WAKE;
+    const { stage: { overlay }, flight, been, wake, great, flavour: { juice } } = this, { wide, throws, circles, great: most } = feel.WAKE, lasts = feel.WAKE.lasts * (1 + great);
     for (const one of been) one.age += dt;
+    const settles = 1 - nearer(9, dt);
+    this.lags = { x: settles * this.lags.x, y: settles * this.lags.y };
     // As many places in a second on every screen. The first one goes along with the jelly.
-    if (flight && been.length > 1 && been[1]!.age < lasts / PAST) been[0] = { at: flight.at, age: 0 };
-    else if (flight) been.unshift({ at: flight.at, age: 0 });
+    const now = flight && { at: { x: flight.at.x + this.lags.x, y: flight.at.y + this.lags.y }, age: 0 };
+    if (now && been.length > 1 && been[1]!.age < lasts / PAST) been[0] = now;
+    else if (now) been.unshift(now);
     while (been.length > PAST || (been.length > 0 && been.at(-1)!.age > lasts)) been.pop();
     been.forEach(({ at, age }, i) => {
       // A young one ends as softly as one that has its full length.
@@ -355,13 +411,14 @@ class Show implements Picture {
     });
     const much = this.isThrown ? throws + (most - throws) * great : flight ? circles : 0;
     this.glow += (much - this.glow) * nearer(6, dt);
-    overlay.wake.setRGB(...this.color).multiplyScalar(this.glow);
+    overlay.wake.forEach((color, i) => color.setRGB(...juice[Math.round((i / 2) * (juice.length - 1))]!));
+    overlay.glow = this.glow;
     overlay.setWake(wake, been.length);
   }
 
   /** Drops that come off by themselves: from the tip when the hole is near to it, and behind a throw. */
   private shed(gone: number): void {
-    const { drops, world: { flight }, great } = this;
+    const { drops, flight, great } = this;
     if (!flight) return void (this.drips = this.trails = 0);
     const { at, speed, tip, mass } = flight, fast = Math.hypot(speed.x, speed.y) || 1, wide = 0.4 * Math.cbrt(mass);
     this.drips += gone * feel.DRIPS * this.danger ** 2;
@@ -373,7 +430,7 @@ class Show implements Picture {
     for (; this.trails > 1; this.trails--) {
       const aside = wide * any(), slow = 0.80 + 0.16 * Math.random(), isSpark = Math.random() < 0.6;
       drops.add({
-        kind: isSpark ? Drop.Spark : Drop.Bead, at: { x: at.x - (0.7 * wide * speed.x + aside * speed.y) / fast, y: at.y - (0.7 * wide * speed.y - aside * speed.x) / fast },
+        kind: isSpark ? Drop.Spark : Drop.Bead, at: { x: at.x - (1.1 * wide * speed.x + aside * speed.y) / fast, y: at.y - (1.1 * wide * speed.y - aside * speed.x) / fast },
         speed: { x: slow * speed.x + 0.25 * any(), y: slow * speed.y + 0.25 * any() }, size: isSpark ? 0.011 : 0.008 + 0.02 * Math.random() ** 2, life: 0.7 + 1.3 * Math.random(), color: isSpark && great > 0.5 ? PALE : this.juice,
       });
     }
@@ -381,7 +438,7 @@ class Show implements Picture {
 
   /** Where the throw goes, from the jelly to its top. */
   private course(dt: number): void {
-    const { stage, world: { flight, hole }, way } = this, { overlay } = stage, { shoots, goes } = feel.WAY;
+    const { stage, flight, world: { hole }, way } = this, { overlay } = stage, { shoots, goes } = feel.WAY;
     let many = 0;
     if (this.isThrown && flight) {
       const { at, speed } = flight, sinks = (feel.SINKS.speed * Math.exp(-this.since / feel.SINKS.over)) / Math.hypot(at.x, at.y);
@@ -398,6 +455,19 @@ class Show implements Picture {
       overlay.setWay(way, many);
     } else if ((overlay.way *= 1 - nearer(goes, dt)) < 0.02) overlay.setWay(null);
   }
+}
+
+/**
+ * Whether a cut would leave too little: less than the rules let live, or so small a part on the far side of the hole that this is
+ * what comes off. The jelly counts as an egg that is cut across somewhere.
+ */
+function isDeadly({ at, tip, mass }: Pick<Flight, "at" | "tip" | "mass">, { from, to }: { readonly from: Spot; readonly to: Spot }): boolean {
+  const ax = at.x - tip.x, ay = at.y - tip.y, dx = to.x - from.x, dy = to.y - from.y, turned = ax * dy - ay * dx;
+  // It goes along the jelly and not across it.
+  if (Math.abs(turned) < 0.2 * Math.hypot(ax, ay) * Math.hypot(dx, dy)) return false;
+  // Where it crosses the line from the tip through the middle, from 0 at the tip to 1 at the other end.
+  const t = Math.min(1, Math.max(0, ((from.x - tip.x) * dy - (from.y - tip.y) * dx) / turned / 2)), left = 1 - (3 - 2 * t) * t * t;
+  return left < feel.LEAVES.part || mass * left < feel.LEAVES.mass;
 }
 
 /** A cut that is good to begin with: straight through between the end next to the hole and the middle. */

@@ -6,6 +6,7 @@ out vec4 outColor;
 uniform float uPoint;
 uniform float uReached; // which part of the way the finger has made
 uniform float uAimed;
+uniform float uWarns; // 0 to 1: this cut would be the end
 void main() {
   float d = abs(vAt.y), along = vAt.x, tip = uReached * vLong;
   float core = 1.0 - smoothstep(0.35, 1.15, d), shade = exp(-pow((d - 1.9) * 0.9, 2.0));
@@ -14,6 +15,6 @@ void main() {
   float made = smoothstep(tip + 0.02, tip - 0.02, along) * step(0.0, along);
   float line = mix(0.70 * dots * (along < 0.0 || along > vLong ? 0.80 : 1.0), 1.0, made) * ends;
   float glow = exp(-0.10 * d * d) * made * ends;
-  vec3 light = vec3(1.0, 0.93, 0.80) * core * line + vec3(1.0, 0.60, 0.22) * 0.26 * glow;
+  vec3 light = mix(vec3(1.0, 0.93, 0.80), vec3(1.0, 0.16, 0.10), uWarns) * core * line + mix(vec3(1.0, 0.60, 0.22) * 0.26, vec3(1.0, 0.10, 0.06) * 0.6, uWarns) * glow;
   outColor = vec4(light, max(0.85 * core * line, 0.42 * shade * line)) * uAimed * smoothstep(9.0, 6.0, d);
 }

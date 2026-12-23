@@ -1,3 +1,6 @@
+import { TUNING } from "../rules/tuning.ts";
+import { LEAST_KEPT } from "../world/feel.ts";
+
 /** Every number that makes how the picture answers, to be tuned by hand. Seconds are real, lengths are metres of the world. */
 
 /** How the disc lies: how far it leans back from the picture, and by how much the line around which it does is turned, in radians. It is mirrored for a run the other way round, so that the side that comes nearer is always the upper one. */
@@ -19,6 +22,8 @@ export const GREAT = { from: 3.1, to: 6 } as const;
 /** A cut is one in the last moment when there were less than so many seconds left. */
 export const CLOSE = 0.34;
 
+/** A cut has to leave such a part of the jelly on the far side of the hole, and so much of a whole one, or it is the end. */
+export const LEAVES = { part: LEAST_KEPT, mass: TUNING.least } as const;
 /** How soon the line of the aim is there, and gone. */
 export const AIM = { comes: 40, goes: 16 } as const;
 
@@ -34,11 +39,11 @@ export const SINKS = { speed: 0.14, over: 0.8 } as const;
 /** A line on the jelly that shows somebody new how to cut: which part of the way from the tip to the middle it lies away from the tip, half of its length, how often a light runs along it, and how long that takes. */
 export const SHOWN = { from: 0.62, long: 0.5, every: 1.3, takes: 0.55 } as const;
 
-/** The light that the jelly leaves behind: for how long, how wide on each side for a whole one, and how strong while it is thrown as far as can be, thrown a little, and while it circles. */
-export const WAKE = { lasts: 0.62, wide: 0.27, great: 1.0, throws: 0.42, circles: 0.14 } as const;
+/** The light that the jelly leaves behind: for how long, and up to twice as long after a great throw, how wide on each side for a whole one, and how strong while it is thrown as far as can be, thrown a little, and while it circles. */
+export const WAKE = { lasts: 0.5, wide: 0.38, great: 2.0, throws: 0.7, circles: 0.16 } as const;
 
-/** Light in the faces of a fresh cut goes out so fast. */
-export const FRESH = 3.4;
+/** So many metres the two ends of a cut spring back, of a jelly at rest and of one that is drawn out far. */
+export const BACK = { least: 0.07, most: 0.17 } as const;
 
 /** The wave that goes through space: how far it moves the stars after a small and after a large cut, and when the hole eats all of a jelly, how fast it goes, and how soon it is over. */
 export const WAVE = { least: 0.10, most: 0.34, fed: 0.5, speed: 7.5, over: 4.2 } as const;
@@ -46,7 +51,9 @@ export const WAVE = { least: 0.10, most: 0.34, fed: 0.5, speed: 7.5, over: 4.2 }
 export const STRETCH = 1.7;
 
 /** What comes out of a wound: so many beads at least, so many more for all of the jelly, so many sparks, and how fast beads part from it at most. */
-export const WOUND = { beads: 24, more: 90, sparks: 18, parts: 1.7 } as const;
+export const WOUND = { beads: 26, more: 90, sparks: 22, parts: 2.6 } as const;
+/** When the jelly eats: by so many metres it bulges towards that for a moment, and so many drops fly off. */
+export const BITE = { bulges: 0.09, drops: 26 } as const;
 /** Drops in a second that the tip loses just before the end, and that a throw leaves behind, a small one and a great one. */
 export const DRIPS = 34, TRAILS = { small: 5, great: 70 } as const;
 
@@ -57,8 +64,8 @@ export const DARE = { flare: 0.45, follows: 5, beats: 2.4 } as const;
 /** How much farther than usual the hole bends the light for a moment when it has eaten, and at the end. */
 export const GULP = { fed: 0.16, end: 0.5, fades: 3.6 } as const;
 
-/** The end: the jelly is wound up around the rim after so many seconds, and then comes the flash, which is gone so fast. */
-export const END = { winds: 0.85, flash: 5.5 } as const;
+/** The end: the hole has hold of all of the jelly after so many seconds, it is wound up around the rim after so many, and then comes the flash, which is gone so fast. What was cut too small bursts after so many. */
+export const END = { grips: 0.15, winds: 0.85, flash: 5.5, bursts: 0.24 } as const;
 /** How dark it gets after that, how soon, and how soon it is light again. */
 export const GLOOM = { deep: 0.62, falls: 3, comes: 12 } as const;
 

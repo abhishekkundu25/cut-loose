@@ -3,8 +3,6 @@ import { shader } from "./passes";
 import domeChunk from "./shaders/dome.glsl?raw";
 import dropVertex from "./shaders/drop.vert.glsl?raw";
 import dropFragment from "./shaders/drop.frag.glsl?raw";
-import threadVertex from "./shaders/thread.vert.glsl?raw";
-import threadFragment from "./shaders/thread.frag.glsl?raw";
 import trailVertex from "./shaders/trail.vert.glsl?raw";
 import trailFragment from "./shaders/trail.frag.glsl?raw";
 import wayVertex from "./shaders/way.vert.glsl?raw";
@@ -48,8 +46,8 @@ export interface LightOptions {
 const MOST = 60, FLOATS = 12;
 /** Points along the way of the finger, along that which a throw will go, and along that which the jelly has come. */
 export const SAMPLES = 24, STEPS = 96, PAST = 40;
-/** So many drops at most, points along the last thread, and numbers of each drop: see picture/drops.ts and picture/thread.ts. */
-export const DROPS = 480, LINKS = 110, NUMBERS = 12;
+/** So many drops at most, and numbers of each: see picture/drops.ts. */
+export const DROPS = 480, NUMBERS = 12;
 
 /**
  * Everything that is only light or line, over the finished picture and always at the full size of the screen: the blade, where
@@ -64,27 +62,27 @@ export class Overlay {
   readonly aim = new THREE.Vector4();
   reached = 0;
   aimed = 0;
+  /** 0 to 1: that cut would be the end, so it is shown in red. */
+  warns = 0;
   /** How strongly the way of the throw shows, and which part of it is drawn, 0 to 1. */
   way = 0;
   drawn = 0;
-  /** The colour of the wake, and how strong it is. */
-  readonly wake = new THREE.Color(0);
+  /** The colours of the wake, and how strong it is. */
+  readonly wake = [new THREE.Color(0), new THREE.Color(0), new THREE.Color(0)] as const;
+  glow = 0;
   /** How far drops are drawn out along their way: 1 when time goes as usual, and less while it hardly goes on. */
   streak = 1;
-  /** The colour of the thread, and from 0 to 1 how near the flash is. */
-  readonly thread = new THREE.Color(0);
-  hot = 0;
+  /** How fast the jelly is. Drops that belong to it are drawn out along their way from there. */
+  readonly flies = new THREE.Vector2();
   private readonly trail: THREE.Mesh;
   private readonly blade: THREE.Mesh;
   private readonly course: THREE.Mesh;
   private readonly past: THREE.Mesh;
-  private readonly last: THREE.Mesh;
   private readonly drops: THREE.Mesh;
   private readonly sparks: THREE.Mesh;
   private readonly trailBand = band(SAMPLES);
   private readonly wayBand = band(STEPS);
   private readonly wakeBand = band(PAST);
-  private readonly threadBand = band(LINKS);
   private readonly dropData = new THREE.InstancedInterleavedBuffer(new Float32Array(DROPS * NUMBERS), NUMBERS).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
   private readonly data = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST * FLOATS), FLOATS).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
   private readonly uniforms;
@@ -95,13 +93,11 @@ export class Overlay {
 
   /** `point` is how many metres a pixel of the page is wide, and `rim` how far the hole reaches. */
   constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>, rim: THREE.IUniform<number>) {
-    this.uniforms = { uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWake: { value: this.wake }, uStreak: { value: 0 }, uThread: { value: this.thread }, uHot: { value: 0 } };
+    this.uniforms = { uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWarns: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWake: { value: this.wake }, uGlow: { value: 0 }, uStreak: { value: 0 }, uFlies: { value: this.flies } };
     const over = { uniforms: this.uniforms, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide } as const;
     this.trail = new THREE.Mesh(this.trailBand.geometry, shader({ vertex: trailVertex, fragment: trailFragment, ...over }));
     this.course = new THREE.Mesh(this.wayBand.geometry, shader({ vertex: wayVertex, fragment: wayFragment, ...over }));
     this.past = new THREE.Mesh(this.wakeBand.geometry, shader({ vertex: wakeVertex, fragment: wakeFragment, ...over }));
-
-    this.last = new THREE.Mesh(this.threadBand.geometry, shader({ vertex: threadVertex, fragment: threadFragment, ...over }));
 
     const square = new THREE.BufferGeometry();
     square.setDrawRange(0, 6);
@@ -121,15 +117,15 @@ export class Overlay {
     beads.setIndex([0, 1, 2, 2, 1, 3]);
     beads.setAttribute("aWay", new THREE.InterleavedBufferAttribute(this.dropData, 4, 0));
     beads.setAttribute("aKind", new THREE.InterleavedBufferAttribute(this.dropData, 4, 4));
-    beads.setAttribute("aColor", new THREE.InterleavedBufferAttribute(this.dropData, 3, 8));
+    beads.setAttribute("aColor", new THREE.InterleavedBufferAttribute(this.dropData, 4, 8));
     this.drops = new THREE.Mesh(beads, shader({ vertex: dropVertex.replace("out vec2 vAt;", `${domeChunk}\nout vec2 vAt;`), fragment: dropFragment, ...over }));
 
-    [this.past, this.course, this.last, this.drops, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
+    [this.past, this.course, this.drops, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       this.scene.add(mesh);
     });
-    this.trail.visible = this.course.visible = this.past.visible = this.last.visible = this.drops.visible = this.blade.visible = false;
+    this.trail.visible = this.course.visible = this.past.visible = this.drops.visible = this.blade.visible = false;
   }
 
   /** `points` has x, y, how wide and how old for each, the newest first, `count` how many there are. */
@@ -141,8 +137,8 @@ export class Overlay {
 
   /** `points` has x, y, how many metres wide and how old for each, 0 to 1, the newest first. */
   setWake(points: Float32Array, count: number): void {
-    this.past.visible = count > 1;
-    if (count < 2) return;
+    this.past.visible = count > 1 && this.glow > 0.01;
+    if (!this.past.visible) return;
     lay(points, 4, count, this.wakeBand.buffer, (i, side) => [side * points[4 * i + 2]!, points[4 * i + 3]!]);
     this.past.geometry.setDrawRange(0, 6 * (count - 1));
   }
@@ -171,12 +167,6 @@ export class Overlay {
     this.dropData.needsUpdate = true;
   }
 
-  /** x, y, half of how many metres wide and 1 where it can be seen, for each point of the last thread, or null for none. */
-  setThread(points: Float32Array | null): void {
-    this.last.visible = points !== null;
-    if (points) lay(points, 4, LINKS, this.threadBand.buffer, (i, side) => [side * points[4 * i + 2]!, points[4 * i + 3]!]);
-  }
-
   add({ kind, x, y, dx = 0, dy = 0, size, life, color, power = 1, wait = 0 }: LightOptions): void {
     const born = this.time + wait, at = FLOATS * this.next;
     (this.data.array as Float32Array).set([x, y, dx, dy, born, life, size, kind, color[0] * power, color[1] * power, color[2] * power, 0], at);
@@ -188,13 +178,14 @@ export class Overlay {
 
   /** Whether there is anything to draw. */
   prepare(): boolean {
-    const { uTime, uReached, uAimed, uWay, uWayLong, uStreak, uHot } = this.uniforms, pixels = this.long / this.point.value;
+    const { uTime, uReached, uAimed, uWarns, uWay, uWayLong, uStreak, uGlow } = this.uniforms, pixels = this.long / this.point.value;
     uTime.value = this.time;
     uReached.value = this.reached;
     uAimed.value = this.aimed;
+    uWarns.value = this.warns;
     uWay.value = this.way;
     uStreak.value = this.streak;
-    uHot.value = this.hot;
+    uGlow.value = this.glow;
     uWayLong.value.set(pixels, pixels * this.drawn);
     this.blade.visible = this.aimed > 0.005;
     this.sparks.visible = this.time < this.until;
