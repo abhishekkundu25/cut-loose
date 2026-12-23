@@ -1,7 +1,7 @@
-// Usage: node src/page/play.mjs [--size 1280x800] [--ratio 2] [--seconds 20] [--dare 0.3] [--share 0.7] [--flat] [--port 5530]
+// Usage: node src/page/play.mjs [--size 1280x800] [--ratio 2] [--seconds 20] [--title 2] [--dare 0.3] [--share 0.7] [--flat] [--port 5530]
 //        [--film name [--from 0] [--every 6] [--many 24]] [--slow 1] [--browser chrome|webkit] [--out .builds/page] [--no-build]
-// Builds the page as everybody does and lets a hand made of code play it in a headless browser, with real strokes: it cuts when
-// the tip is `dare` metres from the rim, across `share` of the way from there to the middle. Tells what a frame costs in
+// Builds the page as everybody does and lets a hand made of code play it in a headless browser, with real strokes. It looks at the
+// title for so many seconds, and then it cuts when the tip is `dare` metres from the rim, across `share` of the way from there to the middle. Tells what a frame costs in
 // milliseconds of script, paced by the screen. With --film it goes frame by frame instead and lays pictures side by side.
 import { createReadStream, existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
@@ -65,6 +65,16 @@ function play({ dare, share }) {
 }
 
 /** Runs in the page, for so many seconds. */
+const look = (seconds) => new Promise((done) => {
+  let first = 0;
+  const tick = (now) => {
+    first ||= now;
+    window.advance(1 / 60);
+    if (now - first < 1000 * seconds) requestAnimationFrame(tick);
+    else done();
+  };
+  requestAnimationFrame(tick);
+});
 const measure = (seconds) => new Promise((done) => {
   const frames = [];
   let first = 0, last = 0;
@@ -89,6 +99,8 @@ try {
   await page.goto(`http://localhost:${port}/?driven${args.includes("--flat") ? "&flat" : ""}`);
   await page.waitForFunction(() => window.advance, null, { timeout: 60000 });
   await page.evaluate(play, plan);
+  if (!film && slow > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
+  await page.evaluate(look, +option("--title", 2));
   // One real press begins, since a browser does not let a hand made of code turn the sound on. That sound ends in nothing, but it costs as much.
   await page.keyboard.press("Enter");
   if (film) {
@@ -109,7 +121,6 @@ try {
     await sheet.screenshot({ path: join(out, `${film}.png`), fullPage: true });
     console.log(join(out, `${film}.png`));
   } else {
-    if (slow > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
     const frames = await page.evaluate(measure, seconds), number = (value) => +value.toFixed(2);
     const row = (list) => {
       const sorted = [...list].sort((a, b) => a - b);

@@ -172,7 +172,7 @@ class Show implements Picture {
         this.been.length = 0;
         this.drops.clear();
         this.lost = this.bursts = this.since = Infinity;
-        this.breath = 0;
+        this.breath = this.stage.overlay.way = 0;
         this.isGone = this.isOver = false;
         mood.torn = 0;
         mood.lap.x = Math.atan2(event.at.y, event.at.x);
