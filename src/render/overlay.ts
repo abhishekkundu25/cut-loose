@@ -81,9 +81,9 @@ export class Overlay {
   /** When the last of the sparks is gone. */
   private until = 0;
 
-  /** `point` is how many metres a pixel of the page is wide. */
-  constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>) {
-    this.uniforms = { uHalf: half, uPoint: point, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWake: { value: this.wake } };
+  /** `point` is how many metres a pixel of the page is wide, and `rim` how far the hole reaches. */
+  constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>, rim: THREE.IUniform<number>) {
+    this.uniforms = { uHalf: half, uPoint: point, uRim: rim, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() }, uWake: { value: this.wake } };
     const over = { uniforms: this.uniforms, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide } as const;
     this.trail = new THREE.Mesh(this.trailBand.geometry, shader({ vertex: trailVertex, fragment: trailFragment, ...over }));
     this.course = new THREE.Mesh(this.wayBand.geometry, shader({ vertex: wayVertex, fragment: wayFragment, ...over }));

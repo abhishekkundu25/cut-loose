@@ -32,8 +32,8 @@ Its faces are drawn first (the nearest, and the one by which a line of sight lea
 ## Moments
 Everything that answers to an event is in `src/picture/index.ts`, and its numbers are in `feel.ts`.
 
-- **A cut**: the line flashes, sparks leave it on both sides, the fresh faces glow, a wave goes through the stars, and the world stands nearly still for three frames (`pace`), then the jelly springs apart by itself. In the same moment dots run ahead to the top of the throw. They follow a point that is pulled by the hole and loses speed to the gas around it, and that sets off just so much slower than the jelly that it turns at the `high` which the world tells with the cut (`way.ts`). The hole pulls harder on a jelly that is drawn out than on a point, so the plain formula would promise up to twice as much as is flown. A throw that does not come out of it has no dots.
-- **The tail** goes dark and falls. When the hole has it, the rim flares up, more the larger the tail was, and a ring runs out.
+- **A cut**: the line flashes, sparks fly on from where the blade comes out, the fresh faces glow, a wave goes through the stars, and the world stands nearly still for three frames (`pace`), then the jelly springs apart by itself. In the same moment dots run ahead to the top of the throw. They follow a point that is pulled by the hole and loses speed to the gas around it, and that sets off just so much slower than the jelly that it turns at the `high` which the world tells with the cut (`way.ts`). The hole pulls harder on a jelly that is drawn out than on a point, so the plain formula would promise up to twice as much as is flown. A throw that does not come out of it has no dots.
+- **The tail** loses its colour and has only the light of the rim, so it falls like an ember. When the hole has it, the rim flares up, more the larger the tail was, and a ring runs out.
 - **The flight** has a wake, which is stronger while it goes up, so that the eyes can follow it. A small ring marks the top.
 - **The end**: the jelly goes in like a noodle, the rim flares, the hole bends more for a moment, and it gets dark behind the text.
 

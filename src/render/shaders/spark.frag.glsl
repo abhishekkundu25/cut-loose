@@ -1,9 +1,13 @@
 in vec2 vAt;
+in vec2 vPlace;
 flat in vec3 vColor;
 flat in vec2 vTime;
 flat in int vKind;
 out vec4 outColor;
+uniform float uRim;
 void main() {
+  // Nothing is ever seen in the hole.
+  if (dot(vPlace, vPlace) < uRim * uRim) discard;
   float d = length(vAt), t = vTime.x;
   if (vKind == 0) {
     // Closes from its ends to the middle.

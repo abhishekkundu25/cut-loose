@@ -92,7 +92,7 @@ class Show implements Picture {
         return;
       case "lap":
         this.flare = Math.max(this.flare, feel.FLARE.lap);
-        this.ringOut(2.4, PALE, 0.5);
+        this.ringOut(2, PALE, 0.35);
         return;
       case "swallowed":
         this.isThrown = false;
@@ -114,20 +114,22 @@ class Show implements Picture {
   }
 
   private snap({ at, from, to, tail, speed, high }: Of<"cut">): void {
-    const { overlay, mood } = this.stage, dx = to.x - from.x, dy = to.y - from.y, long = Math.hypot(dx, dy) || 1;
+    const { overlay, mood } = this.stage, dx = to.x - from.x, dy = to.y - from.y;
     this.since = 0;
     this.high = high;
     this.isThrown = true;
     this.shows = false;
+    // The middle of what is left is somewhere else, so its wake begins there.
+    this.been.length = 0;
     mood.fresh = 1;
     mood.wave.set(at.x, at.y, 0, feel.WAVE.least + (feel.WAVE.most - feel.WAVE.least) * Math.min(1, 2 * tail));
     overlay.add({ kind: Light.Flash, x: from.x - 0.22 * dx, y: from.y - 0.22 * dy, dx: 1.44 * dx, dy: 1.44 * dy, size: 0.09, life: 0.17, color: PALE });
     overlay.add({ kind: Light.Glow, ...at, size: 0.9, life: 0.2, color: PALE, power: 0.35 });
     this.lampAt(1, at, PALE, 0.9);
-    // To both sides of the blade, and a little on with it.
-    for (let i = 0; i < 14; i++) {
-      const t = i / 13, side = i % 2 ? 1 : -1, out = 2 + 6 * Math.random() ** 2, drawn = 0.12 * speed * Math.random();
-      overlay.add({ kind: Light.Glint, x: from.x + t * dx, y: from.y + t * dy, dx: (-dy * side * out + dx * drawn) / long, dy: (dx * side * out + dy * drawn) / long, size: 0.010 + 0.010 * Math.random(), life: 0.16 + 0.22 * Math.random(), color: PALE, power: 0.55, fall: 6 });
+    // The blade takes sparks along where it comes out, and not over the jelly.
+    for (let i = 0; i < 16; i++) {
+      const angle = Math.atan2(dy, dx) + 1.1 * (Math.random() - 0.5), fast = (0.25 + 0.55 * Math.random()) * Math.min(12, speed);
+      overlay.add({ kind: Light.Glint, ...to, dx: fast * Math.cos(angle), dy: fast * Math.sin(angle), size: 0.008 + 0.012 * Math.random(), life: 0.2 + 0.35 * Math.random(), color: PALE, power: 0.8, fall: 5 });
     }
   }
 
@@ -135,7 +137,7 @@ class Show implements Picture {
   private eat(mass: number): void {
     this.flare = Math.max(this.flare, feel.FLARE.fed * Math.sqrt(mass));
     this.gulp = Math.max(this.gulp, feel.GULP.fed);
-    this.ringOut(3 + 3 * mass, EMBER, 0.7);
+    this.ringOut(2.2 + 2 * mass, EMBER, 0.45);
   }
 
   /** A ring leaves the rim and gets so many times as large. */
@@ -203,7 +205,11 @@ class Show implements Picture {
     if (flight && been.length > 1 && been[1]!.age < lasts / PAST) been[0] = { at: flight.at, age: 0 };
     else if (flight) been.unshift({ at: flight.at, age: 0 });
     while (been.length > PAST || (been.length > 0 && been.at(-1)!.age > lasts)) been.pop();
-    been.forEach(({ at, age }, i) => wake.set([at.x, at.y, wide * Math.cbrt(flight?.mass ?? 1) * (1 - 0.6 * (age / lasts)), age / lasts], 4 * i));
+    been.forEach(({ at, age }, i) => {
+      // A young one ends as softly as one that has its full length.
+      const old = Math.max(age / lasts, i / Math.max(1, been.length - 1));
+      wake.set([at.x, at.y, wide * Math.cbrt(flight?.mass ?? 1) * (1 - 0.6 * old), old], 4 * i);
+    });
     const much = this.isThrown ? throws : flight ? circles : 0;
     this.glow += (much - this.glow) * nearer(6, dt);
     const { swatch } = FLAVOURS.find(({ id }) => id === this.flavour) ?? FLAVOURS[0]!;

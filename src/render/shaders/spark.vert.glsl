@@ -6,6 +6,7 @@ in vec4 aColor; // and how fast the hole draws it in
 uniform vec2 uHalf;
 uniform float uTime;
 out vec2 vAt;
+out vec2 vPlace; // metres from the hole
 flat out vec3 vColor;
 flat out vec2 vTime; // how far through its life, and for a line how long it is, in widths
 flat out int vKind;
@@ -34,5 +35,6 @@ void main() {
   } else size *= 0.75 + 0.25 * (1.0 - pow(1.0 - t, 3.0));
   vAt = corner;
   vColor = aColor.rgb;
-  gl_Position = vec4((at + along * corner.x * size.x + vec2(-along.y, along.x) * corner.y * size.y) / uHalf, 0.0, 1.0);
+  vPlace = at + along * corner.x * size.x + vec2(-along.y, along.x) * corner.y * size.y;
+  gl_Position = vec4(vPlace / uHalf, 0.0, 1.0);
 }

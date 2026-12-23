@@ -137,7 +137,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const bloomDown = new ScreenPass(bloomFragment, { uSource: { value: null }, uFirst: { value: false } });
   const bloomUp = new ScreenPass(bloomUpFragment, { uSource: { value: null }, uGain: { value: 0.8 } }, add);
   const develop = new ScreenPass(developFragment, { ...shared, uSource: { value: picture.texture }, uBloom: { value: bloom[0]!.texture } });
-  const overlay = new Overlay(shared.uHalf, shared.uPoint);
+  const overlay = new Overlay(shared.uHalf, shared.uPoint, shared.uRim);
 
   function resize(width: number, height: number, wantedRatio: number): void {
     screen = [width, height, wantedRatio];

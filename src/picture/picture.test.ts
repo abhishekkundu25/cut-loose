@@ -11,7 +11,7 @@ const FLIGHT: Flight = { at: { x: 2, y: 0 }, speed: { x: 0, y: 3.2 }, mass: 1, s
 const CUT: Extract<GameEvent, { kind: "cut" }> = { kind: "cut", time: 1, stroke: 1, at: { x: 1.6, y: 0 }, from: { x: 1.6, y: -0.3 }, to: { x: 1.6, y: 0.3 }, speed: 8, tail: 0.3, mass: 0.7, stretch: 1.5, gap: 0.8, left: 1, high: 3.4, before: 2 };
 
 function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
-  const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 });
+  const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 }, { value: 0.4 });
   const mood: Mood = {
     clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: 1, wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, gloom: 0,
     glows: [0, 1].map(() => ({ at: new THREE.Vector3(), color: new THREE.Color(0) })),
