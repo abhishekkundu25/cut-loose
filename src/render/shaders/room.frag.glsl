@@ -14,12 +14,12 @@ float glow(vec3 d, vec3 at, float narrow) { return exp(narrow * (dot(d, normaliz
 
 void main() {
   vec3 d = normalize(faceDirection(vUv, uFace));
-  vec3 color = mix(vec3(0.030, 0.012, 0.10), vec3(0.055, 0.075, 0.24), smoothstep(-0.7, 0.3, d.y));
-  color = mix(color, vec3(0.20, 0.25, 0.48), smoothstep(0.2, 1.0, d.y));
-  color += vec3(1.45, 1.35, 1.32) * glow(d, vec3(-0.15, 0.40, -1.0), 4.0);
-  color += vec3(3.4, 3.0, 2.7) * glow(d, vec3(-0.45, 0.95, -0.75), 12.0);
-  color += vec3(0.10, 0.75, 1.35) * glow(d, vec3(-1.0, -0.25, -0.35), 7.0);
-  color += vec3(1.45, 0.20, 0.75) * glow(d, vec3(1.0, -0.35, -0.3), 7.0);
+  vec3 color = mix(vec3(0.020, 0.014, 0.060), vec3(0.040, 0.066, 0.17), smoothstep(-0.7, 0.3, d.y));
+  color = mix(color, vec3(0.16, 0.22, 0.40), smoothstep(0.2, 1.0, d.y));
+  color += vec3(1.30, 1.32, 1.36) * glow(d, vec3(-0.15, 0.40, -1.0), 4.0);
+  color += vec3(3.1, 3.0, 2.9) * glow(d, vec3(-0.45, 0.95, -0.75), 12.0);
+  color += vec3(0.08, 0.62, 1.20) * glow(d, vec3(-1.0, -0.25, -0.35), 7.0);
+  color += vec3(0.95, 0.22, 0.85) * glow(d, vec3(1.0, -0.35, -0.3), 7.0);
   // A window over the shoulder makes the wet highlight.
   if (d.y > 0.05) {
     vec2 p = d.xz / d.y;

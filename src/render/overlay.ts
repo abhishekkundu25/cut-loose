@@ -1,40 +1,33 @@
 import * as THREE from "three";
-import { WAYS } from "./goal";
 import { shader } from "./passes";
-import trailVertex from "./shaders/lamp/trail.vert.glsl?raw";
-import trailFragment from "./shaders/lamp/trail.frag.glsl?raw";
-import bladeVertex from "./shaders/lamp/blade.vert.glsl?raw";
-import bladeFragment from "./shaders/lamp/blade.frag.glsl?raw";
-import goalVertex from "./shaders/lamp/goal.vert.glsl?raw";
-import goalFragment from "./shaders/lamp/goal.frag.glsl?raw";
-import sparkVertex from "./shaders/lamp/spark.vert.glsl?raw";
-import sparkFragment from "./shaders/lamp/spark.frag.glsl?raw";
+import trailVertex from "./shaders/trail.vert.glsl?raw";
+import trailFragment from "./shaders/trail.frag.glsl?raw";
+import wayVertex from "./shaders/way.vert.glsl?raw";
+import wayFragment from "./shaders/way.frag.glsl?raw";
+import bladeVertex from "./shaders/blade.vert.glsl?raw";
+import bladeFragment from "./shaders/blade.frag.glsl?raw";
+import sparkVertex from "./shaders/spark.vert.glsl?raw";
+import sparkFragment from "./shaders/spark.frag.glsl?raw";
 
 type Rgb = readonly [number, number, number];
 
 /** What a light can be. The same numbers are in spark.vert.glsl. */
 export const Light = {
-  /** A small round drop that falls. */
-  Bead: 0,
   /** A line, from `x`, `y` on along `dx`, `dy`, that closes to its middle. */
-  Flash: 1,
+  Flash: 0,
   /** A thin ring that gets as large as `size`. */
-  Ring: 2,
+  Ring: 1,
   /** A streak that flies and gets slower. */
-  Glint: 3,
-  /** A star with four points that opens and closes. */
-  Star: 4,
-  /** A spark that runs from `x`, `y` to `dx`, `dy` from there, with a tail. */
-  Run: 5,
+  Glint: 2,
   /** Soft light all around, as wide as `size`. */
-  Glow: 6,
+  Glow: 3,
 } as const;
 
 export interface LightOptions {
   readonly kind: (typeof Light)[keyof typeof Light];
   readonly x: number;
   readonly y: number;
-  /** Metres in a second, or for a line or a run where it ends, seen from its start. */
+  /** Metres in a second, or for a line where it ends, seen from its start. */
   readonly dx?: number;
   readonly dy?: number;
   readonly size: number;
@@ -45,60 +38,48 @@ export interface LightOptions {
   readonly power?: number;
   /** Seconds from now. */
   readonly wait?: number;
-  /** Downward acceleration. */
+  /** How fast the hole draws it in, in metres in a second for each second. */
   readonly fall?: number;
 }
 
-const MOST = 260, FLOATS = 12;
-/** Points along the way of the finger. */
-export const SAMPLES = 24;
+const MOST = 200, FLOATS = 12;
+/** Points along the way of the finger, and along that of the jelly. */
+export const SAMPLES = 24, STEPS = 96;
 
 /**
- * Everything that is only light or line, over the finished picture and always at the full size of the screen: the blade,
- * where it is going to cut, the goal, sparks. Sparks know their whole way at birth, so they cost the page nothing.
+ * Everything that is only light or line, over the finished picture and always at the full size of the screen: the blade, where
+ * it is going to cut, the way of a throw, sparks. Sparks know their whole way at birth, so they cost the page nothing.
  */
 export class Overlay {
   readonly scene = new THREE.Scene();
-  /** Seconds. What falls follows the time of the bench, and light its own. */
+  /** Seconds. */
   time = 0;
-  benchTime = 0;
   /** The straight cut that is about to be made: from where to where, how much of it the finger has made, and how strongly it shows. */
   readonly aim = new THREE.Vector4();
   reached = 0;
   aimed = 0;
-  /** How strongly the goal shows, and from 0 to 1 whether it has just been met. */
-  goal = 0;
-  met = 0;
+  /** How strongly the way of the throw shows, and which part of it is drawn, 0 to 1. */
+  way = 0;
+  drawn = 0;
   private readonly trail: THREE.Mesh;
   private readonly blade: THREE.Mesh;
-  private readonly ring: THREE.Mesh;
+  private readonly course: THREE.Mesh;
   private readonly sparks: THREE.Mesh;
-  private readonly points = new THREE.InterleavedBuffer(new Float32Array(12 * SAMPLES), 6).setUsage(THREE.DynamicDrawUsage) as THREE.InterleavedBuffer;
-  private readonly goalPoints = new THREE.InterleavedBuffer(new Float32Array(12 * (WAYS + 1)), 6).setUsage(THREE.DynamicDrawUsage) as THREE.InterleavedBuffer;
+  private readonly trailBand = band(SAMPLES);
+  private readonly wayBand = band(STEPS);
   private readonly data = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST * FLOATS), FLOATS).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
   private readonly uniforms;
+  private long = 0;
   private next = 0;
-  /** When the last of them is gone. */
+  /** When the last of the sparks is gone. */
   private until = 0;
-  private benchUntil = 0;
 
-  /** `seen` tells which jelly is the nearest for each pixel, and `hanging` which one hangs there. The goal is only drawn in that. */
-  constructor(half: THREE.Vector2, seen: THREE.Texture, hanging: THREE.IUniform<number>) {
-    this.uniforms = {
-      uHalf: { value: half }, uTime: { value: 0 }, uBenchTime: { value: 0 }, uPoint: { value: 0.01 }, uFrontRest: { value: seen }, uFaceCore: hanging,
-      uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uGoal: { value: 0 }, uMet: { value: 0 },
-    };
+  /** `point` is how many metres a pixel of the page is wide. */
+  constructor(half: THREE.IUniform<THREE.Vector2>, private readonly point: THREE.IUniform<number>) {
+    this.uniforms = { uHalf: half, uPoint: point, uTime: { value: 0 }, uAim: { value: this.aim }, uReached: { value: 0 }, uAimed: { value: 0 }, uWay: { value: 0 }, uWayLong: { value: new THREE.Vector2() } };
     const over = { uniforms: this.uniforms, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide } as const;
-    const band = (buffer: THREE.InterleavedBuffer, count: number): THREE.BufferGeometry => {
-      const geometry = new THREE.BufferGeometry(), index: number[] = [];
-      geometry.setAttribute("aPlace", new THREE.InterleavedBufferAttribute(buffer, 4, 0));
-      geometry.setAttribute("aAcross", new THREE.InterleavedBufferAttribute(buffer, 2, 4));
-      for (let i = 0; i < count - 1; i++) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
-      geometry.setIndex(index);
-      return geometry;
-    };
-    this.trail = new THREE.Mesh(band(this.points, SAMPLES), shader({ vertex: trailVertex, fragment: trailFragment, ...over }));
-    this.ring = new THREE.Mesh(band(this.goalPoints, WAYS + 1), shader({ vertex: goalVertex, fragment: goalFragment, ...over }));
+    this.trail = new THREE.Mesh(this.trailBand.geometry, shader({ vertex: trailVertex, fragment: trailFragment, ...over }));
+    this.course = new THREE.Mesh(this.wayBand.geometry, shader({ vertex: wayVertex, fragment: wayFragment, ...over }));
 
     const square = new THREE.BufferGeometry();
     square.setDrawRange(0, 6);
@@ -114,80 +95,83 @@ export class Overlay {
     squares.instanceCount = MOST;
     this.sparks = new THREE.Mesh(squares, shader({ vertex: sparkVertex, fragment: sparkFragment, ...over }));
 
-    [this.ring, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
+    [this.course, this.sparks, this.trail, this.blade].forEach((mesh, order) => {
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       this.scene.add(mesh);
     });
-    this.trail.visible = this.ring.visible = this.blade.visible = false;
-  }
-
-  /** Metres that a pixel of the page is wide. */
-  set point(metres: number) {
-    this.uniforms.uPoint.value = metres;
+    this.trail.visible = this.course.visible = this.blade.visible = false;
   }
 
   /** `points` has x, y, how wide and how old for each, the newest first, `count` how many there are. */
   setTrail(points: Float32Array, count: number): void {
     this.trail.visible = count > 1;
-    if (count > 1) lay(points, 4, count, this.points, SAMPLES, false);
+    if (count < 2) return;
+    lay(points, 4, count, this.trailBand.buffer, (i, side) => [side * points[4 * i + 2]!, points[4 * i + 3]!]);
   }
 
-  /** x and y of the places around the honey that the goal goes through, or null for none. */
-  setGoal(points: Float32Array | null): void {
-    this.ring.visible = points !== null && this.goal > 0.005;
-    if (points && this.ring.visible) lay(points, 2, WAYS, this.goalPoints, WAYS + 1, true);
+  /** x and y of the places through which the jelly will go, from where it is on, or null for none. */
+  setWay(points: Float32Array | null, count = 0): void {
+    this.course.visible = points !== null && count > 1;
+    if (!points || count < 2) return;
+    let long = 0, last = 0;
+    lay(points, 2, count, this.wayBand.buffer, (i, side) => {
+      if (i > last) (long += Math.hypot(points[2 * i]! - points[2 * i - 2]!, points[2 * i + 1]! - points[2 * i - 1]!)), (last = i);
+      return [side, long];
+    });
+    this.long = long;
+    this.course.geometry.setDrawRange(0, 6 * (count - 1));
   }
 
   add({ kind, x, y, dx = 0, dy = 0, size, life, color, power = 1, wait = 0, fall = 0 }: LightOptions): void {
-    const falls = kind === Light.Bead, born = (falls ? this.benchTime : this.time) + wait, at = FLOATS * this.next;
+    const born = this.time + wait, at = FLOATS * this.next;
     (this.data.array as Float32Array).set([x, y, dx, dy, born, life, size, kind, color[0] * power, color[1] * power, color[2] * power, fall], at);
     this.data.addUpdateRange(at, FLOATS);
     this.data.needsUpdate = true;
     this.next = (this.next + 1) % MOST;
-    if (falls) this.benchUntil = Math.max(this.benchUntil, born + life);
-    else this.until = Math.max(this.until, born + life);
+    this.until = Math.max(this.until, born + life);
   }
 
   /** Whether there is anything to draw. */
   prepare(): boolean {
-    const { uTime, uBenchTime, uReached, uAimed, uGoal, uMet } = this.uniforms;
+    const { uTime, uReached, uAimed, uWay, uWayLong } = this.uniforms, pixels = this.long / this.point.value;
     uTime.value = this.time;
-    uBenchTime.value = this.benchTime;
     uReached.value = this.reached;
     uAimed.value = this.aimed;
-    uGoal.value = this.goal;
-    uMet.value = this.met;
+    uWay.value = this.way;
+    uWayLong.value.set(pixels, pixels * this.drawn);
     this.blade.visible = this.aimed > 0.005;
-    this.sparks.visible = this.time < this.until || this.benchTime < this.benchUntil;
-    return this.sparks.visible || this.trail.visible || this.blade.visible || this.ring.visible;
-  }
-
-  /** Shows all of it once, so that its shaders are compiled. */
-  show(): void {
-    this.trail.visible = this.ring.visible = this.blade.visible = this.sparks.visible = true;
+    this.sparks.visible = this.time < this.until;
+    return this.sparks.visible || this.trail.visible || this.blade.visible || this.course.visible;
   }
 
   dispose(): void {
-    for (const { geometry, material } of [this.trail, this.ring, this.blade, this.sparks]) {
+    for (const { geometry, material } of [this.trail, this.course, this.blade, this.sparks]) {
       geometry.dispose();
       (material as THREE.Material).dispose();
     }
   }
 }
 
-/** Lays a band along points: for each two vertices with the place, the direction across, the side with the width, and how far along. */
-function lay(points: Float32Array, stride: number, count: number, buffer: THREE.InterleavedBuffer, samples: number, isClosed: boolean): void {
-  const to = buffer.array as Float32Array, last = count - 1, place = (i: number): number => stride * (isClosed ? (i + count) % count : Math.min(last, Math.max(0, i)));
-  let nx = 0, ny = 1, way = 0;
-  for (let i = 0; i < samples; i++) {
-    const at = place(i), before = place(i - 1), after = place(i + 1), dx = points[after]! - points[before]!, dy = points[after + 1]! - points[before + 1]!, long = Math.hypot(dx, dy);
+/** A band for so many points: two vertices for each, with the place, the direction across, and two numbers of its own. */
+function band(samples: number): { readonly geometry: THREE.BufferGeometry; readonly buffer: THREE.InterleavedBuffer } {
+  const geometry = new THREE.BufferGeometry(), index: number[] = [], buffer = new THREE.InterleavedBuffer(new Float32Array(12 * samples), 6).setUsage(THREE.DynamicDrawUsage) as THREE.InterleavedBuffer;
+  geometry.setAttribute("aPlace", new THREE.InterleavedBufferAttribute(buffer, 4, 0));
+  geometry.setAttribute("aAcross", new THREE.InterleavedBufferAttribute(buffer, 2, 4));
+  for (let i = 0; i < samples - 1; i++) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
+  geometry.setIndex(index);
+  return { geometry, buffer };
+}
+
+function lay(points: Float32Array, stride: number, count: number, buffer: THREE.InterleavedBuffer, own: (i: number, side: 1 | -1) => readonly [number, number]): void {
+  const to = buffer.array as Float32Array;
+  let nx = 0, ny = 1;
+  for (let i = 0; i < count; i++) {
+    const at = stride * i, before = stride * Math.max(0, i - 1), after = stride * Math.min(count - 1, i + 1), dx = points[after]! - points[before]!, dy = points[after + 1]! - points[before + 1]!, long = Math.hypot(dx, dy);
     if (long > 1e-5) (nx = -dy / long), (ny = dx / long);
-    if (isClosed && i > 0) way += Math.hypot(points[at]! - points[before]!, points[at + 1]! - points[before + 1]!);
-    for (let side = 0; side < 2; side++) {
-      const k = 6 * (2 * i + side);
-      to[k] = points[at]!, to[k + 1] = points[at + 1]!, to[k + 2] = nx, to[k + 3] = ny;
-      to[k + 4] = (2 * side - 1) * (isClosed ? 1 : points[at + 2]!), to[k + 5] = isClosed ? way : points[at + 3]!;
+    for (const side of [-1, 1] as const) {
+      const [a, b] = own(i, side);
+      to.set([points[at]!, points[at + 1]!, nx, ny, a, b], 6 * (2 * i + (side > 0 ? 1 : 0)));
     }
   }
   buffer.needsUpdate = true;

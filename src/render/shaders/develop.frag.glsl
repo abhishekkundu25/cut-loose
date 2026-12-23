@@ -1,10 +1,16 @@
-// The last pass: smooths edges, enlarges a picture of less than full size, and lets bright things shine beyond themselves.
+// The last pass: smooths edges, enlarges a picture of less than full size, lets bright things shine beyond themselves, and lays
+// the hole over all of it. That is done here because this pass has every pixel of the screen, so one sees to a pixel where the
+// rim is, and what goes over it is gone.
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uSource;
 uniform sampler2D uBloom;
 uniform vec2 uHalf;
-uniform float uDare; // the dark comes in from the sides
+uniform float uPoint;
+uniform float uRim;
+uniform float uFlare; // how much brighter than usual the rim is
+uniform float uGloom; // 0 to 1: the end of a run
+uniform float uClock;
 
 float lumaAt(vec2 uv) { return textureLod(uSource, uv, 0.0).a; }
 
@@ -25,11 +31,14 @@ vec3 smoothEdge(vec2 uv, vec2 t) {
 
 void main() {
   vec3 c = smoothEdge(vUv, 1.0 / vec2(textureSize(uSource, 0)));
-  vec3 shine = texture(uBloom, vUv).rgb;
   // Near enough to adding light.
-  c = sqrt(c * c + shine * 0.16);
-  vec2 q = (vUv * 2.0 - 1.0) * min(uHalf / min(uHalf.x, uHalf.y), vec2(1.5));
-  float dark = uDare * smoothstep(0.45, 1.45, length(q));
-  c *= mix(vec3(1.0), vec3(0.34, 0.18, 0.14), dark);
-  outColor = vec4(c + grain(gl_FragCoord.xy), 1.0);
+  c = sqrt(c * c + texture(uBloom, vUv).rgb * 0.16);
+  c *= 1.0 - 0.55 * uGloom;
+  vec2 p = (vUv * 2.0 - 1.0) * uHalf;
+  float r = length(p), out2 = r - uRim, pixel = 2.0 * uHalf.y * dFdy(vUv.y), x = max(out2, 0.0) / uPoint;
+  // Something always goes around in the rim, so that it is never a mere line.
+  float turn = atan(p.y, p.x), alive = 1.0 + 0.16 * sin(3.0 * turn - 2.1 * uClock) + 0.10 * sin(7.0 * turn - 3.7 * uClock);
+  vec3 rim = vec3(1.0, 0.95, 0.84) * exp(-0.55 * x * x) + vec3(1.0, 0.56, 0.18) * 0.62 * exp(-0.36 * x) + vec3(0.9, 0.26, 0.06) * 0.22 * exp(-0.09 * x);
+  c += rim * alive * uFlare;
+  outColor = vec4(c * smoothstep(-0.5, 0.5, out2 / pixel) + grain(gl_FragCoord.xy), 1.0);
 }

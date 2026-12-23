@@ -1,8 +1,3 @@
-// What the passes that find the faces of the jelly tell the one that shades it.
-
-// More skin than this shows nothing of the honey, in millimetres.
-const float THICK = 60.0;
-
 // A direction in two numbers.
 vec2 packed(vec3 n) {
   n /= abs(n.x) + abs(n.y) + abs(n.z);

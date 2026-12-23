@@ -7,7 +7,7 @@ interface Member {
   normal: Float32Array;
   rest: Float32Array;
   code: Float32Array;
-  gap: Float32Array;
+  life: Float32Array;
   indices: Uint32Array;
 }
 
@@ -17,7 +17,7 @@ interface Place {
   vertex: number;
   index: number;
   moved: boolean;
-  gapChanged: boolean;
+  lifeChanged: boolean;
 }
 
 /** Buffers are made this much larger than needed, so that a few cuts fit without new ones. */
@@ -46,7 +46,7 @@ export class Herd {
   /** Later members are drawn later. */
   add(id: number, member: Member): void {
     this.remove(id);
-    this.places.set(id, { member, vertex: -1, index: -1, moved: true, gapChanged: true });
+    this.places.set(id, { member, vertex: -1, index: -1, moved: true, lifeChanged: true });
   }
 
   remove(id: number): void {
@@ -60,22 +60,22 @@ export class Herd {
     this.places.get(id)!.moved = true;
   }
 
-  changeGap(id: number): void {
-    this.places.get(id)!.gapChanged = true;
+  changeLife(id: number): void {
+    this.places.get(id)!.lifeChanged = true;
   }
 
   /** Copies what has changed. Call it before the mesh is drawn. */
   update(): void {
     if (!this.steady || !this.settle()) this.arrange();
-    const { position, normal, gap } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    const { position, normal, life } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
     for (const place of this.places.values()) {
       const { member, vertex } = place;
       if (place.moved) {
         write(position!, member.position, 3 * vertex);
         write(normal!, member.normal, 3 * vertex);
       }
-      if (place.gapChanged) write(gap!, member.gap, vertex);
-      place.moved = place.gapChanged = false;
+      if (place.lifeChanged) write(life!, member.life, vertex);
+      place.moved = place.lifeChanged = false;
     }
   }
 
@@ -114,7 +114,7 @@ export class Herd {
   /** Writes what never changes of a member into its place. */
   private put(place: Place, vertex: number, index: number): void {
     const { member } = place, { geometry } = this.mesh, { rest, code } = geometry.attributes as Record<string, THREE.BufferAttribute>;
-    Object.assign(place, { vertex, index, moved: true, gapChanged: true });
+    Object.assign(place, { vertex, index, moved: true, lifeChanged: true });
     write(rest!, member.rest, 3 * vertex);
     write(code!, member.code, vertex);
     const all = geometry.index!.array;

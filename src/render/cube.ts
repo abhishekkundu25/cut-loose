@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { ScreenPass, type Uniforms } from "./passes";
+import { ScreenPass } from "./passes";
 import cubeFace from "./shaders/cubeface.glsl?raw";
 
 /** Draws all six sides of a room that is only ever mirrored. It is empty until `draw`, which a lost GPU makes necessary again. */
 export class BakedCube {
   readonly target: THREE.WebGLCubeRenderTarget;
-  private readonly pass: ScreenPass;
+  readonly pass: ScreenPass;
 
   constructor(size: number, fragment: string) {
     this.target = new THREE.WebGLCubeRenderTarget(size, {
@@ -14,7 +14,7 @@ export class BakedCube {
       minFilter: THREE.LinearMipmapLinearFilter,
       magFilter: THREE.LinearFilter,
     });
-    this.pass = new ScreenPass(`${cubeFace}\n${fragment}`, { uFace: { value: 0 } } satisfies Uniforms);
+    this.pass = new ScreenPass(`${cubeFace}\n${fragment}`, { uFace: { value: 0 } });
   }
 
   draw(renderer: THREE.WebGLRenderer): void {
