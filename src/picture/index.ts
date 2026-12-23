@@ -40,7 +40,9 @@ class Show implements Picture {
   private began: Spot = { x: 0, y: 0 };
   /** Real seconds since the last cut. */
   private since = Infinity;
+  /** Whether it goes up after a cut, and how far the world says that it gets. */
   private isThrown = false;
+  private high = 0;
   private isOver = false;
   private dare = 0;
   private flare = 0;
@@ -111,9 +113,10 @@ class Show implements Picture {
     }
   }
 
-  private snap({ at, from, to, tail, speed }: Of<"cut">): void {
+  private snap({ at, from, to, tail, speed, high }: Of<"cut">): void {
     const { overlay, mood } = this.stage, dx = to.x - from.x, dy = to.y - from.y, long = Math.hypot(dx, dy) || 1;
     this.since = 0;
+    this.high = high;
     this.isThrown = true;
     this.shows = false;
     mood.fresh = 1;
@@ -211,7 +214,7 @@ class Show implements Picture {
   /** Where the throw goes, from the jelly to its top. */
   private course(dt: number): void {
     const { stage: { overlay, half }, world: { flight, hole }, way } = this, { shoots, goes } = feel.WAY;
-    const many = this.isThrown && flight ? wayOut(hole.pull, flight.at, flight.speed, 1.5 * Math.hypot(half.x, half.y), way) : 0;
+    const many = this.isThrown && flight ? wayOut(hole, flight.at, flight.speed, this.high, 1.1 * Math.hypot(half.x, half.y), way) : 0;
     if (many > 1) {
       const t = Math.min(1, this.since / shoots);
       overlay.way = 1;

@@ -1,22 +1,51 @@
-import type { Spot } from "../contract.ts";
+import type { Hole, Spot } from "../contract.ts";
+
+/** Seconds of a step, and so many at most. Nobody waits longer for a throw to turn. */
+const STEP = 1 / 60, STEPS = 540;
+/** How much slower or faster than the jelly the point may set off, and how often that is halved to find it. */
+const SLOWEST = 0.6, FASTEST = 1.1, HALVES = 15;
+
+const been = new Float32Array(2 * STEPS);
 
 /**
- * The way that something will go from where it is now to the farthest point of its orbit, when nothing but the pull of the hole
- * moves it. Writes x and y of `out.length / 2` places, the first one where it is. Returns how many: fewer when it gets farther
- * than `most` metres from the hole, and none when it falls straight in.
+ * The way of a throw from where the jelly is now to its top, for the eyes: that of a point which is pulled by the hole and
+ * loses speed to the gas around it. `high` is how far out the world says that the jelly gets. That is less than for such a
+ * point, since the hole pulls harder on a jelly that is drawn out. So the point sets off so much slower that it turns there.
+ *
+ * Writes x and y of `out.length / 2` places, the first one where the jelly is. Returns how many: fewer when it gets farther
+ * than `most` metres from the hole, and none when it falls in.
  */
-export function wayOut(pull: number, { x, y }: Spot, { x: vx, y: vy }: Spot, most: number, out: Float32Array): number {
-  const r = Math.hypot(x, y), spin = x * vy - y * vx, up = x * vx + y * vy, many = out.length / 2, round = Math.sign(spin);
-  if (Math.abs(spin) < 1e-6) return 0;
-  // Its nearest point lies in the direction of this vector, and that is as long as the orbit is far from round.
-  const much = (vx * vx + vy * vy) / pull - 1 / r, ex = much * x - (up / pull) * vx, ey = much * y - (up / pull) * vy, long = Math.hypot(ex, ey), wide = (spin * spin) / pull;
-  // How far it has gone around since that point, below 0 while it has yet to get there.
-  const now = Math.atan2(y, x), gone = round * Math.atan2(ex * y - ey * x, ex * x + ey * y), left = Math.PI - gone;
+export function wayOut(hole: Hole, at: Spot, speed: Spot, high: number, most: number, out: Float32Array): number {
+  let slow = SLOWEST, fast = FASTEST;
+  for (let i = 0; i < HALVES; i++) {
+    const middle = (slow + fast) / 2;
+    if (fly(hole, at, speed, middle, high + 1).top < high) slow = middle;
+    else fast = middle;
+  }
+  // The slower one of both, since the faster one could be the first that never turns.
+  const { steps, top } = fly(hole, at, speed, high < Infinity ? slow : 1, most), many = Math.min(out.length / 2, steps);
+  if (top < hole.rim) return 0;
   for (let i = 0; i < many; i++) {
-    const t = i / (many - 1), far = wide / (1 + long * Math.cos(gone + t * left)), angle = now + round * t * left;
-    if (far <= 0 || far > most) return i;
-    out[2 * i] = far * Math.cos(angle);
-    out[2 * i + 1] = far * Math.sin(angle);
+    const k = 2 * Math.round((i * (steps - 1)) / Math.max(1, many - 1));
+    out[2 * i] = been[k]!, out[2 * i + 1] = been[k + 1]!;
   }
   return many;
+}
+
+/** Lets a point fly until it turns, or gets farther than `most`, and writes down where it was. `top` is 0 when it falls in. */
+function fly({ rim, pull, drain, thins = 0 }: Hole, at: Spot, speed: Spot, much: number, most: number): { readonly steps: number; readonly top: number } {
+  let { x, y } = at, vx = much * speed.x, vy = much * speed.y, rises = false;
+  for (let i = 0; i < STEPS; i++) {
+    been[2 * i] = x, been[2 * i + 1] = y;
+    const r = Math.hypot(x, y), up = x * vx + y * vy;
+    if (r < rim) return { steps: i, top: 0 };
+    // Right after a cut a jelly can still sink for a moment.
+    if ((rises && up <= 0) || r > most) return { steps: i + 1, top: r };
+    rises ||= up > 0;
+    // Half of the pull before the first step, which makes large steps as good as small ones.
+    const dt = i ? STEP : STEP / 2, falls = (-pull * dt) / r ** 3, left = 1 - (drain * dt) / r ** thins;
+    vx = (vx + falls * x) * left, vy = (vy + falls * y) * left;
+    x += vx * STEP, y += vy * STEP;
+  }
+  return { steps: STEPS, top: Math.hypot(x, y) };
 }
