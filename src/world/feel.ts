@@ -2,9 +2,8 @@ import type { Hole } from "../contract.ts";
 import type { Stiffness } from "../physics/material.ts";
 
 /**
- * Every number that makes the feel of the flight and the cut. Lengths are metres of the world, in which the nearest edge of
- * the picture is 4.5 away from the hole. Times are seconds of the simulation, unless it says real. How they were found, and
- * what each of them does, is in docs/world.md.
+ * Every number that makes the feel of the flight and the cut. Lengths are metres of the world, times are seconds of the
+ * simulation, unless it says real. How they were found, and what each of them does, is in docs/world.md.
  */
 
 /** How far away the eye is from the plane in which everything flies. */
@@ -17,7 +16,7 @@ export const LAUNCH = 2.65;
 
 /** A whole jelly is a ball of this radius. Its cells and the triangles of its surface have such edges, for a radius of 1. */
 export const JELLY = { radius: 0.44, cell: 0.2, spacing: 0.07 } as const;
-/** How soft it is: some hundred times softer than one on a table, or no tide that one can play with would draw it out. */
+/** How soft it is: about a hundred times softer than one on a table, or no tide that one can play with would draw it out. */
 export const SOFT: Stiffness = { shear: 1.1, bulk: 1000, viscosity: 0.06, slow: 0 };
 /** The longest step of the simulation. */
 export const STEP = 1 / 240;

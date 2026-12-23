@@ -164,7 +164,7 @@ export class Blade {
   /** The cut, if the blade has gone through at least this part of the jelly, and fast enough. */
   private offer(jelly: Seen, part: number): Line | null {
     const { marks, entry } = this, first = marks[entry]!, last = marks.at(-1)!, long = Math.hypot(last.x - first.x, last.y - first.y);
-    const speed = long / Math.max(1 / 240, last.time - first.time), line = long < SHORTEST || Math.max(speed, this.speed) < SLOWEST || this.speed < SLOWEST ? null : this.lineIn(jelly);
+    const speed = long / Math.max(1 / 240, last.time - first.time), line = long < SHORTEST || this.speed < SLOWEST ? null : this.lineIn(jelly);
     if (!line || long < part * Math.hypot(line.to.x - line.from.x, line.to.y - line.from.y)) return null;
     return { ...line, speed, stroke: this.stroke };
   }

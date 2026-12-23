@@ -142,8 +142,8 @@ export class JellyWorld implements World {
 
   /** The straight cut that the blade would make if it went on as it does, while it is in the jelly. */
   get aim(): { readonly from: Spot; readonly to: Spot } | null {
-    const jelly = this.look();
-    return jelly && this.blade.aim(jelly);
+    const { blade } = this, jelly = blade.down ? this.look() : null;
+    return jelly && blade.aim(jelly);
   }
 
   step(real: number): readonly GameEvent[] {
@@ -196,7 +196,7 @@ export class JellyWorld implements World {
     const { length } = state.shape.surface.rest, surface: DeformedSurface = { position: new Float32Array(length), normal: new Float32Array(length) };
     deformSurface(state.shape, state.position, surface);
     this.scene.addBody(state.id, state.shape, surface, { flavour, isLost });
-    const piece: Piece = { state, surface, flavour, mass, age: 0, isCaught: reachOf(surface.position).near.far < this.hole.rim, melt: null };
+    const piece: Piece = { state, surface, flavour, mass, age: 0, isCaught: reachOf(surface.position).near < this.hole.rim, melt: null };
     this.pieces.set(state.id, piece);
     return piece;
   }
@@ -236,9 +236,11 @@ export class JellyWorld implements World {
    * If it only swelled it would get shorter with each cut and thicker towards the eye, until nothing would throw it any more.
    */
   private eat(jelly: Jelly, { id, at, speed, mass: more, radius }: Morsel): void {
-    const { air, morsels } = this, { piece } = jelly, { state, mass, flavour, surface: { position: before } } = piece, whole = Math.min(1, mass + more), part = 1 - mass / whole, size = feel.JELLY.radius * Math.cbrt(whole);
-    this.events.push({ kind: "ate", time: this.time, id, at: { ...at }, mass: more });
-    if (part <= 0) return morsels.remove(id);
+    const { air, morsels } = this, { piece } = jelly, { state, mass, flavour, surface: { position: before } } = piece, whole = Math.min(1, mass + more), part = 1 - mass / whole, size = feel.JELLY.radius * Math.cbrt(whole), ate: GameEvent = { kind: "ate", time: this.time, id, at: { ...at }, mass: more };
+    if (part <= 0) {
+      this.events.push(ate);
+      return morsels.remove(id);
+    }
     const { map, change } = straightOf(state), [mx, my, mz] = state.middle, [vx, vy, vz] = state.drift, dx = at.x - mx, dy = at.y - my, dz = -mz, ux = speed.x - vx, uy = speed.y - vy, uz = -vz;
     // From the size of the old one to that of the new, and to its volume if the old one was bent.
     const grown = size / Math.cbrt(Math.max(0.3 * state.size ** 3, slopeOf(map, new Float64Array(9)))), place = (m: Float64Array, i: number, [x, y, z]: readonly [number, number, number]) => grown * (m[i]! * x + m[i + 1]! * y + m[i + 2]! * z);
@@ -246,7 +248,9 @@ export class JellyWorld implements World {
       x.set([mx + part * dx + place(map, 0, rest), my + part * dy + place(map, 3, rest), mz + part * dz + place(map, 6, rest)], i);
       v.set([vx + part * ux + place(change, 0, rest), vy + part * uy + place(change, 3, rest), vz + part * uz + place(change, 6, rest)], i);
     });
+    // No room for it now. It can still be eaten in the next frame.
     if (!ball) return;
+    this.events.push(ate);
     // What did not turn slows it down, and one that comes from the side lets it turn otherwise.
     const heavy = part * weightOf(state), [a, b, c] = air.momentumOf(state);
     air.whirl(ball, [a + heavy * (dy * uz - dz * uy), b + heavy * (dz * ux - dx * uz), c + heavy * (dx * uy - dy * ux)]);
@@ -267,12 +271,12 @@ export class JellyWorld implements World {
     piece.age += dt;
     deformSurface(state.shape, state.position, surface);
     if (piece.melt && !piece.melt.shape(dt, state, surface)) piece.melt = null;
-    const { near, far } = reachOf(surface.position);
-    if (near.far < rim && !piece.isCaught) {
+    const { tip, near, far } = reachOf(surface.position);
+    if (near < rim && !piece.isCaught) {
       piece.isCaught = true;
-      if (!isOwn) this.events.push({ kind: "fed", time: this.time, at: near.at, mass: piece.mass });
+      if (!isOwn) this.events.push({ kind: "fed", time: this.time, at: tip, mass: piece.mass });
     }
-    if (!isOwn && (far.far < rim || farOut(state) > 2 * Math.hypot(this.half.x, this.half.y))) return this.lose(piece);
+    if (!isOwn && (far < rim || farOut(state) > 2 * Math.hypot(this.half.x, this.half.y))) return this.lose(piece);
     const { after, fades } = feel.STRAY, left = piece.isCaught || isOwn ? 1 : 1 - (piece.age - after) / fades;
     if (left <= 0) return this.lose(piece);
     if (left < 1) shrink(piece, left);
@@ -301,9 +305,9 @@ export class JellyWorld implements World {
     const { jelly } = this;
     if (!jelly) return null;
     if (this.flight_) return this.flight_;
-    const { piece, laps } = jelly, { state, surface, mass, isCaught } = piece, [x, y] = state.middle, [vx, vy] = state.drift, { near } = reachOf(surface.position);
-    const gap = Math.max(0, near.far - this.hole.rim), left = isCaught ? Math.max(0, feel.CAUGHT - jelly.caught) : this.scout.left(this.time, END, this.holeAt);
-    return (this.flight_ = { at: { x, y }, speed: { x: vx, y: vy }, mass, stretch: stretchOf(state, surface), tip: near.at, gap, laps, left });
+    const { piece, laps } = jelly, { state, surface, mass, isCaught } = piece, [x, y] = state.middle, [vx, vy] = state.drift, { tip, near } = reachOf(surface.position);
+    const gap = Math.max(0, near - this.hole.rim), left = isCaught ? Math.max(0, feel.CAUGHT - jelly.caught) : this.scout.left(this.time, END, this.holeAt);
+    return (this.flight_ = { at: { x, y }, speed: { x: vx, y: vy }, mass, stretch: stretchOf(state, surface), tip, gap, laps, left });
   }
 
   /** Another jelly flies now, or around another hole, so nothing is known of what will come. */
@@ -366,15 +370,15 @@ function planeOf(from: Spot, to: Spot): CutPlane {
   return { origin: [from.x, from.y, 0], normal: [nx / long, ny / long, nz / long] as Vec3, roughness: 0, seed: 1 };
 }
 
-/** The points of a surface that are nearest to the hole and farthest from it. */
-function reachOf(p: Float32Array): { readonly near: { readonly at: Spot; readonly far: number }; readonly far: { readonly at: Spot; readonly far: number } } {
-  let least = Infinity, most = -1, a = 0, b = 0;
+/** The point of a surface that is nearest to the hole, how near that is, and how far away the farthest one. */
+function reachOf(p: Float32Array): { readonly tip: Spot; readonly near: number; readonly far: number } {
+  let least = Infinity, most = 0, at = 0;
   for (let i = 0; i < p.length; i += 3) {
     const square = p[i]! * p[i]! + p[i + 1]! * p[i + 1]! + p[i + 2]! * p[i + 2]!;
-    if (square < least) (least = square), (a = i);
-    if (square > most) (most = square), (b = i);
+    if (square < least) (least = square), (at = i);
+    if (square > most) most = square;
   }
-  return { near: { at: { x: p[a]!, y: p[a + 1]! }, far: Math.sqrt(least) }, far: { at: { x: p[b]!, y: p[b + 1]! }, far: Math.sqrt(most) } };
+  return { tip: { x: p[at]!, y: p[at + 1]! }, near: Math.sqrt(least), far: Math.sqrt(most) };
 }
 
 /** How many times longer it is than at rest, along the way in which it is drawn out most. */

@@ -11,9 +11,9 @@ export const nearness = (z: number): number => EYE / (EYE - z);
 
 /** What one sees of a jelly: its middle, its long axis, and its two sides along that. So a drawn out one with a bent tail fits as well. */
 export class Silhouette {
-  readonly middle: Spot;
+  private readonly middle: Spot;
   /** The way of the long axis. */
-  readonly axis: Spot;
+  private readonly axis: Spot;
   private readonly begin: number;
   private readonly wide: number;
   private readonly low = new Float32Array(SLICES).fill(Infinity);
