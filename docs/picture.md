@@ -73,14 +73,17 @@ Seven letters around the hole, which is the second O (`title.frag.glsl`). A stro
 `DETAILS` in `stage.ts` has five steps, and all they take away is the size of the picture in which jelly and sky are drawn. Rim, blade, pearls, drops, dots and texts always have every pixel. `src/app/governor.ts` goes down after 0.6 seconds of late frames.
 
 ## What it costs
-Milliseconds of script in a frame with world, rules, picture, page and sound, played by itself for 20 seconds in a plain build, paced at 60 in a second, on an M6 on which others were computing as well. The worst frame is always that of a cut, and most of it is the world that flies ahead to know how high the throw goes.
+Milliseconds of script in a frame with world, rules, picture, page and sound, played by itself for 20 seconds in a plain build after two seconds of the title, paced at 60 in a second, on an M6 on which others were computing as well. The worst frame is always that of a cut, and two thirds of it are the world, which cuts the jelly and flies ahead to know how high the throw goes.
 
 | | Runs | Mean | 95% | Worst |
 |---|---|---|---|---|
-| 1280 x 800, double | 4 | 0.7 to 1.4 | 1.8 to 4.3 | 6.3 to 12.2 |
-| 390 x 844, triple | 4 | 0.9 to 1.2 | 2.1 to 2.7 | 6.7 to 7.9 |
-| 390 x 844, triple, processor four times slower | 2 | 3.1 and 3.4 | 7.8 | 23.8 and 26.8 |
+| 1280 x 800, double | 4 | 0.8 to 1.2 | 1.8 to 2.6 | 6.4 to 10.3 |
+| 390 x 844, triple | 4 | 0.9 to 1.1 | 2.4 to 4.3 | 6.6 to 12.6 |
+| 390 x 844, triple, processor four times slower | 6 | 2.7 to 3.1 | 6.8 to 7.3 | 18.7 to 27.2 |
+| 1280 x 800, double, processor four times slower | 1 | 2.8 | 7.1 | 19.5 |
 
-No frame came late in any of these. On the slow processor a cut takes longer than one frame, and it is the frame in which the world stands still anyway. The GPU needs 2.4 ms for a picture of 2560 x 1600 at its full clock, and 5.7 when it rests between two frames. The page is open after 0.2 seconds, or 0.7 on the slow processor, once its files are there (283 kB).
+No frame came late in any of these. On the slow processor a cut can take longer than one frame, and it is the frame in which the world stands still anyway. Whoever plays before the hand on the title has made its first cut gets the first one uncompiled, which took 30 to 37 ms there. The frame in which a jelly gets away took 16 to 20, and the one with the next hole 6 to 7.
+
+The GPU needs 2.7 ms for a picture of 2560 x 1600 in a run, 3.5 with the name of the game, and 2.5 on the way to the next hole. The page is open after 0.2 to 0.4 seconds, or 0.8 to 0.9 on the slow processor, once its files are there (0.4 MB).
 
 How to look at it and measure it is in [page.md](page.md).
