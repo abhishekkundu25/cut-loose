@@ -31,7 +31,7 @@ export const TUNING = {
   escape: {
     /**
      * How far out it is, in metres, what has to be left, and how large the jelly has to be before the cut, in parts of a whole
-     * one. With less left to give up, or an edge farther out, the way is open for less time than somebody needs to see it and cut.
+     * one. If more had to be left, or the edge were farther out, the way would not be open for as long as somebody needs to see it and cut.
      */
     edge: 10, enough: 0.4, from: 0.95,
     /** Real seconds from the cut until it is at the next hole, and how large it is by then at least. As large as in the beginning, so that it has to eat at each hole before it can leave it. A whole one would go on with one cut at each. */
