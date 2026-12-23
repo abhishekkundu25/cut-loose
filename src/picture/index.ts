@@ -113,7 +113,7 @@ class Show implements Picture {
     }
   }
 
-  private snap({ at, from, to, tail, speed, high }: Of<"cut">): void {
+  private snap({ at, from, to, tail, mass, gap, speed, high }: Of<"cut">): void {
     const { overlay, mood } = this.stage, dx = to.x - from.x, dy = to.y - from.y;
     this.since = 0;
     this.high = high;
@@ -126,6 +126,8 @@ class Show implements Picture {
     overlay.add({ kind: Light.Flash, x: from.x - 0.22 * dx, y: from.y - 0.22 * dy, dx: 1.44 * dx, dy: 1.44 * dy, size: 0.09, life: 0.17, color: PALE });
     overlay.add({ kind: Light.Glow, ...at, size: 0.9, life: 0.2, color: PALE, power: 0.35 });
     this.lampAt(1, at, PALE, 0.9);
+    // When the hole has hold of the tail already, there is no event for that.
+    if (gap === 0) this.eat((mass * tail) / (1 - tail));
     // The blade takes sparks along where it comes out, and not over the jelly.
     for (let i = 0; i < 16; i++) {
       const angle = Math.atan2(dy, dx) + 1.1 * (Math.random() - 0.5), fast = (0.25 + 0.55 * Math.random()) * Math.min(12, speed);

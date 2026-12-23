@@ -84,6 +84,17 @@ describe("the picture", () => {
     expect(shown()).toBe(true);
   });
 
+  it("lets the rim flare up when the hole eats, also a tail that it had hold of before the cut", () => {
+    const flareAfter = (event: GameEvent) => {
+      const { mood, go } = open();
+      go(0.1, [event]);
+      return mood.flare;
+    };
+    expect(flareAfter(CUT)).toBeCloseTo(1, 1);
+    expect(flareAfter({ kind: "fed", time: 1, at: { x: 0.4, y: 0 }, mass: 0.3 })).toBeGreaterThan(1.5);
+    expect(flareAfter({ ...CUT, gap: 0 })).toBeGreaterThan(1.5);
+  });
+
   it("holds the sky and the light still for somebody whom motion makes sick", () => {
     const { picture, mood, go } = open();
     picture.still = true;
