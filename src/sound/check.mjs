@@ -90,7 +90,7 @@ function summary(times) {
 
 async function render(name, frames, native, pace) {
   if (pace) frames.length = Math.min(frames.length, 600);
-  const music = ["music", "run", "early", "late", "lost", "again", "stress"].includes(name) ? 1 : 0;
+  const music = ["music", "run", "journey", "escape", "missed", "early", "late", "lost", "again", "stress"].includes(name) ? 1 : 0;
   const { ctx, mixer, score } = await setup(frames.length / 60, native, music, name === "music" ? 0 : 1);
   const process = pace && !native ? await probe(mixer) : undefined;
   const times = [], work = [];
@@ -124,7 +124,16 @@ async function render(name, frames, native, pace) {
     pcm[i * 2 + 1] = Math.round(r[i] * 32767);
   }
   if (!(peak > 0 && peak < 1)) throw Error("Bad sample peak " + peak);
-  if (name === "cut" || name === "rescue") {
+  if (name === "escape" || name === "journey") {
+    const cut = frames.findIndex(f => f.events.some(e => e.kind === "escaped")) / 60;
+    function rms(from, to) {
+      const samples = pcm.subarray(Math.round(2 * rate * (cut + from)), Math.round(2 * rate * (cut + to)));
+      return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+    }
+    const chord = rms(0.22, 0.68), hold = rms(0.11, 0.19), hush = rms(1.57, 2.09);
+    if (cut < 0 || chord < 4 * Math.max(hold, hush) || rms(3.4, 3.8) < 3 * hush) throw Error("Missing contrast in the escape");
+  }
+  if (name === "cut" || name === "rescue" || name === "small") {
     const delay = pcm.findIndex(v => Math.abs(v) > 32) / (2 * rate) - 0.2;
     if (delay < 0 || delay >= 1 / 60) throw Error("Cut onset outside event frame: " + delay);
   }
