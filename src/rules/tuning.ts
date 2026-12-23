@@ -52,7 +52,7 @@ export const TUNING = {
   /** One that is smaller than this when it falls in was too small to be thrown, and did not wait too long. */
   small: 0.3,
   /** So many seconds before the end the danger begins to be felt, and a cut with fewer real seconds left than `close` was one at the last moment. */
-  near: 2, close: 0.3,
+  near: 2, close: 0.2,
 };
 export type Tuning = typeof TUNING;
 

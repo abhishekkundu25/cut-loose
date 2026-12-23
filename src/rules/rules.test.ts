@@ -291,8 +291,8 @@ describe("what is remembered", () => {
     expect(seconds({ gap: 0.4, left: 0.7 })).toEqual([]);
     expect(seconds({ gap: 0, left: 0.08 })).toEqual([0.08]);
     // Before the touch the time of the world still has to go by, and it runs faster than that of the player.
-    const [before] = seconds({ gap: 0.05, left: 0.07 });
-    expect(before).toBeCloseTo(0.07 / TUNING.pace + 0.15, 6);
+    const [before] = seconds({ gap: 0.05, left: 0.05 });
+    expect(before).toBeCloseTo(0.05 / TUNING.pace + 0.15, 6);
   });
 });
 
