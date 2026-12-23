@@ -1,0 +1,184 @@
+import type { Flight, GameEvent, Spot } from "../contract";
+import { type Output, unit } from "./mix";
+import { random } from "./random";
+
+type Cut = Extract<GameEvent, { kind: "cut" }>;
+const pan = ({ x }: Spot) => 0.65 * Math.tanh(x / 2.4);
+const height = (high: number) => unit((high - 2.45) / 2.8);
+const strength = (speed: number) => unit(Math.sqrt(speed / 33));
+
+// The call always reaches up a ninth. Its answer changes under the same pedal.
+const phrases = [
+  [1, 1.5, 2.25, 2, 1.5, 0, 1.125, 0],
+  [0.75, 1, 2.25, 0, 1.2, 1.125, 0.75, 0],
+  [1, 0, 2.25, 1.5, 1.75, 0, 1.125, 1],
+  [0.875, 1.5, 2.25, 0, 2, 1.5, 0, 1.125],
+];
+
+export class Score {
+  private readonly rand;
+  private phrase = phrases[0];
+  private step = 0;
+  private next = 0;
+  private pulse = 0;
+  private heat = 0;
+  private dare = 0;
+  private active = false;
+  private cutAt = -Infinity;
+  private topAt = -Infinity;
+  private high = 0;
+
+  constructor(private readonly out: Output, seed: number) {
+    this.rand = random(seed);
+  }
+
+  button(time: number, allowed: boolean) {
+    this.out.play("bead", time, 0.21, allowed ? 1.18 : 0.59, 0, 2);
+  }
+
+  hear(events: readonly GameEvent[], t: number, flight: Flight | null) {
+    const { out } = this;
+    let record: "score" | "laps" | "throw" | undefined;
+    for (const e of events) {
+      switch (e.kind) {
+        case "run":
+          if (e.phase === "over") {
+            if (this.active) this.end(t);
+          } else {
+            this.active = e.phase === "start";
+            this.step = this.heat = this.dare = this.high = 0;
+            this.next = this.pulse = t;
+            this.cutAt = this.topAt = -Infinity;
+          }
+          break;
+        case "launched":
+          this.active = true;
+          out.play("recoil", t, 0.29, 0.75, 0, 3);
+          out.play("halo", t, 0.092, 0.5, -0.58, 2);
+          break;
+        case "dare":
+          this.dare = unit(e.level);
+          break;
+        case "heat":
+          this.heat = unit(e.level);
+          break;
+        case "stroke":
+          if (e.phase === "end") out.blade(t, 0, 0);
+          break;
+        case "blade":
+          out.blade(t, strength(e.speed), pan(e.at));
+          break;
+        case "cut":
+          this.cut(t, e);
+          break;
+        case "past":
+          if (e.outer) {
+            out.play("snap", t, 0.47, 0.64, pan(e.at), 4);
+            out.play("recoil", t + 0.048, 0.4, 0.59, 0, 4);
+          } else out.play("miss", t, 0.22, 1, pan(e.at), 2);
+          break;
+        case "fed":
+          if (this.active) out.play("gulp", t, 0.31 + 0.27 * Math.sqrt(e.mass) + 0.11 * this.heat, 1.1 - 0.32 * e.mass, pan(e.at), 4);
+          break;
+        case "top":
+          this.high = height(e.high);
+          this.topAt = t;
+          out.cancel("throw", t);
+          out.play("halo", t, 0.095 - 0.061 * this.high, 1 + this.high, -0.91, 2);
+          break;
+        case "lap":
+          out.play("tine", t, 0.21, [1.5, 0.75, 1, 1.125][e.laps % 4], pan(e.at), 3);
+          break;
+        case "score":
+          if (e.gain > 0) out.play("bead", t, 0.13, e.word ? 2.25 : 1.5, pan(e.at), 2);
+          break;
+        case "record":
+          if (!record || e.what === "score") record = e.what;
+          break;
+        case "ate":
+          out.play("bead", t, 0.42, 0.83, pan(e.at), 3);
+          out.play("bead", t + 0.063, 0.31, 1.25, pan(e.at), 3);
+          break;
+        case "swallowed":
+          this.end(t);
+          break;
+      }
+    }
+    if (!this.active) return;
+    if (record) {
+      out.cancel("record", t);
+      const notes = { score: [1, 1.5, 2.25, 2], laps: [0.75, 1, 1.5], throw: [1.5, 2.25, 3] }[record];
+      notes.forEach((n, i) => out.play("tine", t + 0.086 + i * 0.115, 0.22, n, i % 2 ? 0.55 : -0.55, 3, "record"));
+    }
+    if (flight) this.follow(t, flight);
+  }
+
+  private end(t: number) {
+    this.active = false;
+    this.out.quiet(t);
+    this.out.play("end", t, 0.64, 1, 0, 5);
+  }
+
+  private cut(t: number, e: Cut) {
+    const { out } = this;
+    this.cutAt = t;
+    this.topAt = -Infinity;
+    this.high = height(e.high);
+    const wide = 0.31 + 0.65 * this.high;
+    const hand = pan(e.at);
+    out.cancel("throw", t);
+    out.play("snap", t, 0.67 + 0.13 * strength(e.speed), 0.83 + 0.46 * unit(e.stretch - 1), hand, 6);
+    out.play("recoil", t + 0.009, 0.32 + 0.37 * Math.sqrt(e.tail), 1.11 - 0.42 * e.tail, hand / 2, 5);
+    for (const side of [-1, 1]) {
+      out.play("wing", t + 0.031 + side * 0.009, 0.24 - 0.084 * this.high, 1 + side * 0.014, side * wide, 4, "throw");
+      out.play("halo", t + 0.15, 0.13 - 0.07 * this.high, (side < 0 ? 2 / 3 : 1) * (1 + this.high), side * wide, 2, "throw");
+    }
+    if (e.left <= 0.18 || e.gap <= 0.12) {
+      // Only a last-instant escape gets the bright major third.
+      for (const [i, n] of [1, 1.5, 2.5].entries()) {
+        out.play("tine", t + 0.044 + i * 0.059, 0.31 - i * 0.046, n, (i - 1) * 0.8, 4, "throw");
+      }
+    }
+  }
+
+  private follow(t: number, f: Flight) {
+    const { heat, dare, out } = this;
+    const long = unit((f.stretch - 1.13) / 1.04);
+    const near = unit(1 - f.gap / 1.34);
+    // The forecast jumps back to 150 ms on touching the rim. Keep tightening through that grace period.
+    const risk = Math.max(unit(1 - f.left / 2.1), f.gap <= 0 ? 1 : 0);
+    const draw = 0.45 * long + 0.21 * near + 0.34 * risk;
+    const lift = Math.max(height(Math.hypot(f.at.x, f.at.y)), this.high * unit(1 - (t - this.cutAt) / 1.6));
+    const hold = Math.max(0, 1 - Math.max(0, t - this.topAt - 0.33) / 0.62);
+    const air = Math.max(lift, hold * (0.53 + 0.47 * this.high)) * (1 - risk);
+    const release = unit((t - this.cutAt - 0.083) / 0.42);
+    const weight = (1 - air * 0.91) * (0.22 + 0.78 * release);
+    out.follow(t, {
+      bass: (0.35 + 0.11 * draw + 0.08 * heat) * weight,
+      throat: (0.073 + 0.21 * draw + 0.16 * heat) * weight,
+      pitch: 2 ** (2.21 * draw + 0.34 * unit((f.stretch - 2.17) / 0.57)),
+      beat: 0.74 + 3.6 * near ** 2 + 12 * risk ** 3,
+      pull: (0.026 + 0.226 * draw) * release * (1 - air),
+      pan: pan(f.at) * 0.68,
+      music: (1 - 0.84 * air) * (1 - 0.52 * dare) * (0.24 + 0.76 * release),
+    });
+    if (air > 0.48 || release < 0.2) return;
+    if (t >= this.next) {
+      if (!this.step) this.phrase = phrases[Math.floor(this.rand() * phrases.length)];
+      const n = this.phrase[this.step];
+      const side = this.step % 2 ? 0.65 : -0.56;
+      if (n) {
+        if (this.step % 2 === 0) out.play("horn", t, 0.222, n / (n > 2 ? 2 : 1), side, 1, "music");
+        if (this.step || heat > 0.5) out.play("tine", t, 0.132, n / (this.step % 2 ? 2 : 1), -side, 1, "music");
+      }
+      this.next = t + (0.96 - 0.27 * heat - 0.16 * dare) * (this.step % 2 ? 0.8 : 1.2);
+      this.step = (this.step + 1) % this.phrase.length;
+    }
+    if (t >= this.pulse && (dare > 0.1 || heat > 0.34)) {
+      const level = 0.125 + 0.17 * dare + 0.048 * heat;
+      out.play("pulse", t, level, 1, 0, 2, "music");
+      out.play("pulse", t + 0.121, level * 0.56, 1.33, 0, 1, "music");
+      this.pulse = t + 0.92 - 0.41 * dare - 0.17 * heat;
+    }
+  }
+}
