@@ -135,23 +135,7 @@ function frame(now: number): void {
   if (stage.isAlive) advance(Math.min(LONGEST, gap), gap);
 }
 
-/** The first cuts take many times as long as any other, so some are made before anybody looks. */
-function rehearse(): void {
-  const y = 0.6 * Math.min(world.half.x, world.half.y);
-  for (let round = 0; round < 3; round++) {
-    world.do({ kind: "launch", distance: y, mass: 1, flavour: "", clockwise: true });
-    (["start", "move", "end"] as const).forEach((phase, i) => {
-      world.stroke(phase, { x: 1.5 * (i - 1), y: y - 0.1 });
-      world.step(1 / 60);
-      stage.render(0);
-    });
-  }
-  world.do({ kind: "clear" });
-  world.step(0);
-}
-
 await started;
-rehearse();
 begin();
 advance(0);
 // A script that plays by itself has the clock.

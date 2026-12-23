@@ -11,7 +11,9 @@ import { wayOut } from "./way.ts";
 type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
 type Rgb = readonly [number, number, number];
 
-const PALE: Rgb = [1, 0.92, 0.74], COOL: Rgb = [0.62, 0.84, 1], GOLD: Rgb = [1, 0.8, 0.42];
+const PALE: Rgb = [1, 0.92, 0.74], GOLD: Rgb = [1, 0.8, 0.42];
+/** The light of the blade, to be added up. */
+const BLADE = new THREE.Color().setRGB(...PALE, THREE.SRGBColorSpace);
 /** How near something gets in `dt` seconds to where it wants to be. */
 const nearer = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 const part = (x: number, from: number, to: number): number => Math.min(1, Math.max(0, (x - from) / (to - from)));
@@ -59,6 +61,8 @@ class Show implements Picture {
   private isThrown = false;
   private high = 0;
   private great = 0;
+  /** 0 to 1: how bright the light around the jelly still is for the top of a great throw. */
+  private breath = 0;
   /** 0 to 1: how near the end is, as all of the picture shows it by now. */
   private danger = 0;
   private dare = 0;
@@ -122,7 +126,7 @@ class Show implements Picture {
   }
 
   private tell(event: GameEvent): void {
-    const { overlay, mood } = this.stage;
+    const { mood } = this.stage;
     if (this.isGone && event.kind !== "launched" && event.kind !== "fed") return;
     switch (event.kind) {
       case "launched":
@@ -130,6 +134,7 @@ class Show implements Picture {
         this.been.length = 0;
         this.drops.clear();
         this.lost = this.bursts = this.since = Infinity;
+        this.breath = 0;
         this.isGone = this.isOver = false;
         mood.torn = 0;
         this.stage.welcome();
@@ -144,7 +149,7 @@ class Show implements Picture {
         return this.taste(event);
       case "top":
         this.isThrown = false;
-        if (this.great > 0.15) overlay.add({ kind: Light.Ring, ...this.seen(event.at), size: 0.5 + 0.7 * this.great, life: 0.7, color: COOL, power: 0.3 + 0.5 * this.great });
+        this.breath = this.great;
         return;
       case "lap":
         this.flare = Math.max(this.flare, feel.FLARE.lap);
@@ -180,9 +185,10 @@ class Show implements Picture {
     return this.flavour.glow;
   }
 
-  /** The same to be added up. */
+  /** The same to be added up. A pale colour is much brighter than a red one, and would burn out where that glows. */
   private get light(): THREE.Color {
-    return new THREE.Color().setRGB(...this.color, THREE.SRGBColorSpace);
+    const light = new THREE.Color().setRGB(...this.color, THREE.SRGBColorSpace), { r, g, b } = light;
+    return light.multiplyScalar(Math.min(1, 0.36 / (0.21 * r + 0.72 * g + 0.07 * b)));
   }
 
   /** The colour of one of its drops. */
@@ -204,7 +210,7 @@ class Show implements Picture {
     mood.stretch = Math.max(this.great, 0.6 * close);
     overlay.add({ kind: Light.Flash, x: from.x - 0.22 * dx, y: from.y - 0.22 * dy, dx: 1.44 * dx, dy: 1.44 * dy, size: 0.09 + 0.09 * close, life: 0.17 + 0.1 * close, color: PALE });
     overlay.add({ kind: Light.Glow, ...at, size: 0.9 + 0.9 * close, life: 0.2 + 0.15 * close, color: this.color, power: 0.4 + 0.4 * close });
-    this.lampAt(1, at, this.color, 0.7 + 0.8 * close);
+    this.lampAt(1, at, this.light, 0.7 + 0.8 * close);
     // When the hole has hold of the tail already, there is no event for that.
     if (gap === 0) this.eat({ x: (at.x * this.world.hole.rim) / Math.hypot(at.x, at.y), y: (at.y * this.world.hole.rim) / Math.hypot(at.x, at.y) }, (mass * tail) / (1 - tail));
     this.bleed(from, to, tail * (1 + 0.6 * close), speed);
@@ -341,10 +347,10 @@ class Show implements Picture {
   }
 
   /** Lets one of the small lights shine that jelly catches. */
-  private lampAt(which: number, { x, y }: Spot, color: Rgb, power: number): void {
-    const { at, color: light } = this.stage.mood.glows[which]!;
-    at.set(x, y, 0.7);
-    light.setRGB(...color, THREE.SRGBColorSpace).multiplyScalar(power);
+  private lampAt(which: number, { x, y }: Spot, color: THREE.Color, power: number): void {
+    const lamp = this.stage.mood.glows[which]!;
+    lamp.at.set(x, y, 0.7);
+    lamp.color.copy(color).multiplyScalar(power);
   }
 
   /** `dt` is real time, and `gone` that of the world. */
@@ -370,7 +376,7 @@ class Show implements Picture {
     overlay.reach = flight ? Math.max(Math.hypot(flight.at.x, flight.at.y), this.isThrown ? this.high : 0) : 0;
     overlay.setDrops(drops.data, drops.count);
     overlay.setTrail(trail.points, trail.update(dt));
-    if (trail.down && trail.tip) this.lampAt(0, trail.tip, PALE, 0.22);
+    if (trail.down && trail.tip) this.lampAt(0, trail.tip, BLADE, 0.22);
     else mood.glows[0]!.color.setRGB(0, 0, 0);
     mood.glows[1]!.color.multiplyScalar(1 - nearer(6, dt));
     mood.flash *= 1 - nearer(feel.END.flash, dt);
@@ -391,12 +397,13 @@ class Show implements Picture {
 
   /** The light around the jelly. */
   private shine(dt: number): void {
-    const { flight, stage: { mood: { aura, auraColor }, scaleAt } } = this, { beyond, whole, small } = feel.AURA;
-    const much = !flight || this.lost < Infinity ? 0 : small + (whole - small) * Math.sqrt(flight.mass);
+    const { flight, stage: { mood: { aura, auraColor }, scaleAt } } = this, { beyond, whole, small, top, fades } = feel.AURA;
+    this.breath *= 1 - nearer(fades, dt);
+    const much = !flight || this.lost < Infinity ? 0 : small + (whole - small) * Math.sqrt(flight.mass) + top * this.breath;
     aura.w += (much - aura.w) * nearer(much > aura.w ? 6 : 14, dt);
     if (!flight) return;
     const { at, tip } = flight, scale = scaleAt(at);
-    aura.set(scale * at.x, scale * at.y, scale * (Math.hypot(at.x - tip.x, at.y - tip.y) + beyond), aura.w);
+    aura.set(scale * at.x, scale * at.y, scale * (Math.hypot(at.x - tip.x, at.y - tip.y) + beyond * (1 + this.breath)), aura.w);
     auraColor.setRGB(...this.color, THREE.SRGBColorSpace);
   }
 
@@ -408,7 +415,7 @@ class Show implements Picture {
     const { flight, stage: { mood } } = this, { from, comes, goes } = feel.DANGER, near = flight ? smooth(1 - part(flight.left, 0.05, from)) : 0;
     this.danger += (near - this.danger) * nearer(near > this.danger ? comes : goes, dt);
     mood.danger = this.danger;
-    mood.shiver = feel.SHIVER * this.danger ** 2;
+    mood.shiver = this.still ? 0 : feel.SHIVER * this.danger ** 2;
     mood.tense += ((flight ? part(flight.stretch, feel.TENSE.from, feel.TENSE.to) : 0) - mood.tense) * nearer(8, dt);
   }
 

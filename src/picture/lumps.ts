@@ -1,4 +1,5 @@
 import type { Look, Stage } from "../render/index.ts";
+import type { MorselId } from "../contract.ts";
 import type { FlatWorld, Lump } from "../rules/flat.ts";
 
 /** Vertices around a lump, and rings from its front to its back. */
@@ -18,9 +19,11 @@ interface Shown {
  */
 export class Lumps {
   private readonly shown = new Map<Lump, Shown>();
+  /** What there is to eat: two points as far apart as it is wide, since the stage only shows a light for it. */
+  private readonly sweets = new Map<MorselId, Float32Array>();
   private next = 1;
 
-  constructor(private readonly stage: Pick<Stage, "addBody" | "updateBody" | "removeBody">, private readonly world: Pick<FlatWorld, "jelly" | "tails">, private readonly look: Look) {}
+  constructor(private readonly stage: Pick<Stage, "addBody" | "updateBody" | "removeBody">, private readonly world: Pick<FlatWorld, "jelly" | "tails" | "morsels">, public look: Look) {}
 
   /** Call it before the picture is drawn. */
   show(): void {
@@ -31,6 +34,17 @@ export class Lumps {
       if (lump.x.length === 0) continue;
       pebble(lump, known);
       this.stage.updateBody(known.id);
+    }
+    this.serve();
+  }
+
+  private serve(): void {
+    const { stage, sweets, look, world: { morsels } } = this;
+    for (const id of sweets.keys()) if (!morsels.some((one) => one.id === id)) (stage.removeBody(-1 - id), sweets.delete(id));
+    for (const { id, at: { x, y }, size } of morsels) {
+      const known = sweets.get(id), position = known ?? new Float32Array(6);
+      position.set([x - size, y, 0, x + size, y, 0]);
+      if (!known) (sweets.set(id, position), stage.addBody(-1 - id, { surface: BALL }, { position, normal: position }, look));
     }
   }
 
@@ -43,18 +57,19 @@ export class Lumps {
   }
 }
 
-/** The surface of a ball: rings of `AROUND` vertices from the front to the back. */
+/** The surface of a ball that stands on the floor, as that of the real world does: rings of `AROUND` vertices from the front to the back. */
 const BALL = (() => {
-  const rest: number[] = [], indices: number[] = [];
+  const rest: number[] = [], normals: number[] = [], indices: number[] = [];
   for (let ring = 0; ring <= RINGS; ring++) {
     const up = Math.cos((Math.PI * ring) / RINGS), wide = Math.sin((Math.PI * ring) / RINGS);
     for (let k = 0; k < AROUND; k++) {
       const turn = (2 * Math.PI * k) / AROUND, a = ring * AROUND + k, b = ring * AROUND + ((k + 1) % AROUND);
-      rest.push(wide * Math.cos(turn), wide * Math.sin(turn), up);
+      rest.push(wide * Math.cos(turn), 1 + wide * Math.sin(turn), up);
+      normals.push(wide * Math.cos(turn), wide * Math.sin(turn), up);
       if (ring < RINGS) indices.push(a, a + AROUND, b, b, a + AROUND, b + AROUND);
     }
   }
-  return { rest: Float32Array.from(rest), restNormal: Float32Array.from(rest), kind: new Uint8Array(rest.length / 3), indices: Uint32Array.from(indices) };
+  return { rest: Float32Array.from(rest), restNormal: Float32Array.from(normals), kind: new Uint8Array(rest.length / 3), indices: Uint32Array.from(indices) };
 })();
 
 const reach = new Float64Array(AROUND), smooth = new Float64Array(AROUND), outline = new Float64Array(2 * AROUND);

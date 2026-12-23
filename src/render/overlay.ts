@@ -22,17 +22,15 @@ type Rgb = readonly [number, number, number];
 export const Light = {
   /** A line, from `x`, `y` on along `dx`, `dy`, that closes to its middle. */
   Flash: 0,
-  /** A thin ring that gets as large as `size`, from `dx` on. */
-  Ring: 1,
   /** Soft light all around, as wide as `size`. */
-  Glow: 2,
+  Glow: 1,
 } as const;
 
 export interface LightOptions {
   readonly kind: (typeof Light)[keyof typeof Light];
   readonly x: number;
   readonly y: number;
-  /** For a line where it ends, seen from its start, and for a ring how large it begins. */
+  /** For a line where it ends, seen from its start. */
   readonly dx?: number;
   readonly dy?: number;
   readonly size: number;

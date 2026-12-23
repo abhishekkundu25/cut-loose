@@ -35,14 +35,14 @@ export function wayOut(hole: Hole, at: Spot, speed: Spot, high: number, most: nu
   return many;
 }
 
-/** Lets a point fly until it turns, or gets farther than `most`, and writes down where it was. `top` is 0 when it falls in. */
+/** Lets a point fly until it turns, or gets farther than `most`, and writes down where it was. `top` is 0 when it does not rise soon. */
 function fly({ rim, pull, drain, thins = 0 }: Hole, at: Spot, speed: Spot, much: number, most: number): { readonly steps: number; readonly top: number } {
   let { x, y } = at, vx = much * speed.x, vy = much * speed.y, rises = false;
   for (let i = 0; i < STEPS; i++) {
     been[2 * i] = x, been[2 * i + 1] = y;
     const r = Math.hypot(x, y), up = x * vx + y * vy;
-    if (r < rim) return { steps: i, top: 0 };
-    // Right after a cut a jelly can still sink for a moment.
+    // Right after a cut a jelly can still sink. But one that does so for a quarter of the way around is past its top, and would only rise in the next lap.
+    if (r < rim || (!rises && x * at.x + y * at.y < 0)) return { steps: i, top: 0 };
     if ((rises && up <= 0) || r > most) return { steps: i + 1, top: r };
     rises ||= up > 0;
     // Half of the pull before the first step, which makes large steps as good as small ones.

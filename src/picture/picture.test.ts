@@ -108,11 +108,12 @@ describe("the picture", () => {
   });
 
   it("holds the sky and the light still for somebody whom motion makes sick", () => {
-    const { picture, mood, go } = open();
+    const { picture, mood, go } = open({ flight: { ...FLIGHT, left: 0.1 } });
     picture.still = true;
     go(1, [CUT, { kind: "swallowed", time: 1, at: { x: 0, y: 0.4 }, mass: 1 }]);
     expect(mood.drift.length()).toBe(0);
     expect(mood.wave.w).toBe(0);
     expect(mood.bend).toBe(1);
+    expect(mood.shiver).toBe(0);
   });
 });

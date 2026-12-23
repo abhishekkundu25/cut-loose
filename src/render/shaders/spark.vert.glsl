@@ -25,8 +25,7 @@ void main() {
     at += 0.5 * aWay.zw;
     size = vec2(0.5 * way + aTime.z, aTime.z);
     vTime.y = size.x / size.y;
-  } else if (vKind == 1) size = vec2(mix(aWay.z, aTime.z, 1.0 - pow(1.0 - t, 3.0)));
-  else size *= 0.75 + 0.25 * (1.0 - pow(1.0 - t, 3.0));
+  } else size *= 0.75 + 0.25 * (1.0 - pow(1.0 - t, 3.0));
   vAt = corner;
   vColor = aColor.rgb;
   vPlace = at + along * corner.x * size.x + vec2(-along.y, along.x) * corner.y * size.y;

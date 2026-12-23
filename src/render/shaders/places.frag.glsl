@@ -43,7 +43,7 @@ vec3 river(vec2 p) {
   color += body * smoothstep(0.66, 0.92, fine.g) * smoothstep(0.55, 0.75, near.b) * vec3(0.20, 0.035, 0.075);
   color *= 1.0 - 0.86 * rift;
   clear = 1.0 - rift;
-  return color + (1.0 - 0.8 * rift) * (0.42 * swarm(p, 0.060, 0.05 + 0.55 * body, vec3(0.42, 0.52, 0.85), vec3(0.85, 0.62, 0.42)) + 0.5 * swarm(p + 3.0, 0.13, 0.05 + 0.22 * body, vec3(0.55, 0.70, 1.0), vec3(1.0, 0.75, 0.50)));
+  return color + (1.0 - 0.8 * rift) * (0.36 * swarm(p, 0.060, 0.02 + 0.55 * body, vec3(0.42, 0.52, 0.85), vec3(0.85, 0.62, 0.42)) + 0.42 * swarm(p + 3.0, 0.13, 0.02 + 0.22 * body, vec3(0.55, 0.70, 1.0), vec3(1.0, 0.75, 0.50)));
 }
 
 // Curtains of green light, with a bright hem below and rays that go up and fade into violet.

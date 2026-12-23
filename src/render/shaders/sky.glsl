@@ -47,7 +47,8 @@ vec3 skyAt(vec2 p, float stars) {
   vec2 out2 = p / r, from = p * (1.0 - bent), at = from + uDrift, flat2 = vec2(1.0 + bent, abs(1.0 - bent));
 
   // The place where one is, and the next one where that has spread to already.
-  float fine = max(0.0, log2(uDot * (1.0 + bent) * PIXELS / (2.0 * REACHES))), spread = uSpread > 0.0 ? smoothstep(uSpread + 0.16, uSpread - 0.16, r) : 0.0;
+  // Near the ring a painted star would be a long thin bow, which looks like a scratch. So there one sees a softer copy.
+  float fine = max(0.0, log2(uDot * (1.0 + bent) * PIXELS / (2.0 * REACHES))) + 4.0 * smoothstep(0.55, 0.0, flat2.y), spread = uSpread > 0.0 ? smoothstep(uSpread + 0.16, uSpread - 0.16, r) : 0.0;
   vec4 place = mix(spread < 1.0 ? farAt(uSky, at, fine) : vec4(0.0), spread > 0.0 ? farAt(uNext, at, fine) : vec4(0.0), spread);
   vec3 color = place.rgb + 4.0 * spread * (1.0 - spread) * vec3(0.045, 0.060, 0.085);
 

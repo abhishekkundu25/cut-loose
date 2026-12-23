@@ -64,4 +64,14 @@ describe("the way of a throw", () => {
   it("is none for something that falls straight in", () => {
     expect(wayOf(HOLE, { x: 0, y: 2 }, { x: 0, y: -3 }, 2)).toHaveLength(0);
   });
+
+  it("has nothing to show for a jelly that sinks again, a little below its top, and not the whole next lap", () => {
+    const out = new Float32Array(200), hole: Hole = { rim: 0.8, pull: 52, drain: 0.36, thins: 3 }, round = Math.sqrt(hole.pull / 3.2);
+    for (const up of [0.02, 0, -0.05, -0.3]) {
+      const many = wayOut(hole, { x: 3.2, y: 0 }, { x: up, y: 0.8 * round }, 3.32, 30, out);
+      let around = 0;
+      for (let i = 2; i < 2 * many; i += 2) around += Math.abs(Math.atan2(out[i - 2]! * out[i + 1]! - out[i - 1]! * out[i]!, out[i - 2]! * out[i]! + out[i - 1]! * out[i + 1]!));
+      expect(around).toBeLessThan(1.6);
+    }
+  });
 });

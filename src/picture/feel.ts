@@ -14,8 +14,8 @@ export const SLOWLY = 0.5;
 export const DANGER = { from: 1.0, pace: 0.62, slows: 0.45, comes: 9, goes: 5 } as const;
 /** The jelly glows when it is so many times as long as at rest, and as much as it can at the other number. */
 export const TENSE = { from: 1.25, to: 2.3 } as const;
-/** The light around the jelly: how far it reaches beyond that, and how strong it is around a whole one and around one that is next to nothing, so that one never has to look for it. */
-export const AURA = { beyond: 0.42, whole: 0.10, small: 0.34 } as const;
+/** The light around the jelly: how far it reaches beyond that, and how strong it is around a whole one and around one that is next to nothing, so that one never has to look for it. At the top of a great throw it is so much stronger, and that fades so fast. */
+export const AURA = { beyond: 0.42, whole: 0.10, small: 0.34, top: 0.9, fades: 2.4 } as const;
 /** How many metres the skin of the jelly shivers at the very end. */
 export const SHIVER = 0.011;
 /** A held breath at the top of a great throw: how fast the world goes there, and in which part of the height it begins. */

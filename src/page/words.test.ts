@@ -18,7 +18,7 @@ describe("the texts", () => {
   it("tell after a run what would have made it longer, and how to go on", () => {
     expect(after(RUNS["nobody cut"], "finger")).toBe("Swipe off the side next to the hole. Tap to go again");
     expect(after(RUNS["cut too late"], "finger")).toMatch(/before the tip touches the hole\. Tap to go again$/);
-    expect(after(RUNS["cut too small"], "mouse")).toMatch(/^Eat small jellies .*\. Click to go again$/);
+    expect(after(RUNS["cut too small"], "mouse")).toMatch(/^Eat golden pearls .*\. Click to go again$/);
     expect(after(RUNS["flung away"], "mouse")).toMatch(/^Cut off less .*\. Click to go again$/);
   });
 });

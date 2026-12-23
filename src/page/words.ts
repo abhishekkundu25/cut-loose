@@ -15,7 +15,7 @@ export interface Run {
 
 const NEXT = {
   late: "Cut before the tip touches the hole",
-  small: "Eat small jellies before you cut again",
+  small: "Eat golden pearls before you cut again",
   far: "Cut off less when you are close to the hole",
 } as const;
 

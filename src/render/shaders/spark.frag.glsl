@@ -14,9 +14,6 @@ void main() {
     float open = 1.0 - smoothstep(0.0, 1.0, t), x = abs(vAt.x), lens = max(1.0 - x * x, 0.0) * open, y = abs(vAt.y);
     float core = smoothstep(0.13 * lens + 0.02, 0.04 * lens, y) * smoothstep(0.0, 0.2, lens), glow = exp(-y * 5.0 / max(lens, 0.05)) * lens * (1.0 - smoothstep(0.7, 1.0, y));
     outColor = vec4(mix(vColor, vec3(1.0, 0.98, 0.94), 0.8) * core + vColor * 0.7 * glow, 0.7 * core);
-  } else if (vKind == 1) {
-    float thick = mix(0.030, 0.006, t), ring = exp(-pow((d - 0.94) / thick, 2.0));
-    outColor = vec4(vColor * ring * pow(1.0 - t, 1.6), 0.0);
   } else {
     float soft = 1.0 - smoothstep(0.0, 1.0, d);
     outColor = vec4(vColor * soft * soft * smoothstep(0.0, 0.06, t) * pow(1.0 - t, 1.7), 0.0);

@@ -59,14 +59,14 @@ body {
   display: block;
 }
 
-/* Where a lap begins and ends. It stands on the hole and turns around its middle. */
+/* Where a lap begins and ends: a mark beyond the disc, which turns around the middle of the hole. */
 .line {
   left: calc(50% - 1px);
   bottom: 50%;
   width: 2px;
   height: calc(var(--rim) * 4.4);
   transform-origin: 50% 100%;
-  background: linear-gradient(to top, transparent 26%, #dfe9ff 34%, transparent);
+  background: linear-gradient(to top, transparent 52%, #dfe9ff 70%, transparent);
   opacity: 0.3;
 }
 
