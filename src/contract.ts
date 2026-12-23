@@ -155,7 +155,11 @@ export type GameEvent =
    * `hunger` from 0 to 1 how hungry it is. `lap` of the world begins at 1 again, so `laps` are those of the run before that.
    */
   | { readonly kind: "arrived"; readonly number: number; readonly change: Change; readonly hunger: number; readonly laps: number }
-  /** This morsel is no plain sweet. `isNew` when there has never been one on this device. */
+  /**
+   * This morsel is no plain sweet, told with the command for it. A `comet` is one large sweet that comes in from far out and goes
+   * back there. Of the `pearl`s some small ones come close behind each other, and each is told. `isNew` when there has never been
+   * one on this device, and only with the first of a string.
+   */
   | { readonly kind: "guest"; readonly id: MorselId; readonly what: "comet" | "pearl"; readonly isNew: boolean };
 
 /** What is remembered on this device. */
@@ -169,6 +173,8 @@ export interface Memory {
   readonly late: number | null;
   /** By the name of the jelly: the most laps in a run with it, and how many holes it has got away from in all. */
   readonly jellies: Readonly<Record<string, { readonly laps: number; readonly holes: number }>>;
+  /** The guests that have come so far. */
+  readonly guests?: readonly ("comet" | "pearl")[];
   /** The last run of a day that counted. */
   readonly day: { readonly day: string; readonly laps: number; readonly holes: number } | null;
 }
