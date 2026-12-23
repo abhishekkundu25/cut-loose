@@ -38,7 +38,7 @@ Everything that answers to an event is in `src/picture/index.ts`, and its number
 - **The end**: the jelly goes in like a noodle, the rim flares, the hole bends more for a moment, and it gets dark behind the text.
 
 ## The page
-The laps stand in the black of the hole, where nothing else is ever seen and where one looks anyway. The best stands above.
+The laps stand in the black of the hole, where nothing else is ever seen and where one looks anyway. The best stands above. A faint line from the hole to where the jelly was launched shows where a lap ends, and lights up when it is crossed.
 
 There are three pieces of advice (`words.ts`), and each says what to do next. After a run it is the one that would have made it longer, and "Tap to go again" stands behind it (mouse: "Click").
 
