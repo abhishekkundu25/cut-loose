@@ -62,7 +62,8 @@ export interface Nearest {
   /**
    * `laps`: the best run. `jelly`: the best with this jelly. `throw`: the highest throw, in metres. `late`: the latest cut, in
    * real seconds that were left, where less is better. `escape`: a throw that went `got` metres far and would have been free at
-   * `goal`. `size`: one that would have been free, with `got` of a whole jelly left where `goal` is enough.
+   * `goal`. `size`: one that would have been free, with `got` of a whole jelly left where `goal` is enough. Without `gave` there
+   * was no such cut, since the jelly was never larger than `got`, one bite short of the `goal` from which on it can get away.
    */
   readonly what: "laps" | "jelly" | "throw" | "late" | "escape" | "size";
   readonly got: number;
