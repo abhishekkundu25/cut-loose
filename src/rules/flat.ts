@@ -162,10 +162,10 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     events.push({ kind: "cut", time, stroke, at, ...line, speed, tail: share, mass, stretch, gap, left, high: highest(jelly), before: highest(one) });
   }
 
-  /** Follows the blade from one place to the next, in steps so short that it cannot jump over anything. */
+  /** Follows the blade from one place to the next, in steps so short that it cannot jump over anything. A stroke makes one cut, or the new edge would brush against it. */
   function follow(a: Spot, b: Spot, dt: number): void {
     const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / NEAR));
-    for (let i = 1; i <= steps && jelly; i++) {
+    for (let i = 1; i <= steps && jelly && !hits; i++) {
       const { x, y } = middle(jelly.x), at = { x: a.x + ((b.x - a.x) * i) / steps - x, y: a.y + ((b.y - a.y) * i) / steps - y }, when = clock + (dt * i) / steps;
       const isOver = touches(jelly, at.x + x, at.y + y);
       if (isOver && !entry) entry = { ...at, at: when };
@@ -179,7 +179,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
 
   /** The blade is lifted inside: most of the way through is as good as through. */
   function lift(spot: Spot): void {
-    if (!jelly || !entry) return;
+    if (!jelly || !entry || hits) return;
     const { x: cx, y: cy } = middle(jelly.x), at = { x: spot.x - cx, y: spot.y - cy }, long = Math.hypot(at.x - entry.x, at.y - entry.y);
     if (long < 2 * NEAR) return;
     const { from, to } = through(jelly, { x: cx + entry.x, y: cy + entry.y }, spot);
