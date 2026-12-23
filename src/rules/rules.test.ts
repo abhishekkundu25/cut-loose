@@ -96,7 +96,7 @@ describe("a run", () => {
 });
 
 describe("the escape", () => {
-  const { edge, enough, leaves } = TUNING.escape, large = { mass: 1, gap: 0.05, stretch: 2 };
+  const { edge, enough, leaves } = TUNING.escape, large = { mass: 1, gap: 0.05, stretch: 2, laps: TUNING.escape.laps };
   const told = (rules: Game, flight: Flight) => events(rules.step(FRAME, [], flight).events, "escape")[0]!;
   /** Lets it get away, with the laps so far. */
   function free(rules: Game) {
@@ -106,14 +106,28 @@ describe("the escape", () => {
 
   it("is told beforehand: never for a small jelly, a little for a large one, and wholly while a cut can do it", () => {
     const { rules } = begin();
-    expect(told(rules, flying(2, { mass: 0.6, gap: 0.05, stretch: 2, free: 0.3 })).near).toBe(0);
-    const far = told(rules, flying(2.6, { mass: 1 })).near, soon = told(rules, flying(2, { ...large, free: 1 - enough + 0.05 })).near;
+    expect(told(rules, flying(2, { ...large, mass: 0.6, free: 0.3 })).near).toBe(0);
+    const far = told(rules, flying(2.6, { mass: 1, laps: large.laps })).near, soon = told(rules, flying(2, { ...large, free: 1 - enough + 0.05 })).near;
     expect(far).toBeGreaterThan(0);
     expect(soon).toBeGreaterThan(far);
     expect(soon).toBeLessThan(1);
     const now = told(rules, flying(2, { ...large, free: 0.42 }));
     expect(now).toMatchObject({ near: 1, least: 0.42 });
     expect(now.most).toBeCloseTo(1 - enough, 6);
+  });
+
+  it("has to wait until the next hole has come, which takes some laps around this one", () => {
+    const { rules } = begin(), near: number[] = [];
+    for (let laps = 0; laps < large.laps; laps++) {
+      const { near: can, comes } = told(rules, flying(2, { ...large, laps, free: 0.3 }));
+      expect(can).toBe(0);
+      near.push(comes!);
+    }
+    expect(near[0]).toBe(0);
+    expect(near.every((one, i) => i === 0 || one > near[i - 1]!)).toBe(true);
+    // Not even the greatest throw helps before that.
+    expect(events(rules.step(FRAME, [cut({ tail: 0.5, mass: 0.5, high: Infinity })], flying(2)).events, "escaped")).toEqual([]);
+    expect(told(rules, flying(2, { ...large, free: 0.3 }))).toMatchObject({ near: 1, comes: 1 });
   });
 
   it("happens in the step of the cut, and what was promised holds even if the throw falls a little short", () => {
@@ -365,7 +379,7 @@ describe("the end tells what was nearest, with true numbers", () => {
   const { edge, enough } = TUNING.escape;
   it("a throw that nearly got away, and what it would have taken", () => {
     const { rules } = begin(createRules(memory()));
-    rules.step(FRAME, [], flying(2, { mass: 1, gap: 0.05, stretch: 2, free: 0.42 }));
+    rules.step(FRAME, [], flying(2, { mass: 1, gap: 0.05, stretch: 2, laps: TUNING.escape.laps, free: 0.42 }));
     rules.step(FRAME, [cut({ tail: 0.36, mass: 0.64, high: edge - 1.4 })], flying(2));
     const [over] = events(rules.step(FRAME, [swallowed(0.8)], null).events, "run");
     expect(over!.nearest).toEqual({ what: "escape", got: edge - 1.4, goal: edge, gave: 0.36, needs: 0.42 });
@@ -373,7 +387,7 @@ describe("the end tells what was nearest, with true numbers", () => {
 
   it("one that would have got away with a little more left", () => {
     const { rules } = begin(createRules(memory()));
-    rules.step(FRAME, [], flying(2, { mass: 1, gap: 0.05, stretch: 2, free: 0.42 }));
+    rules.step(FRAME, [], flying(2, { mass: 1, gap: 0.05, stretch: 2, laps: TUNING.escape.laps, free: 0.42 }));
     rules.step(FRAME, [cut({ tail: 0.5, mass: enough - 0.05, high: 14 })], flying(2));
     const [over] = events(rules.step(FRAME, [swallowed(0.8)], null).events, "run");
     expect(over!.nearest).toEqual({ what: "size", got: enough - 0.05, goal: enough, gave: 0.5, needs: 0.42 });
@@ -403,6 +417,7 @@ describe("the run of a day", () => {
   it("is the same for everybody and different on other days, and so is what comes later and at the next hole", () => {
     const keep = memory(), of = (rules: Game, seed: number, day: string, waits: number) => {
       const { first } = begin(rules, seed, { day }), later = go(rules, waits, flying(3, { mass: 1 }));
+      rules.step(FRAME, [], flying(2, { laps: TUNING.escape.laps }));
       rules.step(FRAME, [cut({ tail: 0.5, mass: 0.5, high: Infinity })], flying(2));
       const next = go(rules, TUNING.escape.leaves + 0.1, null);
       return { first: first.commands, guests: commands(later.commands, "morsel").map(({ at }) => at), next: next.commands.filter(({ kind }) => kind !== "morsel"), sweets: commands(next.commands, "morsel").map(({ at }) => at) };

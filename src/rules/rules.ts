@@ -46,8 +46,8 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   let tally = NOTHING, tries: Try[] = [], grown = 0;
   /** Laps around the holes before this one. What is to be beaten in this run. */
   let base = 0, before = memory.now;
-  /** What the last step has promised: a cut like this gets away. */
-  let way: Way | null = null;
+  /** From 0 to 1, how near the next hole has come. What the last step has promised: a cut like this gets away. */
+  let comes = 0, way: Way | null = null;
   /** Of a jelly that got away: what it takes along, and the real seconds until it arrives. */
   let kept = 0, wait = 0;
 
@@ -67,7 +67,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     guests = createGuests(tuning.guests, around, day === undefined ? memory.now.runs : null, seen, random(...seeds, number, 2), () => ids++);
     pace = place.pace;
     commands.push({ kind: "clear" }, { kind: "time", pace, over: 0 }, { kind: "hole", hole, over: 0 }, { kind: "launch", distance, mass, flavour, clockwise }, ...sky.open());
-    [phase, isFresh, way] = ["flying", true, null];
+    [phase, isFresh, comes, way] = ["flying", true, 0, null];
   }
 
   /** Records are told when they fall, but not in the very first run, where each of them would fall all the time. */
@@ -93,7 +93,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     memory.add(tally, flavour, [...seen], counts ? day : undefined);
     // Nothing hurries any more.
     if (pace !== place.pace) commands.push({ kind: "time", pace: (pace = place.pace), over: 0.2 });
-    events.push({ kind: "dare", level: 0 }, { kind: "escape", near: 0, least: 1, most: 0 });
+    events.push({ kind: "dare", level: 0 }, { kind: "escape", near: 0, least: 1, most: 0, comes });
     events.push({
       kind: "run", phase, score: tally.laps, best: memory.now.laps, laps: tally.laps, why, holes: tally.holes, flavour, nearest: nearestOf(tally, tries, grown, before, flavour, tuning), ...(day !== undefined && { day, counts }),
     });
@@ -108,7 +108,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
       count({ late: Math.min(tally.late ?? Infinity, seconds) });
     }
     // What was promised holds, also if the throw falls short by a little.
-    if (mass >= enough && (high >= edge || (promise && tail >= promise.least))) return escape(event);
+    if (comes === 1 && mass >= enough && (high >= edge || (promise && tail >= promise.least))) return escape(event);
     if (promise) tries.push({ high, mass, gave: tail, needs: promise.least });
     if (mass < tuning.least) end("small");
   }
@@ -116,7 +116,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   function escape({ mass, at }: Of<"cut">): void {
     const isHome = !((before.jellies[flavour]?.holes ?? 0) > 0 || tally.holes > 0);
     [phase, kept, wait, way] = ["escaped", mass, leaves, null];
-    events.push({ kind: "dare", level: 0 }, { kind: "escape", near: 0, least: 1, most: 0 });
+    events.push({ kind: "dare", level: 0 }, { kind: "escape", near: 0, least: 1, most: 0, comes });
     count({ holes: tally.holes + 1 });
     events.push({ kind: "escaped", at, mass, holes: tally.holes, laps: tally.laps, flavour, isHome });
   }
@@ -130,11 +130,12 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     events.push({ kind: "arrived", number, change, hunger: 1 - 0.8 ** (number - 1), laps: base });
   }
 
-  /** Tells how near it is to getting away. Only a whole jelly can, and only near the hole, so only then the world is asked. */
+  /** Tells how near it is to getting away. Only a whole jelly can, when the next hole has come and it is near this one, so only then the world is asked. */
   function look(flight: Flight): void {
-    const most = 1 - enough / flight.mass, isLarge = flight.mass >= from, isSoon = isLarge && flight.gap < 1 && flight.stretch > 1.25, least = isSoon ? (flight.free ?? 1) : 1;
-    way = isLarge && least <= most ? { least, most } : null;
-    events.push({ kind: "escape", near: way ? 1 : isLarge ? 0.2 + 0.79 * clamp(1 - (least - most) / 0.25, 0, 1) : 0, least, most: Math.max(0, most) });
+    comes = Math.min(1, flight.laps / tuning.escape.laps);
+    const most = Math.max(0, 1 - enough / flight.mass), can = comes === 1 && flight.mass >= from, isSoon = can && flight.gap < 1 && flight.stretch > 1.25, least = isSoon ? (flight.free ?? 1) : 1;
+    way = can && least <= most ? { least, most } : null;
+    events.push({ kind: "escape", near: way ? 1 : can ? 0.2 + 0.79 * clamp(1 - (least - most) / 0.25, 0, 1) : 0, least, most, comes });
   }
 
   /** Nobody waits for a jelly that is out of sight. */
