@@ -9,6 +9,9 @@ const STEP = 1 / 120;
 /** A slice is so quick to change its thickness that such steps would shake it to pieces. So it is as slow as one whose mass is spread at least so far. */
 const THIN = 0.02;
 
+/** A throw that is to reach an edge has got this part of the way there after so many seconds, or never does. */
+const OUT = 0.42, SOON_OUT = 2.5;
+
 /** Three by three numbers, row by row. */
 export type Matrix = Float64Array;
 
@@ -35,9 +38,9 @@ export class Straight {
   private readonly pull = new Float64Array(9);
   private readonly slope = new Float64Array(9);
 
-  /** As the real one is now. */
-  constructor(body: Flyer, private readonly hole: Hole, soft: Stiffness) {
-    const { shape, size, position, middle, drift } = body, { mass, volume } = weigh(shape), { map, change } = straightOf(body), full = volume.reduce((a, b) => a + b, 0);
+  /** As the real one is now, or a part of it. */
+  constructor(body: Body, private readonly hole: Hole, soft: Stiffness) {
+    const { size, position, middle, drift, mass, full } = body, { map, change } = straightOf(body);
     this.middle = Float64Array.from(middle);
     this.speed = Float64Array.from(drift);
     this.mass = mass.reduce((a, b) => a + b, 0);
@@ -62,6 +65,21 @@ export class Straight {
       top = Math.max(top, far);
     }
     return isOut ? Infinity : top;
+  }
+
+  /** Whether it gets out so far. When it is well on its way it flies as a point does, so its orbit tells the rest, and that is quick. */
+  reaches(edge: number): boolean {
+    let last = this.far;
+    for (let time = 0; time < SOON_OUT; time += STEP) {
+      const near = this.step(STEP), { far, middle: [x, y], speed: [vx, vy], hole: { pull, rim } } = this;
+      if (near < rim) return false;
+      if (far > OUT * edge && far > last) {
+        const energy = (vx! * vx! + vy! * vy!) / 2 - pull / far, spin = x! * vy! - y! * vx!;
+        return energy >= 0 || (-pull / (2 * energy)) * (1 + Math.sqrt(Math.max(0, 1 + (2 * energy * spin * spin) / (pull * pull)))) > edge;
+      }
+      last = far;
+    }
+    return false;
   }
 
   private get far(): number {
@@ -116,16 +134,48 @@ export class Straight {
   }
 }
 
+type Place = readonly [number, number, number];
+
+/** What there is to know of a jelly or of a part of it: its nodes, at rest and as they are now, and how much each weighs. */
+export interface Body {
+  readonly size: number;
+  readonly home: ArrayLike<number>;
+  readonly position: Float32Array;
+  readonly velocity: Float32Array;
+  readonly mass: Float64Array;
+  /** Jelly in it, for a size of 1. */
+  readonly full: number;
+  /** The middle of its mass at rest and now, and the speed of that. */
+  readonly rest: Place;
+  readonly middle: Place;
+  readonly drift: Place;
+}
+
+export function bodyOf({ shape, size, position, velocity, middle, drift }: Flyer): Body {
+  const { mass, volume } = weigh(shape);
+  return { size, home: shape.lattice.nodeRest, position, velocity, mass, full: volume.reduce((a, b) => a + b, 0), rest: middleOf(shape), middle, drift };
+}
+
+/** The part of a body that a straight cut would keep: `keeps` tells for each node which part of it, since a cut goes through between them. */
+export function partOf(body: Body, keeps: (node: number) => number): Body {
+  const mass = body.mass.map((m, n) => m * keeps(n)), all = mass.reduce((a, b) => a + b, 0), mean = (list: ArrayLike<number>): Place => {
+    const sum: [number, number, number] = [0, 0, 0];
+    for (let n = 0; n < mass.length; n++) for (let k = 0; k < 3; k++) sum[k]! += (mass[n]! * list[3 * n + k]!) / all;
+    return sum;
+  };
+  return { ...body, mass, full: (body.full * all) / body.mass.reduce((a, b) => a + b, 0), rest: mean(body.home), middle: mean(body.position), drift: mean(body.velocity) };
+}
+
 /** The straight map from the shape of a body at rest, seen from its middle, that fits it best as it is now, and how fast that changes. Its size is in both. */
-export function straightOf({ shape, position: p, velocity: v, middle, drift }: Flyer): { readonly map: Matrix; readonly change: Matrix } {
-  const { mass } = weigh(shape), { nodeRest } = shape.lattice, rest = middleOf(shape), at = new Float64Array(9), to = new Float64Array(9), around = new Float64Array(9);
+export function straightOf({ home, mass, rest, position: p, velocity: v, middle, drift }: Body): { readonly map: Matrix; readonly change: Matrix } {
+  const at = new Float64Array(9), to = new Float64Array(9), around = new Float64Array(9);
   for (let n = 0; n < mass.length; n++)
     for (let k = 0; k < 3; k++) {
-      const m = mass[n]! * (nodeRest[3 * n + k]! - rest[k]!);
+      const m = mass[n]! * (home[3 * n + k]! - rest[k]!);
       for (let i = 0; i < 3; i++) {
         at[3 * i + k]! += m * (p[3 * n + i]! - middle[i]!);
         to[3 * i + k]! += m * (v[3 * n + i]! - drift[i]!);
-        around[3 * i + k]! += m * (nodeRest[3 * n + i]! - rest[i]!);
+        around[3 * i + k]! += m * (home[3 * n + i]! - rest[i]!);
       }
     }
   const back = turned(around);

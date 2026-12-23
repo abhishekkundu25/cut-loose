@@ -12,7 +12,7 @@ import { Melt } from "./melt.ts";
 import { BALL, Morsels, type Morsel } from "./morsels.ts";
 import { Scout } from "./scout.ts";
 import { nearness, Silhouette } from "./silhouette.ts";
-import { slopeOf, Straight, straightOf } from "./straight.ts";
+import { bodyOf, partOf, slopeOf, Straight, straightOf } from "./straight.ts";
 
 /** What the world shows itself on. */
 export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody">;
@@ -25,6 +25,10 @@ const PIECE = 1 / 30;
 const BLADE_BEAT = 0.05;
 /** Metres that a finger goes before a stroke that cuts nothing is told. Less is a tap. */
 const TAP = 0.3;
+/** Giving up more than this sets nobody free that anybody would want to be. */
+const MOST_FREE = 0.7;
+/** The simple body flies some percent too far, so it has to get this much farther than the edge. Then what is told is enough. */
+const SURELY = 1.09;
 /** So many seconds ahead is looked for the end, and for the farthest point of a throw. */
 const END = 4, TOP = 12;
 
@@ -85,6 +89,8 @@ export class JellyWorld implements World {
   /** Whether this stroke has cut something. */
   private hasCut = false;
   private flight_: Flight | null = null;
+  /** The share that had to go in the frame before to set the jelly free, or 0. */
+  private free = 0;
   private seen: Silhouette | null = null;
 
   constructor(private readonly scene: Scene) {
@@ -241,7 +247,7 @@ export class JellyWorld implements World {
       this.events.push(ate);
       return morsels.remove(id);
     }
-    const { map, change } = straightOf(state), [mx, my, mz] = state.middle, [vx, vy, vz] = state.drift, dx = at.x - mx, dy = at.y - my, dz = -mz, ux = speed.x - vx, uy = speed.y - vy, uz = -vz;
+    const { map, change } = straightOf(bodyOf(state)), [mx, my, mz] = state.middle, [vx, vy, vz] = state.drift, dx = at.x - mx, dy = at.y - my, dz = -mz, ux = speed.x - vx, uy = speed.y - vy, uz = -vz;
     // From the size of the old one to that of the new, and to its volume if the old one was bent.
     const grown = size / Math.cbrt(Math.max(0.3 * state.size ** 3, slopeOf(map, new Float64Array(9)))), place = (m: Float64Array, i: number, [x, y, z]: readonly [number, number, number]) => grown * (m[i]! * x + m[i + 1]! * y + m[i + 2]! * z);
     const ball = air.add(wholeJelly(), size, (rest, x, v, i) => {
@@ -307,7 +313,14 @@ export class JellyWorld implements World {
     if (this.flight_) return this.flight_;
     const { piece, laps } = jelly, { state, surface, mass, isCaught } = piece, [x, y] = state.middle, [vx, vy] = state.drift, { tip, near } = reachOf(surface.position);
     const gap = Math.max(0, near - this.hole.rim), left = isCaught ? Math.max(0, feel.CAUGHT - jelly.caught) : this.scout.left(this.time, END, this.holeAt);
-    return (this.flight_ = { at: { x, y }, speed: { x: vx, y: vy }, mass, stretch: stretchOf(state, surface), tip, gap, laps, left });
+    let free: number | undefined;
+    const ask = () => (free ??= this.freeShare(piece, tip));
+    return (this.flight_ = {
+      at: { x, y }, speed: { x: vx, y: vy }, mass, stretch: stretchOf(state, surface), tip, gap, laps, left,
+      get free() {
+        return ask();
+      },
+    });
   }
 
   /** Another jelly flies now, or around another hole, so nothing is known of what will come. */
@@ -317,7 +330,34 @@ export class JellyWorld implements World {
 
   /** How far out the middle of a jelly gets. */
   private highest(state: Flyer): number {
-    return new Straight(state, this.hole, feel.SOFT).highest(TOP);
+    return new Straight(bodyOf(state), this.hole, feel.SOFT).highest(TOP);
+  }
+
+  /**
+   * The part that a cut across the jelly has to give up now to throw the rest beyond the edge. It is found by trying cuts with a
+   * simple body, near to where it was in the frame before, so that a few are enough.
+   */
+  private freeShare({ state }: Piece, tip: Spot): number {
+    const { hole } = this, { edge = Infinity } = hole, body = bodyOf(state), { mass, position: p } = body, [mx, my] = state.middle, long = Math.hypot(mx - tip.x, my - tip.y), ax = (mx - tip.x) / long, ay = (my - tip.y) / long;
+    if (edge === Infinity) return 1;
+    const along = Float64Array.from(mass, (_, n) => (p[3 * n]! - tip.x) * ax + (p[3 * n + 1]! - tip.y) * ay), order = [...along.keys()].sort((a, b) => along[a]! - along[b]!), all = mass.reduce((a, b) => a + b, 0);
+    // Between two layers of nodes a cut takes a part of both.
+    const wide = long * feel.JELLY.cell;
+    const isFree = (share: number): boolean => {
+      let sum = 0, at = 0;
+      for (const n of order) if ((sum += mass[n]!) <= share * all) at = along[n]!;
+      const kept = partOf(body, (n) => clamp((along[n]! - at) / wide + 0.5, 0, 1));
+      return new Straight(kept, hole, feel.SOFT).reaches(SURELY * edge);
+    };
+    let [low, high] = this.free ? [Math.max(0, this.free - 0.05), Math.min(MOST_FREE, this.free + 0.02)] : [0.2, MOST_FREE];
+    if (this.free && !isFree(high)) [low, high] = [high, MOST_FREE];
+    if (high === MOST_FREE && !isFree(high)) return (this.free = 0), 1;
+    while (high - low > 0.012) {
+      const share = (low + high) / 2;
+      if (isFree(share)) high = share;
+      else low = share;
+    }
+    return (this.free = high);
   }
 
   /** The blade has gone through the jelly along this line. */

@@ -274,6 +274,30 @@ describe("a cut", () => {
     expect(throws).toBeGreaterThan(5);
   });
 
+  test("that gives up what is told gets to the edge, and one that gives up clearly less does not", () => {
+    const hole: Hole = { ...HOLE, edge: 9 };
+    for (const left of [0.12, 0.04]) {
+      const { world } = launch({ hole });
+      wait(world, left);
+      const share = world.flight!.free!;
+      expect(share).toBeGreaterThan(0.3);
+      expect(share).toBeLessThan(0.7);
+      // The rules keep the promise when it falls short by a trace.
+      expect(throwOf(share + 0.01, left, { hole }).cut.high).toBeGreaterThan(0.95 * 9);
+      expect(throwOf(share - 0.1, left, { hole }).cut.high).toBeLessThan(9);
+    }
+  });
+
+  test("can set nothing free far from the hole, or where there is no edge, and to ask changes nothing", () => {
+    const { world } = launch({ hole: { ...HOLE, edge: 9 } }), { world: calm } = launch({ hole: { ...HOLE, edge: 9 } }), { world: endless } = launch();
+    expect(world.flight!.free).toBe(1);
+    run(world, 1.5, () => world.flight?.free);
+    run(calm, 1.5);
+    expect(world.flight!.at).toEqual(calm.flight!.at);
+    wait(endless, 0.04);
+    expect(endless.flight!.free).toBe(1);
+  });
+
   test("goes where the hand went, and the outer part stays the player's", () => {
     for (const [place, turn] of [[0.5, 0], [0.8, 0.5], [0.3, -0.4], [1, 0.2]] as const) {
       const { world, scene } = launch();
