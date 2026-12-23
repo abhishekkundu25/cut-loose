@@ -3,8 +3,8 @@ import { JELLY, LEAST_KEPT } from "../world/feel.ts";
 
 /** Every number that makes how the picture answers, to be tuned by hand. Seconds are real, lengths are metres of the world. */
 
-/** How the disc lies: how far it leans back from the picture, and by how much the line around which it does is turned, in radians. It is mirrored for a run the other way round, so that the side that comes nearer is always the upper one. */
-export const LEAN = { back: 1.22, line: 0.29 } as const;
+/** How the disc lies: how far it leans back from the picture, and by how much the line around which it does is turned, in radians. It is mirrored for a run the other way round, so that the side that comes nearer is always the upper one, and it swings over to that so fast. */
+export const LEAN = { back: 1.22, line: 0.29, swings: 5 } as const;
 
 /** The world stands nearly still for a moment when a cut is made, so that the eyes can take it in: how fast it goes then, for how long after a usual cut, after one in the last moment and after one that sets it free, and how soon it is back. */
 export const HOLD = { pace: 0.08, lasts: 0.045, close: 0.13, free: 0.20, back: 0.10 } as const;
@@ -53,8 +53,8 @@ export const WAKE = { lasts: 0.5, wide: 0.38, great: 2.0, throws: 0.7, circles: 
 /** So many metres the two ends of a cut spring back, of a jelly at rest and of one that is drawn out far. */
 export const BACK = { least: 0.07, most: 0.17 } as const;
 
-/** The wave that goes through space: how far it moves the stars after a small and after a large cut, when the hole eats all of a jelly, with a lap, and when the jelly gets away, how fast it goes, and how soon it is over. */
-export const WAVE = { least: 0.10, most: 0.34, fed: 0.5, lap: 0.14, free: 1.1, speed: 7.5, over: 4.2 } as const;
+/** The wave that goes through space: how far it moves the stars after a small and after a large cut, when the hole eats all of a jelly, with a lap, with a new best, and when the jelly gets away, how fast it goes, and how soon it is over. */
+export const WAVE = { least: 0.10, most: 0.34, fed: 0.5, lap: 0.16, best: 0.42, free: 1.1, speed: 7.5, over: 4.2 } as const;
 /** How soon the stars that a great throw stretches are points again. */
 export const STRETCH = 1.7;
 
@@ -65,8 +65,10 @@ export const BITE = { bulges: 0.10, drops: 40 } as const;
 /** Drops in a second that the tip loses just before the end, and that a throw leaves behind, a small one and a great one. */
 export const DRIPS = 34, TRAILS = { small: 5, great: 70 } as const;
 
-/** How much brighter all is that shines around the hole, for a moment: by what it has eaten, by a lap, and at the end, and how soon that is over. */
-export const FLARE = { fed: 1.3, drop: 0.035, lap: 0.35, end: 3.2, fades: 2.6 } as const;
+/** How much brighter all is that shines around the hole, for a moment: by what it has eaten, by a lap, by a new best, and at the end, and how soon that is over. */
+export const FLARE = { fed: 1.3, drop: 0.035, lap: 0.35, best: 1.4, end: 3.2, fades: 2.6 } as const;
+/** The ring in the hole that shows how much of a lap is done: how bright it is, how bright it flashes with a full lap and with a new best, and how soon that is over. */
+export const LAP = { light: 0.62, full: 0.9, best: 1.6, fades: 3.4 } as const;
 /** It grows with the danger, and beats so many times in a second at the end. */
 export const DARE = { flare: 0.45, follows: 5, beats: 2.4 } as const;
 /** How much farther than usual the hole bends the light for a moment when it has eaten, and at the end. */
@@ -88,6 +90,8 @@ export const FAR = { rim: 0.1, comes: 1.2, hints: 0.3 } as const;
  * from there, and so many sparks fly when it gets away.
  */
 export const PASSAGE = { lasts: 3.4, y: 2.85, settles: 0.4, rushes: 1.1, wind: 9, sparks: 90 } as const;
+/** The hole takes the name of the game in: the first letters are at the rim after so many seconds, and the last are gone after so many. */
+export const NAME = { reaches: 0.22, gone: 0.75 } as const;
 /** The sky goes to and fro by so many metres, in so many seconds. Only what is behind the hole moves, and that shows how the hole bends it. */
 export const DRIFT = { far: 0.7, x: 71, y: 103 } as const;
 /** After so many laps one gets to another place. */

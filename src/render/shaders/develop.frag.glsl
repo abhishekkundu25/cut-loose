@@ -14,8 +14,11 @@ uniform float uCalls; // 0 to 1: how strongly that shines, because one can get t
 uniform float uPoint;
 uniform float uFlare; // how much brighter than usual the rim is
 uniform float uDanger; // 0 to 1: how near the end is
+uniform float uWay; // which way all goes around the hole: 1 against the clock, -1 with it
 uniform float uFlash; // 0 to 1: light that fills all but the hole
 uniform float uGloom; // 0 to 1: how dark it is after the end
+uniform vec4 uLap; // how far around the jelly is: at which angle a lap begins, how many radians it has come, how bright that is, and the light of a full one
+uniform vec3 uLapColor;
 
 float lumaAt(vec2 uv) { return textureLod(uSource, uv, 0.0).a; }
 
@@ -41,7 +44,7 @@ void wind(inout vec3 c, float out2, float turn) {
     if (age > lasts) continue;
     float head = 15.0 * age, reach = head - 4.5 * min(age, feeds) - 15.0 * max(age - feeds, 0.0), hot = age / lasts;
     // How far a place is behind the head, going around once or twice.
-    float behind = uTurn * (uMeals[i].w - turn) + head;
+    float behind = uWay * (uMeals[i].w - turn) + head;
     behind -= 6.2831853 * floor(behind / 6.2831853);
     for (int k = 0; k < 2; k++, behind += 6.2831853) {
       if (behind > reach) break;
@@ -76,6 +79,16 @@ void farHole(inout vec3 c, vec2 p, float cover) {
   c = mix(c, seen, cover);
 }
 
+// How much of a lap is done, as a thin ring in the hole, where it is in nobody's way.
+vec3 lapAt(float r, float turn) {
+  float off = (r - 0.86 * uRim) / uPoint, came = uWay * (turn - uLap.x), line = exp(-0.45 * off * off);
+  came -= 6.2831853 * floor(came / 6.2831853);
+  // Pixels along the ring to where it ends.
+  float left = (uLap.y - came) * r / uPoint, done = smoothstep(-0.7, 0.7, left);
+  vec3 lit = uLapColor * (line * (0.16 + 0.84 * done) + 0.55 * exp(-0.10 * off * off - 0.02 * left * left)) * uLap.z;
+  return lit + uLap.w * uLapColor * (line + 0.5 * exp(-0.012 * off * off));
+}
+
 void main() {
   vec2 p0 = (vUv * 2.0 - 1.0) * uHalf, p = p0 - uAt;
   vec3 c = smoothEdge(vUv, 1.0 / vec2(textureSize(uSource, 0))), bloom = texture(uBloom, vUv).rgb * 0.16;
@@ -95,6 +108,7 @@ void main() {
   farHole(c, p0, edge * (1.0 - smoothstep(0.3, 0.6, lumaAt(vUv))));
   float turn = atan(p.y, p.x);
   c += edge * rimAt(x, turn, uTint) * uFlare;
+  if (out2 < 0.0) c += (1.0 - edge) * lapAt(r, turn);
   if (out2 > -pixel && out2 < 0.5) wind(c, out2, turn);
   // The flash comes from the rim, and all that shines shines more.
   c += uFlash * edge * (0.8 * c + vec3(1.0, 0.93, 0.80) * 1.5 * exp(-1.1 * max(out2, 0.0) / uRim));

@@ -7,7 +7,7 @@ uniform sampler2D uMist;
 uniform sampler2D uPaths;
 uniform float uRim; // how far the hole reaches, in metres
 uniform float uClock;
-uniform float uTurn; // 1 when all goes around the hole against the clock, -1 the other way
+uniform float uTurn; // how fast the gas goes around the hole: 1 against the clock, -1 the other way, and in between while that changes
 uniform vec4 uLean; // sine and cosine of how far the disc leans back, and the direction of the line around which it does
 uniform vec4 uMeals[MEALS]; // what the hole has eaten: at which angle of the disc, how many seconds ago, how much of a whole jelly, and at which angle of the picture
 uniform vec3 uMealColor[MEALS];
@@ -63,7 +63,7 @@ vec4 gasAt(float r, float turn, float toward, int tint, bool isFed) {
   // It wears what it ate: a plume where that went in, which the gas winds up and then makes its own.
   for (int i = 0; i < MEALS && isFed; i++) {
     float age = uMeals[i].y;
-    if (age > 16.0) continue;
+    if (age < 0.0 || age > 16.0) continue;
     float off = turn - uMeals[i].x - uTurn * whirl(r) * age, wide = 0.55 + 0.16 * age;
     off -= 6.2831853 * floor(off / 6.2831853 + 0.5);
     float plume = mix(1.9 * exp(-off * off / (wide * wide)), 0.75, smoothstep(1.5, 7.0, age)), lies = exp(-pow((r - INNER - 2.6 - 2.2 * exp(-0.5 * age)) / 3.4, 2.0));

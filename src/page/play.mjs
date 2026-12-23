@@ -29,7 +29,7 @@ await new Promise((done) => server.listen(port, done));
 
 /** Runs in the page: `hand()` does what a player would do before the next frame, and `told` gets every event but those of the blade. */
 function play({ dare, share }) {
-  const { world, stage, rules } = window, canvas = document.querySelector("canvas"), { step } = rules, OVER = 40, STEPS = 7, REST = 25;
+  const { world, stage, rules, flow } = window, canvas = document.querySelector("canvas"), { step } = rules, OVER = 40, STEPS = 7, REST = 25;
   const touch = (type, { x, y }) => canvas.dispatchEvent(new PointerEvent(type, {
     clientX: ((1 + x / world.half.x) * innerWidth) / 2, clientY: ((1 - y / world.half.y) * innerHeight) / 2, pointerId: 1, pointerType: innerWidth < 600 ? "touch" : "mouse", isPrimary: true, buttons: 1, bubbles: true,
   }));
@@ -45,6 +45,7 @@ function play({ dare, share }) {
     const { flight } = world, gap = flight?.gap ?? Infinity, comes = gap < before;
     before = gap;
     rest--;
+    if (flow.phase === "escaped") return void (at = -1);
     if (!flight) {
       at = -1;
       // Nothing flies any more. One touch, and it goes on.
@@ -87,9 +88,9 @@ try {
   page.on("console", (message) => ["error", "warning"].includes(message.type()) && console.log(message.text().slice(0, 1500)));
   await page.goto(`http://localhost:${port}/?driven${args.includes("--flat") ? "&flat" : ""}`);
   await page.waitForFunction(() => window.advance, null, { timeout: 60000 });
-  // One real press, since a browser does not let a hand made of code turn the sound on. That sound ends in nothing, but it costs as much.
-  await page.keyboard.press("a");
   await page.evaluate(play, plan);
+  // One real press begins, since a browser does not let a hand made of code turn the sound on. That sound ends in nothing, but it costs as much.
+  await page.keyboard.press("Enter");
   if (film) {
     const shots = [];
     for (let k = 0; k < many; k++) {
@@ -116,7 +117,7 @@ try {
     };
     const scripts = (kind) => frames.filter(({ kinds }) => !kind || kinds.includes(kind)).map(({ script }) => script);
     console.log(`${width}x${height} at ${ratio}${slow > 1 ? `, processor ${slow} times slower` : ""}: ${scripts().filter((ms) => ms > 16.7).length} frames with more than 16.7 ms of script, ${frames.filter(({ gap }) => gap > 25).length} came late`);
-    console.table({ "script, all frames": row(scripts()), "a cut": row(scripts("cut")), "a jelly comes": row(scripts("launched")), "from one frame to the next": row(frames.map(({ gap }) => gap)) });
+    console.table({ "script, all frames": row(scripts()), "a cut": row(scripts("cut")), "a jelly comes": row(scripts("launched")), "it gets away": row(scripts("escaped")), "from one frame to the next": row(frames.map(({ gap }) => gap)) });
   }
 } finally {
   await browser.close();

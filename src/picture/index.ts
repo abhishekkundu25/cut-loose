@@ -39,6 +39,10 @@ export interface Picture extends Listener {
   flavour: Flavour;
   /** How fast the world may go right now: 1 but for somebody new, when a cut is made, at the last moment, and at the top of a great throw. */
   readonly pace: number;
+  /** The name of the game comes, letter by letter, and stands around the hole. */
+  showName(): void;
+  /** The hole takes the name in, if it is there. */
+  sweepName(): void;
   /** The way of the finger in the plane of the picture, at once. Call it before the picture is drawn, and it is in that picture. */
   readonly stroke: (phase: "start" | "move" | "end", at: Spot) => void;
 }
@@ -78,11 +82,15 @@ class Show implements Picture {
   private away = Infinity;
   private from: Spot = { x: 0, y: 0 };
   private lands = 0;
+  /** Whether the name of the game is there, still or on its way into the hole. */
+  private name: "none" | "there" | "torn" = "none";
   /** How near it is to getting away, and which part of it a cut has to give up at least and at most for that. */
   private exit: Pick<Of<"escape">, "near" | "least" | "most"> = { near: 0, least: 0, most: 0 };
   /** Places that one has got to by laps, and by holes. */
   private laps = 0;
   private holes = 0;
+  /** Whether there have never been as many laps. */
+  private isBest = false;
   /** Whether there is no jelly to be seen any more, and whether the light has gone out for that. */
   private isGone = false;
   private isOver = false;
@@ -127,6 +135,22 @@ class Show implements Picture {
     if (phase === "end") this.trail.end();
   };
 
+  showName(): void {
+    this.name = "there";
+  }
+
+  sweepName(): void {
+    if (this.name !== "there") return;
+    this.name = "torn";
+    const { mood: { title: { letters }, meals } } = this.stage;
+    // It wears the colours of the letters for a while.
+    meals.forEach((meal, i) => {
+      const { glow } = FLAVOURS[letters[i % letters.length]!]!;
+      [meal.from, meal.age, meal.much] = [1.26 * i, -feel.NAME.reaches - 0.07 * i, 0.5];
+      meal.color.setRGB(...glow, THREE.SRGBColorSpace);
+    });
+  }
+
   hear(events: readonly GameEvent[], dt: number): void {
     this.stage.overlay.time += dt;
     for (const event of events) this.tell(event);
@@ -151,12 +175,14 @@ class Show implements Picture {
         this.breath = 0;
         this.isGone = this.isOver = false;
         mood.torn = 0;
-        for (const meal of mood.meals) meal.age = Infinity;
+        mood.lap.x = Math.atan2(event.at.y, event.at.x);
+        // But for the letters, which it is just eating.
+        if (this.name === "none") for (const meal of mood.meals) meal.age = Infinity;
         // It has been carried here, or it is a new one.
         if (this.away < Infinity) [this.away, this.lands] = [Infinity, 1];
         else {
           this.stage.welcome();
-          [this.laps, this.holes, this.lands] = [0, 0, 0];
+          [this.laps, this.holes, this.lands, this.isBest] = [0, 0, 0, false];
           this.travel();
         }
         return;
@@ -173,9 +199,15 @@ class Show implements Picture {
       case "lap":
         this.flare = Math.max(this.flare, feel.FLARE.lap);
         this.shake({ x: 0, y: 0 }, feel.WAVE.lap);
+        mood.lap.w = Math.max(mood.lap.w, feel.LAP.full);
         this.laps++;
         this.travel();
         return;
+      case "record":
+        this.isBest ||= event.what === "laps";
+        return this.crown();
+      case "best":
+        return this.crown();
       case "escape":
         this.exit = event;
         return;
@@ -275,7 +307,7 @@ class Show implements Picture {
 
   /** The hole has eaten a part of the jelly. It shines, space shakes, and something splashes up that falls back in on its way around. */
   private eat(at: Spot, mass: number): void {
-    const { drops, world: { hole: { pull } }, stage: { mood: { turn } } } = this, r = Math.hypot(at.x, at.y) || 1, fast = Math.sqrt(pull / r) * turn;
+    const { drops, world: { hole: { pull } }, stage: { mood: { way } } } = this, r = Math.hypot(at.x, at.y) || 1, fast = Math.sqrt(pull / r) * way;
     this.feed(at, Math.min(1, 1.5 * Math.sqrt(mass)));
     this.flare = Math.max(this.flare, feel.FLARE.fed * Math.sqrt(mass));
     this.gulp = Math.max(this.gulp, feel.GULP.fed);
@@ -309,7 +341,7 @@ class Show implements Picture {
   }
 
   private end(dt: number): void {
-    const { stage: { mood }, world: { hole }, flight } = this, { grips, winds } = feel.END;
+    const { stage: { mood }, flight } = this, { grips, winds } = feel.END;
     this.bursts -= dt;
     if (this.bursts <= 0 && flight && !this.isGone) return this.burst(flight);
     this.lost += dt;
@@ -322,12 +354,26 @@ class Show implements Picture {
     mood.flash = 1;
     this.flare = feel.FLARE.end;
     this.shake({ x: 0, y: 0 }, feel.WAVE.fed);
-    // What is thrown out of the flash goes around once more.
-    const fast = Math.sqrt(hole.pull / hole.rim) * mood.turn;
-    for (let i = 0; i < 90; i++) {
+    this.spray(90, (i) => (i % 3 ? this.juice : PALE));
+  }
+
+  /** The rim throws something out all around, which goes around once more and falls back. */
+  private spray(many: number, colorOf: (i: number) => Rgb): void {
+    const { hole } = this.world, fast = Math.sqrt(hole.pull / hole.rim) * this.stage.mood.way;
+    for (let i = 0; i < many; i++) {
       const angle = 6.283 * Math.random(), x = Math.cos(angle), y = Math.sin(angle), on = fast * (0.8 + 0.45 * Math.random()), out = 1.5 + 4.5 * Math.random();
-      this.drops.add({ kind: i % 4 ? Drop.Spark : Drop.Bead, at: { x: 1.05 * hole.rim * x, y: 1.05 * hole.rim * y }, speed: { x: out * x - on * y, y: out * y + on * x }, size: 0.010 + 0.022 * Math.random() ** 2, life: 0.7 + 1.6 * Math.random(), color: i % 3 ? this.juice : PALE });
+      this.drops.add({ kind: i % 4 ? Drop.Spark : Drop.Bead, at: { x: 1.05 * hole.rim * x, y: 1.05 * hole.rim * y }, speed: { x: out * x - on * y, y: out * y + on * x }, size: 0.010 + 0.022 * Math.random() ** 2, life: 0.7 + 1.6 * Math.random(), color: colorOf(i) });
     }
+  }
+
+  /** It has never been as good. The hole wears a crown for that. */
+  private crown(): void {
+    const { lap } = this.stage.mood;
+    if (lap.w >= feel.LAP.best) return;
+    lap.w = feel.LAP.best;
+    this.flare = Math.max(this.flare, feel.FLARE.best);
+    this.shake({ x: 0, y: 0 }, feel.WAVE.best);
+    this.spray(70, (i) => (i % 3 ? GOLD : PALE));
   }
 
   /** So little cannot hold together. It bursts, and its drops go where they have to. */
@@ -442,12 +488,16 @@ class Show implements Picture {
     this.since += dt;
     mood.clock += dt;
     if (!still) mood.drift.set(feel.DRIFT.far * Math.sin((6.283 * mood.clock) / feel.DRIFT.x), feel.DRIFT.far * Math.sin((6.283 * mood.clock) / feel.DRIFT.y));
-    if (flight) mood.turn = flight.at.x * flight.speed.y > flight.at.y * flight.speed.x ? 1 : -1;
+    if (flight) mood.way = flight.at.x * flight.speed.y > flight.at.y * flight.speed.x ? 1 : -1;
+    // Another jelly can go the other way round, and the disc swings over to that.
+    mood.turn += (mood.way - mood.turn) * nearer(feel.LEAN.swings, dt);
     mood.lean.set(feel.LEAN.back, -feel.LEAN.line * mood.turn);
     for (const meal of mood.meals) meal.age += gone;
 
+    this.spell(dt);
     this.pass(dt);
     this.call(dt);
+    this.round(dt);
     this.shine(dt);
     this.threaten(dt);
     this.aim(dt);
@@ -477,6 +527,32 @@ class Show implements Picture {
     mood.bend = still ? 1 : 1 + this.gulp;
     const dark = this.isOver ? feel.GLOOM.deep : 0;
     mood.gloom += (dark - mood.gloom) * nearer(dark > mood.gloom ? feel.GLOOM.falls : feel.GLOOM.comes, dt);
+  }
+
+  /** The name of the game around the hole. */
+  private spell(dt: number): void {
+    const { title } = this.stage.mood, { reaches, gone } = feel.NAME;
+    if (this.name === "none") return;
+    title.since += dt;
+    if (this.name === "there") return;
+    const was = title.torn;
+    title.torn += dt;
+    if (was < reaches && title.torn >= reaches) {
+      this.flare = Math.max(this.flare, feel.FLARE.best);
+      this.gulp = feel.GULP.end;
+      this.shake({ x: 0, y: 0 }, feel.WAVE.fed);
+      this.spray(60, (i) => FLAVOURS[title.letters[i % title.letters.length]!]!.glow);
+    }
+    if (title.torn > gone) [this.name, title.since, title.torn] = ["none", 0, 0];
+  }
+
+  /** The ring in the hole that shows how much of a lap is done. It is golden when there have never been as many. */
+  private round(dt: number): void {
+    const { flight, stage: { mood: { lap, lapColor } } } = this, isThere = flight !== null && this.away === Infinity && this.lost === Infinity && this.name !== "there";
+    lap.z += ((isThere ? feel.LAP.light : 0) - lap.z) * nearer(isThere ? 4 : 12, dt);
+    lap.w *= 1 - nearer(feel.LAP.fades, dt);
+    if (isThere) lap.y = 6.283 * (flight.laps % 1);
+    lapColor.setRGB(...(this.isBest || lap.w > feel.LAP.full ? GOLD : this.color));
   }
 
   /** The light around the jelly. */

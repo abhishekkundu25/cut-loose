@@ -16,10 +16,12 @@ import faceChunk from "./shaders/face.glsl?raw";
 import discChunk from "./shaders/disc.glsl?raw";
 import skyChunk from "./shaders/sky.glsl?raw";
 import lightChunk from "./shaders/light.glsl?raw";
+import fleshChunk from "./shaders/flesh.glsl?raw";
 import facesVertex from "./shaders/faces.vert.glsl?raw";
 import facesFragment from "./shaders/faces.frag.glsl?raw";
 import jellyFragment from "./shaders/jelly.frag.glsl?raw";
 import skyFragment from "./shaders/sky.frag.glsl?raw";
+import titleFragment from "./shaders/title.frag.glsl?raw";
 import roomFragment from "./shaders/room.frag.glsl?raw";
 import mistFragment from "./shaders/mist.frag.glsl?raw";
 import slicesFragment from "./shaders/slices.frag.glsl?raw";
@@ -42,12 +44,19 @@ export interface Mood {
   readonly hole: { readonly at: THREE.Vector2; size: number; tint: number };
   /** The next hole, small and far away: where it is in the picture, how far it reaches there, its colour, and from 0 to 1 how strongly it calls because one can get there now. */
   readonly far: { readonly at: THREE.Vector2; rim: number; tint: number; calls: number };
+  /** How far around the jelly is, as a ring in the hole: at which angle a lap begins, how many radians it has come since, how bright that is, and the light of a full one, all from 0 on. */
+  readonly lap: THREE.Vector4;
+  readonly lapColor: THREE.Color;
+  /** The name of the game around the hole: seconds since it has come, or 0 while it is not there, seconds since the hole takes it in, and which of the FLAVOURS each of its seven letters is. */
+  readonly title: { since: number; torn: number; readonly letters: number[] };
   /** The jelly on its way from one to the other: where it is in the picture and how large, and from 0 to 1 how far it is there already instead of where it flies. */
   readonly carried: { readonly at: THREE.Vector2; size: number; much: number };
   /** How bright the rim shines, and how far the hole bends the light: 1 as usual. */
   flare: number;
   bend: number;
   /** Which way all goes around the hole: 1 against the clock, -1 with it. */
+  way: 1 | -1;
+  /** How fast the gas does that, -1 to 1. It takes a moment to follow. */
   turn: number;
   /** How far the disc leans back from the picture, and by how much the line around which it does is turned, in radians. */
   readonly lean: THREE.Vector2;
@@ -156,6 +165,8 @@ const SWELLS = { by: 0.16, over: 0.13 } as const;
  * the jelly, in radii in a second.
  */
 const WOUND = { opens: 0.022, back: 0.27, shines: 0.17, runs: 5.5 } as const;
+/** The name of the game: how many metres a letter is wide, and how high its first word stands, in a wide picture and in a tall one. */
+const TITLE = { wide: { size: 1.13, high: 2.3 }, tall: { size: 1.08, high: 2.7 } } as const;
 /** So many bodies at most are there at once: a jelly, and what it has lost. */
 const BODIES = 24;
 /** The slices of all flavours lie in so many columns and rows, each with so many pixels, and with some room around a jelly, whose radius is 1. */
@@ -188,7 +199,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const mist = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const slices = new THREE.WebGLRenderTarget(COLUMNS * SLICE, COLUMNS * SLICE, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const mood: Mood = {
-    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0 }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(0, 0, 0, 0), auraColor: new THREE.Color(0), danger: 0, stretch: 0, flash: 0, gloom: 0,
+    clock: 0, place: 0, next: 1, drift: new THREE.Vector2(), rim: 1, hole: { at: new THREE.Vector2(), size: 1, tint: 0 }, far: { at: new THREE.Vector2(), rim: 0, tint: 1, calls: 0 }, lap: new THREE.Vector4(0, 0, 0, 0), lapColor: new THREE.Color(), title: { since: 0, torn: 0, letters: ["melon", "orange", "kiwi", "soda", "lollipop", "marble", "galaxy"].map((id) => FLAVOURS.findIndex((one) => one.id === id)) }, carried: { at: new THREE.Vector2(), size: 1, much: 0 }, flare: 1, bend: 1, way: -1, turn: -1, lean: new THREE.Vector2(0.55, -0.35), wave: new THREE.Vector4(0, 0, 0, 0), shiver: 0, torn: 0, tense: 0, aura: new THREE.Vector4(0, 0, 0, 0), auraColor: new THREE.Color(0), danger: 0, stretch: 0, flash: 0, gloom: 0,
     glows: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
     meals: Array.from({ length: MEALS }, () => ({ from: 0, age: Infinity, much: 0, color: new THREE.Color(0) })),
   };
@@ -209,8 +220,8 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const shared = {
     ...places.uniforms,
     uHalf: { value: half }, uPoint: { value: 0.01 }, uDot: { value: 0.01 }, uClock: { value: 0 }, uDrift: { value: mood.drift }, uWave: { value: mood.wave },
-    uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uDanger: { value: 0 }, uStretch: { value: 0 }, uFlash: { value: 0 }, uFire: { value: new THREE.Color() },
-    uAt: { value: mood.hole.at }, uTint: { value: 0 }, uFar: { value: new THREE.Vector3() }, uFarTint: { value: 1 }, uCalls: { value: 0 },
+    uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uWay: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uDanger: { value: 0 }, uStretch: { value: 0 }, uFlash: { value: 0 }, uFire: { value: new THREE.Color() },
+    uAt: { value: mood.hole.at }, uTint: { value: 0 }, uFar: { value: new THREE.Vector3() }, uFarTint: { value: 1 }, uCalls: { value: 0 }, uLap: { value: mood.lap }, uLapColor: { value: mood.lapColor },
     uPaths: { value: light }, uLean: { value: new THREE.Vector4() }, uMeals: { value: mood.meals.map(() => new THREE.Vector4()) }, uMealColor: { value: mood.meals.map(({ color }) => color) },
     uMist: { value: mist.texture }, uRoom: { value: room.target.texture }, uToKey: { value: TO_KEY }, uSize: { value: SIZE },
     uGlowAt: { value: mood.glows.map(({ at }) => at) }, uGlow: { value: mood.glows.map(({ color }) => color) },
@@ -228,7 +239,9 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const defines = { LAMPS, MEALS, MEDIA: FLAVOURS.length, COLUMNS, WIDE, ...PAINTING };
   const inside = new ScreenPass(slicesFragment, { uSlices: { value: FLAVOURS.map(({ slice }) => slice) } }, { defines });
   const sky = new ScreenPass([toneChunk, discChunk, skyChunk, skyFragment].join("\n"), shared, { defines });
-  const body = new ScreenPass(["uniform float uSize; // metres", toneChunk, faceChunk, discChunk, skyChunk, lightChunk, jellyFragment].join("\n"), shared, { defines });
+  const body = new ScreenPass(["uniform float uSize; // metres", toneChunk, faceChunk, discChunk, skyChunk, lightChunk, fleshChunk, jellyFragment].join("\n"), shared, { defines });
+  // It says nothing of itself in the alpha, or it would count as the jelly that is played.
+  const title = new ScreenPass(["uniform float uSize; // metres", toneChunk, discChunk, skyChunk, lightChunk, fleshChunk, titleFragment].join("\n"), { ...shared, uTitle: { value: new THREE.Vector4() }, uLetters: { value: mood.title.letters } }, { defines, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   const bloomDown = new ScreenPass(bloomFragment, { uSource: { value: null }, uFirst: { value: false } });
   const bloomUp = new ScreenPass(bloomUpFragment, { uSource: { value: null }, uGain: { value: 0.8 } }, add);
   const develop = new ScreenPass([toneChunk, discChunk, developFragment].join("\n"), { ...shared, uSource: { value: picture.texture }, uBloom: { value: bloom[0]!.texture } }, { defines });
@@ -402,11 +415,12 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     const where = place(dt);
     if (moved) herd.update();
     moved = false;
-    const { clock, flare, bend, turn, lean, meals, danger, stretch, flash, gloom, hole, far } = mood, rim = Math.max(mood.rim * hole.size, 1e-3);
+    const { clock, flare, bend, way, turn, lean, meals, danger, stretch, flash, gloom, hole, far } = mood, rim = Math.max(mood.rim * hole.size, 1e-3);
     shared.uClock.value = clock;
     shared.uRim.value = rim;
     shared.uBend.value = BEND * rim * bend;
     shared.uTurn.value = turn;
+    shared.uWay.value = way;
     shared.uTint.value = hole.tint;
     shared.uFar.value.set(far.at.x, far.at.y, far.rim);
     shared.uFarTint.value = far.tint;
@@ -429,6 +443,12 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     peel(front, nearSide, NOTHING_IN_FRONT);
     peel(back, farSide, -NOTHING_IN_FRONT);
     sky.draw(renderer, picture);
+    const { since: comes, torn } = mood.title;
+    if (comes > 0) {
+      const { size, high } = half.y > half.x ? TITLE.tall : TITLE.wide;
+      (title.uniforms.uTitle!.value as THREE.Vector4).set(comes, torn, size, high);
+      title.draw(renderer, picture);
+    }
     if (where) body.draw(renderer, picture, where);
     let from = picture;
     for (const target of bloom) {
@@ -452,7 +472,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       herd.mesh.material = material;
       wait.push(renderer.compileAsync(jelly, camera));
     }
-    for (const { scene } of [room.pass, clouds, inside, places.pass, sky, body, bloomDown, bloomUp, develop, overlay]) wait.push(renderer.compileAsync(scene, camera));
+    for (const { scene } of [room.pass, clouds, inside, places.pass, sky, title, body, bloomDown, bloomUp, develop, overlay]) wait.push(renderer.compileAsync(scene, camera));
     await Promise.all(wait);
     if (renderer.getContext().isContextLost()) return;
     room.draw(renderer);
@@ -510,7 +530,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
       lose();
       canvas.removeEventListener("webglcontextlost", lose);
       canvas.removeEventListener("webglcontextrestored", restore);
-      for (const one of [herd, overlay, nearSide, farSide, room, clouds, inside, places, sky, body, bloomDown, bloomUp, develop, mist, slices, light, front, back, picture, ...bloom, renderer]) one.dispose();
+      for (const one of [herd, overlay, nearSide, farSide, room, clouds, inside, places, sky, title, body, bloomDown, bloomUp, develop, mist, slices, light, front, back, picture, ...bloom, renderer]) one.dispose();
     },
   };
 }

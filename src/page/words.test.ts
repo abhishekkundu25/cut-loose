@@ -1,24 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { after, howTo } from "./words.ts";
+import { ARRIVALS, lessonFor, nearTo, toDo, toPlay, type Ended, type Hand, type Lesson } from "./words.ts";
 
-const RUNS = { "nobody cut": { cuts: 0, why: "late" }, "cut too late": { cuts: 2, why: "late" }, "cut too small": { cuts: 5, why: "small" }, "flung away": { cuts: 3, why: "far" } } as const;
+const HANDS: readonly Hand[] = ["finger", "mouse"], END: Ended = { cuts: 4, why: "late", isBest: false, nearest: null, flavour: "kiwi" };
+const doing = [...HANDS.flatMap((hand) => [toPlay(hand), ...(["cut", "inner", "eat", "free"] as Lesson[]).map((lesson) => lessonFor(lesson, hand)), ...(["late", "small", "far"] as const).flatMap((why) => [0, 3].map((cuts) => toDo({ ...END, why, cuts }, hand)))]), ...Object.values(ARRIVALS)];
 
 describe("the texts", () => {
-  it("are four pieces of advice, and each begins with what to do", () => {
-    for (const hand of ["finger", "mouse"] as const) {
-      const all = [howTo(hand), ...Object.values(RUNS).map((run) => after(run, hand))], advice = new Set(all.map((text) => text.split(". ")[0]!));
-      expect(advice.size).toBe(4);
-      for (const text of advice) {
-        expect(text).toMatch(/^(Swipe off|Press and drag to cut off|Cut|Eat) /);
-        expect(text).not.toMatch(/miss|wrong|fail|late|lost|swallowed/i);
-      }
+  it("say what to do, in a few words", () => {
+    for (const text of doing) {
+      expect(text).toMatch(/^(Tap|Click|Swipe|Drag|Cut|Throw|Wait|Follow|Take|Be)\b/);
+      expect(text.split(" ").length).toBeLessThanOrEqual(6);
     }
   });
 
-  it("tell after a run what would have made it longer, and how to go on", () => {
-    expect(after(RUNS["nobody cut"], "finger")).toBe("Swipe off the side next to the hole. Tap to go again");
-    expect(after(RUNS["cut too late"], "finger")).toMatch(/before the tip touches the hole\. Tap to go again$/);
-    expect(after(RUNS["cut too small"], "mouse")).toMatch(/^Eat golden pearls .*\. Click to go again$/);
-    expect(after(RUNS["flung away"], "mouse")).toMatch(/^Cut off less .*\. Click to go again$/);
+  it("speak of a finger only to somebody who has one there", () => {
+    expect([toPlay("finger"), lessonFor("cut", "finger"), toDo(END, "finger")].join()).not.toMatch(/click|drag/i);
+    expect([toPlay("mouse"), lessonFor("cut", "mouse"), toDo(END, "mouse")].join()).not.toMatch(/tap|swipe/i);
+  });
+
+  it("tell with true numbers what was nearest", () => {
+    expect(nearTo(END)).toBe(null);
+    expect(nearTo({ ...END, nearest: { what: "laps", got: 6, goal: 7 } })).toBe("1 lap short of a new best");
+    expect(nearTo({ ...END, nearest: { what: "jelly", got: 3, goal: 5 } })).toBe("2 laps short of your best kiwi");
+    expect(nearTo({ ...END, nearest: { what: "late", got: 0.121, goal: 0.09 } })).toBe("0.03 s off your latest cut");
+    expect(nearTo({ ...END, nearest: { what: "throw", got: 5.21, goal: 5.6 } })).toBe("0.4 m short of your highest throw");
+    expect(nearTo({ ...END, isBest: true, nearest: { what: "late", got: 0.12, goal: 0.09 } })).toBe("Your best run yet");
+  });
+
+  it("send somebody who nearly got away to the gold", () => {
+    expect(toDo({ ...END, nearest: { what: "escape", got: 8, goal: 9 } }, "finger")).toBe("Tap, and cut in the gold");
   });
 });

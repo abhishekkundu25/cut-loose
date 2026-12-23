@@ -1,26 +1,55 @@
 /**
- * Every text of the game: advice that says what to do next, and never only what went wrong. After a run it is the one piece that
- * would have made it longer.
+ * Every text of the game. Each says what to do next, in a few words. docs/page.md tells when each of them appears. Numbers with
+ * their unit, such as "0.08 s left", are no texts: they tell how daring somebody was.
  */
-import type { GameEvent } from "../contract.ts";
+import type { Change, GameEvent, Nearest } from "../contract.ts";
 
 /** How somebody cuts: with a finger, or with a mouse. */
 export type Hand = "finger" | "mouse";
 
+/** What has to be learned, each until it was done once: to cut, to cut on the right side, to eat, and to get away. */
+export type Lesson = "cut" | "inner" | "eat" | "free";
+
+const tap = (hand: Hand): string => (hand === "finger" ? "Tap" : "Click");
+
+/** On the title. */
+export const toPlay = (hand: Hand): string => `${tap(hand)} to play`;
+
+export const lessonFor = (lesson: Lesson, hand: Hand): string =>
+  ({ cut: `${hand === "finger" ? "Swipe" : "Drag"} along the line`, inner: "Cut nearer to the hole", eat: "Throw it through the pearls", free: "Wait for gold, then cut" })[lesson];
+
+/** What the next hole asks for. */
+export const ARRIVALS: Readonly<Record<Change, string>> = { hungrier: "Cut sooner here", around: "Follow it the other way", fewer: "Take every pearl", faster: "Be quicker here" };
+
 /** What a run was, as far as it tells what to do better. */
-export interface Run {
+export interface Ended {
   readonly cuts: number;
   readonly why: NonNullable<Extract<GameEvent, { kind: "run" }>["why"]>;
+  readonly isBest: boolean;
+  readonly nearest: Nearest | null;
+  readonly flavour: string;
 }
 
-const NEXT = {
-  late: "Cut before the tip touches the hole",
-  small: "Eat golden pearls before you cut again",
-  far: "Cut off less when you are close to the hole",
-} as const;
+const NAMES: Readonly<Record<string, string>> = { dragon: "dragon fruit", marble: "berry swirl", mint: "mint chip", duo: "lime twist" };
+/** The name of a jelly as one says it. */
+export const nameOf = (flavour: string): string => NAMES[flavour] ?? flavour;
+export const inLaps = (many: number): string => `${many} ${many === 1 ? "lap" : "laps"}`;
 
-/** For somebody new, and for who has cut off the far side, which would have flown away. */
-export const howTo = (hand: Hand): string => `${hand === "finger" ? "Swipe off" : "Press and drag to cut off"} the side next to the hole`;
+/** What was nearest at the end of a run, or null when there is nothing to compare it with. */
+export function nearTo({ isBest, nearest, flavour }: Ended): string | null {
+  if (isBest) return "Your best run yet";
+  if (!nearest) return null;
+  const { what, got, goal } = nearest, off = Math.abs(goal - got);
+  return {
+    laps: `${inLaps(off)} short of a new best`, jelly: `${inLaps(off)} short of your best ${nameOf(flavour)}`, throw: `${Math.max(0.1, off).toFixed(1)} m short of your highest throw`,
+    late: `${Math.max(0.01, off).toFixed(2)} s off your latest cut`, escape: `${Math.max(0.1, off).toFixed(1)} m short of an escape`, size: "One bite too small to escape",
+  }[what];
+}
 
-/** After a run: what to do in the next one, and how that begins. */
-export const after = ({ cuts, why }: Run, hand: Hand): string => `${cuts === 0 ? howTo(hand) : NEXT[why]}. ${hand === "finger" ? "Tap" : "Click"} to go again`;
+const BETTER = { late: "cut sooner", small: "eat before you cut", far: "cut off less" } as const;
+/** What to do in the next run, and how that begins. */
+export function toDo({ cuts, why, nearest }: Ended, hand: Hand): string {
+  if (cuts === 0) return `${tap(hand)}, then ${lessonFor("cut", hand).toLowerCase()}`;
+  // The gold shows where a cut gets away.
+  return `${tap(hand)}, and ${nearest?.what === "escape" || nearest?.what === "size" ? "cut in the gold" : BETTER[why]}`;
+}

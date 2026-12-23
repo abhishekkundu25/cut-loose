@@ -1,72 +1,105 @@
-/** What stands on the page besides the picture: the laps, the best of them, and at most one text. It only listens. */
-import type { GameEvent, Spot } from "../contract.ts";
-import { after, howTo, type Hand } from "./words.ts";
+/** What stands on the page besides the picture. It only listens, and tells what was pressed. */
+import type { GameEvent, Memory, Spot, Wish } from "../contract.ts";
+import { add, addButton } from "./dom.ts";
+import type { Phase } from "./flow.ts";
+import { Hud } from "./hud.ts";
+import { Shelf } from "./shelf.ts";
+import { ARRIVALS, lessonFor, nearTo, toDo, toPlay, type Hand, type Lesson } from "./words.ts";
 import "./page.css";
 
-export interface Page {
-  hear(events: readonly GameEvent[]): void;
-  /** How large the hole is in the picture: `half` of that and the rim, in metres. Call it in every frame. */
-  look(half: Spot, rim: number): void;
-  /** The colour of the jelly for CSS. */
-  paint(color: string): void;
+export interface PageHooks {
+  /** A run was chosen that is not just any: with one of the jellies, or that of the day. */
+  play(wish: Wish): void;
+  /** The pause, or the settings. */
+  menu(): void;
 }
 
-/** `hand` tells how somebody cuts here, and `isNew` whether to tell them how. */
-export function createPage(root: HTMLElement, hand: () => Hand, isNew: () => boolean): Page {
-  const add = (name: string, tag: string): HTMLElement => {
-    const element = document.createElement(tag);
-    element.className = name;
-    root.append(element);
-    return element;
-  };
-  const line = add("line", "i"), laps = add("laps", "output"), number = laps.appendChild(document.createElement("span")), best = add("best", "p"), says = add("says", "p");
-  says.setAttribute("role", "status");
+/** Milliseconds for which one reads what a new hole asks for. */
+const READS = 3600;
+/** Somebody who has not played as often as this has enough to learn without a run of the day. */
+const SEASONED = 3;
+/** The day by the clock of the player, as "2026-12-24". */
+const today = (): string => new Date().toLocaleDateString("sv");
 
-  /** Null takes the text away, but leaves it there while it fades. */
-  const say = (text: string | null): void => {
-    says.classList.toggle("shown", text !== null);
-    if (text !== null && says.textContent !== text) says.textContent = text;
-  };
-  const show = (many: number, isRecord = false): void => {
-    best.innerHTML = many > 0 ? `${isRecord ? "New best" : "Best"} <b>${many}</b>` : "";
-    best.classList.toggle("gold", isRecord);
-  };
+const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="gear" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="gear" cx="15" cy="7" r="2"/><circle class="gear" cx="9" cy="17" r="2"/><path class="bars" d="M9 6v12M15 6v12"/></svg>';
+const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M5.6 18.4l1.7-1.7M16.7 7.3l1.7-1.7"/></svg>';
 
-  /** Laps of this run at the holes before. The world counts anew at each. */
-  let fitted = 0, cuts = 0, before = 0;
-  return {
-    look(half, rim) {
-      const wide = (innerWidth * rim) / (2 * half.x);
-      if (wide !== fitted) root.style.setProperty("--rim", `${wide}px`);
-      fitted = wide;
-    },
-    paint: (color) => root.style.setProperty("--jelly", color),
-    hear(events) {
-      for (const event of events) {
-        if (event.kind === "run") {
-          if (event.phase === "over") say(after({ cuts, why: event.why ?? "late" }, hand()));
-          else if (event.phase === "ready") {
-            say(isNew() ? howTo(hand()) : null);
-            number.textContent = "";
-            show(event.best);
-            cuts = before = 0;
-          }
-        } else if (event.kind === "cut") {
-          cuts++;
-          say(null);
-        } else if (event.kind === "escaped" || event.kind === "arrived") {
-          // Nothing stands before the way to the next hole.
-          root.classList.toggle("away", event.kind === "escaped");
-          before = event.laps;
-        } else if (event.kind === "past" && event.outer) say(howTo(hand()));
-        else if (event.kind === "record" && event.what === "laps") show(event.value, true);
-        else if (event.kind === "launched") line.style.transform = `rotate(${Math.atan2(event.at.x, event.at.y)}rad)`;
-        else if (event.kind === "lap") {
-          number.textContent = String(before + event.laps);
-          number.animate({ transform: ["scale(1.9)", "scale(1)"] }, { duration: 320, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" });
-          line.animate({ opacity: [1, 0.3] }, { duration: 700, easing: "ease-out" });
+export class Page {
+  private readonly hud: Hud;
+  private readonly says: HTMLElement;
+  private readonly near: HTMLElement;
+  private readonly next: HTMLElement;
+  private readonly shelf: Shelf;
+  private readonly day: HTMLButtonElement;
+  private readonly menu: HTMLButtonElement;
+  private cuts = 0;
+  /** Until when the text of a new hole stays. */
+  private until = 0;
+  private text = "";
+
+  constructor(private readonly root: HTMLElement, private readonly hand: () => Hand, hooks: PageHooks) {
+    this.hud = new Hud(root);
+    this.says = add(root, "says", "p");
+    this.says.setAttribute("role", "status");
+    this.near = add(this.says, "near", "span");
+    this.next = add(this.says, "next", "span");
+    this.shelf = new Shelf(root, (flavour) => hooks.play({ flavour }));
+    this.day = addButton(root, "day", `${SUN}<span></span>`, () => hooks.play({ day: today() }));
+    this.day.hidden = true;
+    this.menu = addButton(root, "menu", GEAR, hooks.menu);
+  }
+
+  /** Where the game is. The style shows what belongs to that. */
+  show(phase: Phase, memory: Memory | undefined, flavour: string | null = null): void {
+    this.root.dataset.phase = phase;
+    this.menu.setAttribute("aria-label", phase === "flying" || phase === "escaped" ? "Pause" : "Open the settings");
+    if (phase === "title") this.say(null, toPlay(this.hand()));
+    if (!memory || (phase !== "title" && phase !== "over")) return;
+    this.shelf.fill(memory, flavour);
+    const { day, runs } = memory, laps = day?.day === today() ? day.laps : null;
+    this.day.hidden = runs < SEASONED;
+    this.day.classList.toggle("fresh", laps === null);
+    this.day.querySelector("span")!.innerHTML = `Play today's run${laps === null ? "" : ` <b>${laps}</b>`}`;
+  }
+
+  look(half: Spot, rim: number): void {
+    this.hud.look(half, rim);
+  }
+
+  /** The colour of the jelly for CSS. */
+  paint(color: string): void {
+    this.root.style.setProperty("--jelly", color);
+  }
+
+  /** `lesson` is what somebody has to learn right now, if anything. */
+  hear(events: readonly GameEvent[], lesson: Lesson | null): void {
+    this.hud.hear(events);
+    const now = performance.now();
+    for (const event of events) {
+      if (event.kind === "cut") this.cuts++;
+      else if (event.kind === "arrived") {
+        this.say(null, ARRIVALS[event.change]);
+        this.until = now + READS;
+      } else if (event.kind === "run") {
+        this.until = 0;
+        if (event.phase === "ready") this.cuts = 0;
+        else if (event.phase === "over") {
+          const ended = { cuts: this.cuts, why: event.why ?? "late", isBest: this.root.classList.contains("record"), nearest: event.nearest ?? null, flavour: event.flavour ?? "" };
+          this.say(nearTo(ended), toDo(ended, this.hand()));
         }
       }
-    },
-  };
+    }
+    if (this.root.dataset.phase === "flying" && now > this.until) this.say(null, lesson && lessonFor(lesson, this.hand()));
+  }
+
+  /** At most two short lines. Null takes them away, but leaves them there while they fade. */
+  private say(near: string | null, next: string | null): void {
+    const text = `${near ?? ""}\n${next ?? ""}`;
+    if (text === this.text) return;
+    this.text = text;
+    this.says.classList.toggle("shown", next !== null);
+    if (next === null) return;
+    this.near.textContent = near;
+    this.next.textContent = next;
+  }
 }
