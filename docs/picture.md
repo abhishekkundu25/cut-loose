@@ -1,0 +1,57 @@
+# The picture and the page
+
+`src/render` draws jelly before deep space with a black hole, `src/picture` turns what happens into light, `src/page` has the texts and the fingers, and `src/main.ts` joins them with world and rules. All of them only listen to the contract.
+
+```ts
+const { world, stage, started } = openWorld(canvas);        // src/world, makes the stage of src/render/stage.ts
+const picture = createPicture(stage, world);                // src/picture, a Listener of the contract
+world.stroke(phase, at), picture.stroke(phase, at);         // the finger, at once
+// In every frame:
+const happened = world.step(real * picture.pace), { commands, events } = rules.step(real, happened, world.flight);
+for (const command of commands) world.do(command);
+picture.hear([...happened, ...events], real);               // also with an empty list, since it goes on by `real`
+stage.render(real, gap);
+```
+
+`?flat` plays the world without jelly in the same picture (`src/picture/flat.ts`): each of its lumps is shown as a pebble around its points. With `?driven` the page has no clock of its own, and a script calls `advance(seconds)`.
+
+## What one sees is what counts
+- **The view stands still.** Whatever flies is in the plane of the blade, and nothing moves that plane: no shake, no zoom. Only the sky behind the hole goes by, by 5 pixels in a second, which shows how the hole bends it.
+- **One flight fits every screen.** The nearest edge of the picture is always a quarter of the distance of the eye away from the hole (`REACH` in `stage.ts`), 4.5 m with an eye at 18 m, on an upright phone as on a wide screen.
+- **The rim is where it is drawn.** The last pass (`develop.frag.glsl`) has every pixel of the screen, whatever size the picture before it had. It lays the hole over everything, so what has gone in is gone. Measured in the finished picture in 360 directions, the edge of the black is between 0.8 pixels inside and 0.5 outside of `hole.rim`, on both screens and at all steps of detail.
+- **The finger is in the picture of the frame in which it moved**, and so is the straight cut that is going to be made (`world.aim`): bright where the blade has been, dotted to where it will come out and a little beyond, so that it shows on both sides of a thumb.
+
+## The hole bends the sky
+`sky.glsl` works out for every pixel where the light in it comes from. At distance r from the hole one sees what lies at `r - bend² / r`, so inside of the ring with radius `bend` everything is on its other side and upside down, and a star right behind the hole becomes that ring. Stars are points of about a pixel, but their light may grow to bows, and a river of dust behind them shows the same on a large scale. A cut sends a wave through space that moves the stars for a moment.
+
+## The jelly
+Its faces are drawn first (the nearest, and the one by which a line of sight leaves it again), then a ray is bent into it, finds the back face and goes out into the sky and a room of lights that nobody sees. The colours are those of `flavours.ts`. The rim is a lamp, too: it shines on the side that is turned to it, and close to it the tip of the jelly gets red and then gold, by which one reads how near the end is. A few bubbles turn and stretch with the jelly. A piece that is added with `isLost` loses its light in 0.45 seconds.
+
+## Moments
+Everything that answers to an event is in `src/picture/index.ts`, and its numbers are in `feel.ts`.
+
+- **A cut**: the line flashes, sparks leave it on both sides, the fresh faces glow, a wave goes through the stars, and the world stands nearly still for three frames (`pace`), then the jelly springs apart by itself. In the same moment dots run ahead to the top of the throw. That way is worked out from place and speed of the jelly alone (`way.ts`), and a test compares it with a point that flies. It leaves out the drain, so at the top the last dot comes a little nearer while the jelly flies.
+- **The tail** goes dark and falls. When the hole has it, the rim flares up, more the larger the tail was, and a ring runs out.
+- **The flight** has a wake, which is stronger while it goes up, so that the eyes can follow it. A small ring marks the top.
+- **The end**: the jelly goes in like a noodle, the rim flares, the hole bends more for a moment, and it gets dark behind the text.
+
+## The page
+The laps stand in the black of the hole, where nothing else is ever seen and where one looks anyway. The best stands above.
+
+There are three texts (`words.ts`), and each says what to do next:
+
+| When | Text |
+|---|---|
+| Until the first good cut in this browser | Swipe across the end that points to the hole (mouse: Press and drag across ...) |
+| After a cut on the wrong side | Cut on the side of the hole, and the far end flies free |
+| After a run | Cut before the tip touches the ring. Tap to go again (mouse: Click ...) |
+
+As long as the first two show, a light runs along a line on the jelly that would be a good cut, so that nobody has to read. After the end a touch anywhere starts the next run at once. Only in the first quarter of a second it does nothing, because the hand that has just cut may still be moving.
+
+Before the page opens it makes three cuts that nobody sees, because the first ones take many times as long as any other.
+
+## Slow machines
+`DETAILS` in `stage.ts` has five steps, and all they take away is the size of the picture in which jelly and sky are drawn. Rim, blade, dots and texts always have every pixel. `src/app/governor.ts` goes down after 0.6 seconds of late frames. Phones begin at the second step.
+
+## Look at it, and measure it
+`node src/page/play.mjs` builds the page and lets a hand made of code play it, with real strokes. With `--film name` it goes frame by frame and lays pictures side by side, without it it tells what a frame costs. The options are at its top.
