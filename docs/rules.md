@@ -55,7 +55,7 @@ Hands of code that go for it on real jelly, 40 runs each:
 | **0.4** | 0.40, 0.48, 0.80 s |
 | 0.35 | 0.50, 0.55, 0.90 s |
 
-With 0.5 an average mouse got away in 25 of 100 runs and a good one in 53, but only because hands of code know beforehand when the gold will come. People are worse than hands that know everything, so they will get away less often than the table says.
+With 0.5 an average mouse got away in 25 of 100 runs and a good one in 53, but only because hands of code know beforehand when the gold will come. How often people will is not known. They have to see the gold first, but the page now shows it where the jelly will be when the finger gets there: of 115 strokes by a script along the middle of it, begun at any moment while it was there, 107 got away.
 
 What was tried on the way there:
 - **Open from the second cut on.** Four of five runs of an average mouse led out, and laps and holes were two different goals. Ten laps first gives a run a shape: hold on, then dare it.
