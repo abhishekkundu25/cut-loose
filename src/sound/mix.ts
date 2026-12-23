@@ -24,6 +24,7 @@ export interface Tide {
   pitch: number;
   beat: number;
   pull: number;
+  fifth: number;
   pan: number;
   music: number;
 }
@@ -112,6 +113,7 @@ export class Mixer implements Output {
   private readonly throat;
   private readonly wire;
   private readonly echo;
+  private readonly fifth;
   private readonly master: AudioParam;
   private readonly gate: AudioParam;
   private readonly previewBus: GainNode;
@@ -172,6 +174,7 @@ export class Mixer implements Output {
     this.throat = repeat("throat");
     this.wire = repeat("wire");
     this.echo = repeat("wire");
+    this.fifth = repeat("wire");
   }
 
   levels({ music, effects, muted }: Levels, time: number) {
@@ -318,6 +321,8 @@ export class Mixer implements Output {
     this.throat.gain.setTargetAtTime(tide.throat, time, 0.035);
     this.wire.speed.setTargetAtTime(tide.pitch, time, 0.023);
     this.echo.speed.setTargetAtTime(tide.pitch + tide.beat / 144, time, 0.023);
+    this.fifth.speed.setTargetAtTime(1.5 * tide.pitch, time, 0.023);
+    this.fifth.gain.setTargetAtTime(tide.fifth, time, 0.012);
     this.wire.gain.setTargetAtTime(tide.pull, time, 0.012);
     this.echo.gain.setTargetAtTime(tide.pull * 0.59, time, 0.012);
     this.wire.pan.setTargetAtTime(tide.pan, time, 0.032);
@@ -330,7 +335,7 @@ export class Mixer implements Output {
     this.voices.length = 0;
     this.blade(time, 0, 0);
     time += this.offset;
-    for (const loop of [this.hole, this.throat, this.wire, this.echo]) ease(loop.gain, 0, time, 0.004);
+    for (const loop of [this.hole, this.throat, this.wire, this.echo, this.fifth]) ease(loop.gain, 0, time, 0.004);
     // Shut the return, so neither an old echo nor the final gulp can fill the silence.
     ease(this.tail, 0, time, 0.009);
     this.silent = true;

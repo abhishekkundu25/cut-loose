@@ -162,6 +162,8 @@ export class Score {
       pitch: 2 ** (2.21 * draw + 0.34 * unit((f.stretch - 2.17) / 0.57)),
       beat: 0.74 + 3.6 * near ** 2 + 12 * risk ** 3,
       pull: (0.026 + 0.226 * draw) * release * (1 - air),
+      // Small remnants can reach the rim at a lower pitch. The open fifth always arrives half a second out.
+      fifth: 0.137 * unit((0.5 - f.left) / 0.085) * release,
       pan: pan(f.at) * 0.68,
       music: (1 - 0.84 * air) * (1 - 0.52 * dare) * (0.24 + 0.76 * release),
     });

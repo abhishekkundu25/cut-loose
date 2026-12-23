@@ -97,3 +97,13 @@ it("leaves a disappearing throw in the distance and ignores what happens after t
   frame(0.2, {}, { kind: "lap", laps: 2, time: 2, at }, { kind: "swallowed", at, time: 3, mass: 1 });
   expect(cues()).toEqual(["halo"]);
 });
+
+it("the last half second has the same landmark whatever the length and mass", () => {
+  const { frame } = play();
+  expect(frame(1, { stretch: 2, left: 0.51 }).fifth).toBe(0);
+  const small = frame(2, { mass: 0.11, stretch: 1.3, left: 0.4 });
+  const large = frame(3, { mass: 1, stretch: 1.95, left: 0.4 });
+  expect(small.fifth).toBeGreaterThan(0);
+  expect(large.fifth).toBe(small.fifth);
+  expect(frame(4, { left: 0.12 }, cut).fifth).toBe(0);
+});
