@@ -29,10 +29,13 @@ export const TUNING = {
   },
   /** A jelly that is thrown beyond the edge with enough left gets away. */
   escape: {
-    /** How far out it is, in metres, what has to be left, and how large the jelly has to be before the cut, in parts of a whole one. */
+    /**
+     * How far out it is, in metres, what has to be left, and how large the jelly has to be before the cut, in parts of a whole
+     * one. With less left to give up, or an edge farther out, the way is open for less time than somebody needs to see it and cut.
+     */
     edge: 10, enough: 0.4, from: 0.95,
-    /** Real seconds from the cut until it is at the next hole, and how large it is by then at least. */
-    leaves: 3.4, heals: 1,
+    /** Real seconds from the cut until it is at the next hole, and how large it is by then at least. As large as in the beginning, so that it has to eat at each hole before it can leave it. A whole one would go on with one cut at each. */
+    leaves: 3.4, heals: 0.7,
   },
   /** What is new at each hole after the first, in this order and then from the beginning. It adds up. */
   changes: ["hungrier", "around", "fewer", "faster"] as readonly Change[],
