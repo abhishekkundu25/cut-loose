@@ -60,8 +60,8 @@ Milliseconds of script in a frame with world, rules, picture and page, played by
 
 | | Runs | Mean | 95% | Worst |
 |---|---|---|---|---|
-| 1280 x 800, double | 6 | 0.5 to 0.8 | 1.3 to 2.5 | 7.0 to 8.0, and 20.8 in one run |
-| 390 x 844, triple | 3 | 0.4 to 0.7 | 1.2 to 1.8 | 4.9 to 5.3 |
+| 1280 x 800, double | 8 | 0.5 to 0.8 | 1.2 to 2.5 | 6.8 to 8.0, and 20.8 in one run |
+| 390 x 844, triple | 4 | 0.4 to 0.7 | 1.2 to 1.8 | 4.9 to 5.5 |
 | 390 x 844, triple, processor four times slower | 2 | 1.8 and 1.9 | 5.0 and 5.4 | 21.1 |
 
 One frame came late in all of these, on the slow processor. The GPU needs 2 ms for a picture of 2560 x 1600 at its full clock, and 5 when it rests between two frames. The page is open after 0.1 seconds, or 0.33 on the slow processor, once its files are there (245 kB).

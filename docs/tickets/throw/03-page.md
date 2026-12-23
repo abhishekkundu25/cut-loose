@@ -11,4 +11,4 @@
 - [x] The view holds still, and the whole flight fits at 390x844 and 1280x800, up to a late cut of 30%. One of 40% leaves the picture for one or two seconds, and a mark at the edge shows where the jelly is
 - [x] Texts say what to do next, never only what went wrong, and there are at most three
 - [x] From swallowed to a new go in less than a second, by one touch anywhere: 0.25 s in which a hand that still cuts does nothing, then 30 to 70 ms
-- [x] Frames measured as the spec says, on a build, without screenshots while measuring. Mean 0.4 to 0.8 ms, worst 4.9 to 8.0, but one frame of 20.8 in one of nine runs. The table is in docs/picture.md
+- [x] Frames measured as the spec says, on a build, without screenshots while measuring. Mean 0.4 to 0.8 ms, worst 4.9 to 8.0, but one frame of 20.8 in one of twelve runs. The table is in docs/picture.md
