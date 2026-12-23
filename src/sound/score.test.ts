@@ -91,6 +91,16 @@ it("celebrates simultaneous records once, falls silent once and returns immediat
   expect(cues().at(-1)).toBe("horn");
 });
 
+it("keeps the snap when the cut itself leaves too little to fly", () => {
+  const { score, out, cues } = play();
+  score.hear([{ ...cut, mass: 0.12 }, { kind: "close", seconds: 0.08, at },
+    { ...start, phase: "over", why: "small" }], 2, null);
+  expect(cues()).toEqual(["snap", "end"]);
+  const [snap, swallow] = out.play.mock.calls;
+  expect(snap[1]).toEqual(2);
+  expect(swallow[1]).toBeGreaterThan(snap[1]);
+});
+
 it("leaves a disappearing throw in the distance and ignores what happens after the run", () => {
   const { frame, cues } = play();
   frame(0.1, {}, { ...start, phase: "over", why: "far" });

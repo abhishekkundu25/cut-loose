@@ -62,13 +62,14 @@ export class Score {
       return;
     }
     let record: RecordKind | undefined;
+    let lastCut: Cut | undefined;
     for (const e of events) {
       if (this.phase === "escaped" && e.kind !== "arrived" && e.kind !== "run") continue;
       if (this.phase === "over" && e.kind !== "run" && e.kind !== "launched") continue;
       switch (e.kind) {
         case "run":
           if (e.phase === "over") {
-            if (this.phase === "start") this.end(t, e.why === "far");
+            if (this.phase === "start") this.end(t, e.why === "far", lastCut);
             if (e.nearest) almost(out, t, this.root, e.nearest);
           } else {
             if (this.phase === "escaped") out.quiet(t);
@@ -113,10 +114,12 @@ export class Score {
           out.blade(t, strength(e.speed), pan(e.at));
           break;
         case "cut":
-          this.cut(t, e);
+          // If the cut leaves too little to live, its snap belongs to the end.
+          if (events.some(x => x.kind === "run" && x.phase === "over")) lastCut = e;
+          else this.cut(t, e);
           break;
         case "close":
-          close(out, t, this.root, e.seconds, pan(e.at));
+          if (!lastCut) close(out, t, this.root, e.seconds, pan(e.at));
           break;
         case "past":
           if (e.outer) {
@@ -150,7 +153,7 @@ export class Score {
           this.sweets.eat(t, this.root, e.id, pan(e.at));
           break;
         case "swallowed":
-          this.end(t);
+          this.end(t, false, lastCut);
           break;
       }
     }
@@ -168,9 +171,13 @@ export class Score {
     this.cutAt = this.topAt = this.called = -Infinity;
   }
 
-  private end(t: number, far = false) {
+  private end(t: number, far: boolean, cut?: Cut) {
     this.phase = "over";
     this.out.quiet(t);
+    if (cut) {
+      this.out.play("snap", t, 0.64, 1.17, pan(cut.at), 6);
+      t += 0.052;
+    }
     if (far) this.out.play("halo", t, 0.14, 2, 0, 5);
     else this.out.play("end", t, 0.64, 1, 0, 5);
   }
