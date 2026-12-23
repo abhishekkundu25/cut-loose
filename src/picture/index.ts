@@ -16,11 +16,14 @@ const nearer = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 export interface Picture extends Listener {
   /** Nothing drifts or shakes by itself, for those whom that makes sick. */
   still: boolean;
-  /** Whether a line on the jelly shows where to cut. That ends by itself with a good cut, and begins again after one on the wrong side. */
+  /**
+   * Whether a line on the jelly shows where to cut, and the world goes slowly so that there is time for it. That ends by itself
+   * with a good cut, and begins again after one on the wrong side.
+   */
   shows: boolean;
   /** What the jelly is made of, by which its wake is coloured. */
   flavour: string;
-  /** How fast the world may go right now: less than 1 for a moment when a cut is made. */
+  /** How fast the world may go right now: 1 but for somebody new, and for a moment when a cut is made. */
   readonly pace: number;
   /** The way of the finger, at once. Call it before the picture is drawn, and it is in that picture. */
   readonly stroke: (phase: "start" | "move" | "end", at: Spot) => void;
@@ -56,7 +59,7 @@ class Show implements Picture {
 
   get pace(): number {
     const { pace, lasts, back } = feel.HOLD, t = Math.min(1, Math.max(0, (this.since - lasts) / back));
-    return pace + (1 - pace) * t * t * (3 - 2 * t);
+    return (this.shows ? feel.SLOWLY : 1) * (pace + (1 - pace) * t * t * (3 - 2 * t));
   }
 
   readonly stroke = (phase: "start" | "move" | "end", at: Spot): void => {

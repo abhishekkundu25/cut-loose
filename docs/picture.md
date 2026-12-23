@@ -48,7 +48,7 @@ There are three pieces of advice (`words.ts`), and each says what to do next. Af
 | Cut before the tip touches the hole | After a run that ended with enough jelly left |
 | Cut off less each time | After a run that ended with less than 30% of a whole jelly |
 
-While somebody has to learn how to cut, a light runs along a line on the jelly that would be a good one, so that nobody has to read. After the end a touch anywhere starts the next run at once. Only in the first quarter of a second it does nothing, because the hand that has just cut may still be moving.
+While somebody has to learn how to cut, a light runs along a line on the jelly that would be a good one, so that nobody has to read, and the world goes at half its speed (`SLOWLY`). The first good cut sets it free. After the end a touch anywhere starts the next run at once. Only in the first quarter of a second it does nothing, because the hand that has just cut may still be moving.
 
 Before the page opens it makes three cuts that nobody sees, because the first ones take many times as long as any other.
 

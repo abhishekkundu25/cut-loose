@@ -3,6 +3,9 @@
 /** The world stands nearly still for a moment when a cut is made, so that the eyes can take it in: how fast it goes then, for how long, and how soon it is back. */
 export const HOLD = { pace: 0.08, lasts: 0.045, back: 0.10 } as const;
 
+/** How fast the world goes for somebody who has yet to learn how to cut. */
+export const SLOWLY = 0.5;
+
 /** How soon the line of the aim is there, and gone. */
 export const AIM = { comes: 40, goes: 16 } as const;
 

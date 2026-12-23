@@ -67,17 +67,19 @@ describe("the picture", () => {
     expect(overlay.aimed).toBeLessThan(0.02);
   });
 
-  it("shows somebody new where to cut, until that is done, and again after a cut on the wrong side", () => {
+  it("shows somebody new where to cut, with time enough for it, until that is done, and again after a cut on the wrong side", () => {
     const { picture, overlay, go } = open(), shown = () => overlay.aimed > 0.5;
     picture.shows = true;
     go(0.2);
     expect(shown()).toBe(true);
+    expect(picture.pace).toBeLessThan(0.7);
     // Across the jelly, between its tip and its middle.
     const [from, to] = lineOf(overlay);
     expect((from.x + to.x) / 2).toBeGreaterThan(FLIGHT.tip.x);
     expect((from.x + to.x) / 2).toBeLessThan(FLIGHT.at.x);
     go(0.5, [CUT]);
     expect(shown()).toBe(false);
+    expect(picture.pace).toBe(1);
     go(0.5, [{ kind: "past", time: 3, stroke: 2, at: { x: 2.4, y: 0 }, outer: false }]);
     expect(shown()).toBe(false);
     go(0.5, [{ kind: "past", time: 3, stroke: 2, at: { x: 2.4, y: 0 }, outer: true }]);
