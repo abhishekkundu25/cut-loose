@@ -107,7 +107,7 @@ describe("the escape", () => {
   it("is told beforehand: never for a small jelly, a little for a large one, and wholly while a cut can do it", () => {
     const { rules } = begin();
     expect(told(rules, flying(2, { mass: 0.6, gap: 0.05, stretch: 2, free: 0.3 })).near).toBe(0);
-    const far = told(rules, flying(2.6, { mass: 1 })).near, soon = told(rules, flying(2, { ...large, free: 0.58 })).near;
+    const far = told(rules, flying(2.6, { mass: 1 })).near, soon = told(rules, flying(2, { ...large, free: 1 - enough + 0.05 })).near;
     expect(far).toBeGreaterThan(0);
     expect(soon).toBeGreaterThan(far);
     expect(soon).toBeLessThan(1);
@@ -161,6 +161,9 @@ describe("the escape", () => {
     expect(sweets[3]).toBeLessThan(sweets[2]!);
     expect(paces[4]).toBeGreaterThan(paces[3]!);
     for (const list of [drains, paces]) expect([...list].sort((a, b) => a - b)).toEqual(list);
+    // It turns over where that is what is new, and nowhere else.
+    const ways = seen.map((list) => commands(list, "launch")[0]!.clockwise);
+    expect(ways.slice(1).map((way, i) => way !== ways[i])).toEqual(changes.map((change) => change === "around"));
   });
 });
 

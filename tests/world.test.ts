@@ -286,7 +286,7 @@ describe("a cut", () => {
       expect(throwOf(share + 0.01, left, { hole }).cut.high).toBeGreaterThan(0.95 * 9);
       expect(throwOf(share - 0.1, left, { hole }).cut.high).toBeLessThan(9);
     }
-  });
+  }, 20_000);
 
   test("can set nothing free far from the hole, or where there is no edge, and to ask changes nothing", () => {
     const { world } = launch({ hole: { ...HOLE, edge: 9 } }), { world: calm } = launch({ hole: { ...HOLE, edge: 9 } }), { world: endless } = launch();

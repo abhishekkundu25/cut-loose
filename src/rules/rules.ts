@@ -1,4 +1,4 @@
-import type { Command, Flight, GameEvent, Hole, Memory, Rules, Spot, Wish } from "../contract.ts";
+import type { Change, Command, Flight, GameEvent, Hole, Memory, Rules, Spot, Wish } from "../contract.ts";
 import { CAUGHT } from "../world/feel.ts";
 import { createMemory, NOTHING, type Keep, type Tally } from "./memory.ts";
 import { nearestOf, type Try } from "./nearest.ts";
@@ -48,9 +48,9 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   let kept = 0, wait = 0;
 
   function placeOf(number: number, clockwise: boolean): Place {
-    const { changes } = tuning, times = (what: (typeof changes)[number]) => Array.from({ length: number - 1 }, (_, i) => changes[i % changes.length]).filter((one) => one === what).length;
+    const { changes } = tuning, times = (what: Change) => Array.from({ length: number - 1 }, (_, i) => changes[i % changes.length]).filter((one) => one === what).length;
     return {
-      number, clockwise: times("around") % 2 === 1 ? !clockwise : clockwise, many: Math.max(1, tuning.sweets.many - times("fewer")), pace: tuning.pace * tuning.faster ** times("faster"),
+      number, clockwise, many: Math.max(1, tuning.sweets.many - times("fewer")), pace: tuning.pace * tuning.faster ** times("faster"),
       hole: { ...tuning.hole, drain: tuning.hole.drain * tuning.hungrier ** times("hungrier"), edge },
     };
   }
@@ -117,11 +117,11 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
 
   /** The next hole takes it in, with its laps and its jelly. */
   function arrive(): void {
-    const { changes } = tuning, number = place.number + 1;
-    place = placeOf(number, dice.chance(0.5));
+    const { changes, distance, escape: { heals } } = tuning, number = place.number + 1, change = changes[(number - 2) % changes.length]!;
+    place = placeOf(number, change === "around" ? !place.clockwise : place.clockwise);
     base = tally.laps;
-    come(dice.between(tuning.distance.from, tuning.distance.to), Math.max(kept, tuning.escape.heals));
-    events.push({ kind: "arrived", number, change: changes[(number - 2) % changes.length]!, hunger: 1 - 0.8 ** (number - 1), laps: base });
+    come(dice.between(distance.from, distance.to), Math.max(kept, heals));
+    events.push({ kind: "arrived", number, change, hunger: 1 - 0.8 ** (number - 1), laps: base });
   }
 
   /** Tells how near it is to getting away. Only a whole jelly can, and only near the hole, so only then the world is asked. */

@@ -11,7 +11,7 @@ export const TUNING = {
    * Where a jelly comes into its first orbit. It differs from run to run, so that nobody learns it by heart. In the very first
    * run it is nearer to the hole, since the page runs at half speed there.
    */
-  distance: { first: LAUNCH - 0.15, from: LAUNCH - 0.05, to: LAUNCH + 0.15 },
+  distance: { first: LAUNCH - 0.35, from: LAUNCH - 0.15, to: LAUNCH + 0.05 },
   /** What gives a jelly back what it was cut off. They circle far out until somebody eats them, so that one sees what a daring throw reaches and a small one does not. */
   sweets: {
     /** So many are within reach, and never more than so many in sight, or they would hide the way of a throw. */
@@ -30,7 +30,7 @@ export const TUNING = {
   /** A jelly that is thrown beyond the edge with enough left gets away. */
   escape: {
     /** How far out it is, in metres, what has to be left, and how large the jelly has to be before the cut, in parts of a whole one. */
-    edge: 9, enough: 0.5, from: 0.95,
+    edge: 10, enough: 0.4, from: 0.95,
     /** Real seconds from the cut until it is at the next hole, and how large it is by then at least. */
     leaves: 3.4, heals: 1,
   },
