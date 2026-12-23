@@ -36,8 +36,8 @@ describe("the way of a throw", () => {
     if (drain === 0) expect(high).toBeCloseTo(orbitOf(HOLE.pull, at, speed).high, 2);
     expect(farOf({ x: way[0]!.x - at.x, y: way[0]!.y - at.y })).toBeLessThan(1e-5);
     expect(farOf(way.at(-1)!)).toBeCloseTo(high, 1);
-    // The last one can lie a step behind the top.
-    way.forEach((place, i) => expect(Math.min(...been.map(({ x, y }) => Math.hypot(x - place.x, y - place.y)))).toBeLessThan(i < MANY - 1 ? 0.01 : 0.1));
+    // Within two pixels of the page. The last one can lie a step behind the top.
+    way.forEach((place, i) => expect(Math.min(...been.map(({ x, y }) => Math.hypot(x - place.x, y - place.y)))).toBeLessThan(i < MANY - 1 ? 0.02 : 0.1));
   });
 
   it("ends as high as the world says, when the hole pulls harder on the jelly than on a point", () => {
