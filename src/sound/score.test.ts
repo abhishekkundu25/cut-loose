@@ -122,6 +122,53 @@ const escape = { kind: "escape", near: 1, least: 0.48, most: 0.55 } as const;
 const escaped = { kind: "escaped", at, mass: 0.5, holes: 1, laps: 3, flavour: "mint", isHome: true } as const;
 const arrived = { kind: "arrived", number: 2, hunger: 0.2, change: "hungrier", laps: 3 } as const;
 
+it("lights one mark per lap in either event order and closes the ring once", () => {
+  const { score, out, cues } = play();
+  const approach = { ...escape, near: 0 };
+  for (let laps = 1; laps <= 10; laps++) {
+    const howFar = { ...approach, comes: laps / 10 };
+    const lap = { kind: "lap", laps, at, time: laps } as const;
+    score.hear([{ ...howFar, comes: (laps - 0.01) / 10 }], laps - 0.01, null);
+    expect(cues().filter(n => n === "tine")).toHaveLength(laps - 1);
+    score.hear(laps % 2 ? [lap, howFar] : [howFar, lap], laps, null);
+    score.hear([howFar], laps + 0.01, null);
+    if (laps === 10) score.hear([lap, howFar], laps + 0.02, null);
+    expect(cues().filter(n => n === "tine")).toHaveLength(laps);
+    expect(cues().includes("rush")).toBe(laps === 10);
+  }
+  const marks = out.play.mock.calls.filter(([name]) => name === "tine");
+  for (let i = 0; i < 5; i++) {
+    expect(marks[i][3]).toBe(marks[i + 5][3]);
+    expect(marks[i][2]).toBeLessThan(marks[i + 5][2]);
+    expect(marks[i][4]).toBeGreaterThan(0);
+    expect(marks[i + 5][4]).toBeLessThan(0);
+  }
+  expect(cues().filter(n => n === "pulse")).toHaveLength(1);
+  expect(cues()).not.toContain("sunrise");
+  out.play.mockClear();
+  score.hear([{ ...approach, comes: 1 }, { kind: "lap", laps: 11, at, time: 11 }], 11, null);
+  expect(cues()).toEqual(["tine"]);
+  score.hear([{ ...escape, comes: 1 }], 11.1, null);
+  expect(cues()).toEqual(["tine", "tine"]);
+});
+
+it("does not catch up missed marks and resets the ring at each hole and new run", () => {
+  const { score, out, cues } = play();
+  const progress = { ...escape, near: 0, comes: 0.92 };
+  score.hear([progress], 1, null);
+  expect(cues()).toEqual(["tine"]);
+  score.hear([{ ...progress, comes: 1 }], 2, null);
+  expect(cues()).toContain("rush");
+  score.hear([escaped], 3, null);
+  score.hear([arrived], 6.4, null);
+  out.play.mockClear();
+  score.hear([{ ...progress, comes: 0.1 }], 7, null);
+  expect(cues()).toEqual(["tine"]);
+  score.hear([start, { ...progress, comes: 0.1 }], 8, null);
+  expect(cues()).toEqual(["tine", "tine"]);
+  expect(out.play.mock.calls[0][3]).toBeLessThan(out.play.mock.calls[1][3]);
+});
+
 it("lets the far hole swell, calls once when a cut can escape and falls back with a missed chance", () => {
   const { frame, cues } = play();
   const far = frame(0.1, {}, { ...escape, near: 0.23 });

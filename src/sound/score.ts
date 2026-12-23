@@ -1,4 +1,5 @@
 import type { Flight, GameEvent, Spot } from "../contract";
+import { TUNING } from "../rules/tuning.ts";
 import { type Output, unit } from "./mix";
 import { random } from "./random";
 import { crossing, ground, leave } from "./passage";
@@ -18,6 +19,11 @@ const phrases = [
   [0.875, 1.5, 2.25, 0, 2, 1.5, 0, 1.125],
 ];
 
+const tineRate = (n: number, step: number) => n / (step % 2 ? 2 : 1);
+// The opening horn stands alone. Sync the five answering strikes to each half of the ring.
+const reply = phrases[0].map(tineRate).slice(1).filter(Boolean);
+const marks = TUNING.escape.laps;
+
 export class Score {
   private readonly rand;
   private readonly sweets;
@@ -31,6 +37,7 @@ export class Score {
   private root = 1;
   private hunger = 0;
   private near = 0;
+  private lit = 0;
   private called = -Infinity;
   private leftAt = -Infinity;
   private cutAt = -Infinity;
@@ -63,6 +70,8 @@ export class Score {
     }
     let record: RecordKind | undefined;
     let lastCut: Cut | undefined;
+    let lap: Extract<GameEvent, { kind: "lap" }> | undefined;
+    let done = 0;
     for (const e of events) {
       if (this.phase === "escaped" && e.kind !== "arrived" && e.kind !== "run") continue;
       if (this.phase === "over" && e.kind !== "run" && e.kind !== "launched") continue;
@@ -80,6 +89,7 @@ export class Score {
           }
           break;
         case "escape":
+          if (e.comes !== undefined) done = Math.floor(e.comes * marks);
           if (e.near >= 1 && this.near < 1 && t - this.called > 0.65) {
             this.called = t;
             out.play("tine", t, 0.155, 2.25 * this.root, 0.64, 4, "throw");
@@ -137,7 +147,7 @@ export class Score {
           out.play("halo", t, 0.095 - 0.061 * this.high, this.root * overtone(this.high), -0.91, 2);
           break;
         case "lap":
-          out.play("tine", t, 0.21, this.root * [1.5, 0.75, 1, 1.125][e.laps % 4], pan(e.at), 3);
+          lap = e;
           break;
         case "score":
           if (e.gain > 0) out.play("bead", t, 0.13, e.word ? 2.25 : 1.5, pan(e.at), 2);
@@ -158,6 +168,11 @@ export class Score {
       }
     }
     if (this.phase !== "start") return;
+    // The world reports a lap in the same frame as the rules light its mark.
+    if (done > this.lit) this.light(t, done);
+    else if (lap && (!done || lap.laps > marks)) {
+      out.play("tine", t, 0.21, this.root * [1.5, 0.75, 1, 1.125][lap.laps % 4], pan(lap.at), 3);
+    }
     if (record) celebrate(out, t, this.root, record);
     if (flight) this.follow(t, flight);
   }
@@ -166,9 +181,21 @@ export class Score {
     this.sweets.clear();
     this.root = ground(number);
     this.hunger = hunger;
-    this.near = this.step = this.heat = this.dare = this.high = 0;
+    this.lit = this.near = this.step = this.heat = this.dare = this.high = 0;
     this.next = this.pulse = t;
     this.cutAt = this.topAt = this.called = -Infinity;
+  }
+
+  private light(t: number, done: number) {
+    this.lit = done;
+    const side = 0.64 * Math.sin(2 * Math.PI * (done - 0.5) / marks);
+    const note = reply[(done - 1) % reply.length];
+    this.out.play("tine", t, 0.17 + 0.12 * done / marks, this.root * note, side, 3);
+    if (done < marks) return;
+    // The wave spreads from the last mark. Leave the cut window and the escape their own cues.
+    this.out.play("pulse", t, 0.39, this.root, 0, 4);
+    this.out.play("rush", t, 0.195, 1.64, -0.88, 3);
+    this.out.play("rush", t + 0.055, 0.17, 1.64, 0.88, 3);
   }
 
   private end(t: number, far: boolean, cut?: Cut) {
@@ -230,7 +257,7 @@ export class Score {
       const side = this.step % 2 ? 0.65 : -0.56;
       if (n) {
         if (this.step % 2 === 0) out.play("horn", t, 0.222, root * n / (n > 2 ? 2 : 1), side, 1, "music");
-        if (this.step || heat > 0.5) out.play("tine", t, 0.132, root * n / (this.step % 2 ? 2 : 1), -side, 1, "music");
+        if (this.step || heat > 0.5) out.play("tine", t, 0.132, root * tineRate(n, this.step), -side, 1, "music");
       }
       this.next = t + (0.96 - 0.27 * heat - 0.16 * dare) * (this.step % 2 ? 0.8 : 1.2);
       this.step = (this.step + 1) % this.phrase.length;
