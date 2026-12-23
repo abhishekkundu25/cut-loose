@@ -1,28 +1,41 @@
-/** Joins world, rules, picture and page. */
+/** Joins world, rules, picture, page and sound. */
 import type { GameEvent, Spot } from "./contract.ts";
 import { Fingers } from "./page/fingers.ts";
 import { createPage } from "./page/index.ts";
+import { addMute } from "./page/mute.ts";
 import { keepStill } from "./page/phone.ts";
 import type { Hand } from "./page/words.ts";
 import { createPicture } from "./picture/index.ts";
 import { FLAVOURS } from "./render/index.ts";
 import { createRules } from "./rules/rules.ts";
+import { createSound } from "./sound/index.ts";
 import { openWorld } from "./world/index.ts";
 
 const RECORDS = "cut-loose.records";
 /** Remembers that somebody has made a good cut here, and need not be told how. */
 const KNOWS = "cut-loose.knows";
+/** Remembers that somebody wants it quiet. */
+const MUTED = "cut-loose.muted";
 /** A frame that took longer than this makes the game slower. */
 const LONGEST = 1 / 30;
 /** Seconds after the end of a run in which a touch does nothing, because the hand that has just cut may still be moving. */
 const DEAF = 0.25;
 
-const canvas = document.querySelector<HTMLCanvasElement>("#scene")!, asked = new URLSearchParams(location.search);
+const canvas = document.querySelector<HTMLCanvasElement>("#scene")!, ui = document.querySelector<HTMLElement>("#ui")!, asked = new URLSearchParams(location.search);
+// Before the world, since its instruments take a while, and opening a device during the first swipe would hold that up.
+const sound = createSound(), wasMuted = stored(() => localStorage.getItem(MUTED)) === "yes";
+sound.setMuted(wasMuted);
+addMute(ui, wasMuted, (isMuted) => {
+  sound.setMuted(isMuted);
+  stored(() => localStorage.setItem(MUTED, isMuted ? "yes" : "no"));
+  // One hears at once that it is on again.
+  if (!isMuted) sound.button();
+});
 // With ?flat it is the world without jelly, which is quick and always the same.
 const { world, stage, started } = asked.has("flat") ? (await import("./picture/flat.ts")).openFlat(canvas) : openWorld(canvas);
 const picture = createPicture(stage, world), rules = createRules({ read: () => stored(() => localStorage.getItem(RECORDS)), write: (text) => stored(() => localStorage.setItem(RECORDS, text)) });
 let hand: Hand = matchMedia("(pointer: coarse)").matches ? "finger" : "mouse";
-const page = createPage(document.querySelector<HTMLElement>("#ui")!, () => hand, () => picture.shows);
+const page = createPage(ui, () => hand, () => picture.shows);
 picture.shows = !stored(() => localStorage.getItem(KNOWS));
 picture.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -57,6 +70,8 @@ function advance(real: number, gap = real): void {
     if (event.kind === "run" && event.phase === "over") over = 0;
     else if (event.kind === "cut" && picture.shows) stored(() => localStorage.setItem(KNOWS, "yes"));
   }
+  sound.follow(world.flight, real);
+  sound.hear(events, real);
   picture.hear(events, real);
   page.hear(events);
   page.look(world.half, world.hole.rim, world.flight?.at ?? null);
@@ -92,9 +107,13 @@ canvas.addEventListener("pointerup", (event) => fingers.up(event));
 canvas.addEventListener("pointercancel", ({ pointerId }) => fingers.forget(pointerId));
 // Whatever is lifted while the page is away is never told.
 for (const type of ["blur", "pagehide"]) addEventListener(type, () => fingers.forgetAll());
-addEventListener("keydown", ({ key, repeat }) => {
-  if (!repeat && (key === " " || key === "Enter") && over > DEAF) begin();
+addEventListener("keydown", ({ key, repeat, target }) => {
+  // A button that has the focus is pressed by itself.
+  if (!repeat && (key === " " || key === "Enter") && over > DEAF && !(target instanceof HTMLButtonElement)) begin();
 });
+// No browser plays anything before the first of these, and some stop again.
+for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => sound.unlock(), { capture: true });
+document.addEventListener("visibilitychange", () => (document.hidden ? sound.pause() : sound.resume()));
 keepStill(canvas);
 
 let last = 0;

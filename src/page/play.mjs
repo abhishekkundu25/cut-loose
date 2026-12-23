@@ -86,6 +86,8 @@ try {
   page.on("console", (message) => ["error", "warning"].includes(message.type()) && console.log(message.text().slice(0, 1500)));
   await page.goto(`http://localhost:${port}/?driven${args.includes("--flat") ? "&flat" : ""}`);
   await page.waitForFunction(() => window.advance, null, { timeout: 60000 });
+  // One real press, since a browser does not let a hand made of code turn the sound on. That sound ends in nothing, but it costs as much.
+  await page.keyboard.press("a");
   await page.evaluate(play, plan);
   if (film) {
     const shots = [];
