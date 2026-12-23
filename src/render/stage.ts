@@ -32,6 +32,8 @@ export interface Mood {
   /** How bright the rim shines, and how far the hole bends the light: 1 as usual. */
   flare: number;
   bend: number;
+  /** Which way all goes around the hole: 1 against the clock, -1 with it. */
+  turn: number;
   /** Space that shakes: from where, how far that has got, and how many metres it moves what lies behind there. */
   readonly wave: THREE.Vector4;
   /** 0 to 1: how much light is still in the faces of the last cut. */
@@ -74,7 +76,7 @@ const LAMPS = 2;
 /** What is seen from the hole to the nearest edge of the picture, for each metre between the eye and the plane of the blade. */
 const REACH = 0.25;
 /** The radius in metres of a jelly for which the flavours are made. */
-const SIZE = 0.6;
+const SIZE = 0.5;
 /** The ring in which one sees what is right behind the hole, in rims. */
 const BEND = 2.25;
 /** For all jelly at once, so that no buffer has to grow while somebody plays. */
@@ -100,7 +102,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
   const room = new BakedCube(256, roomFragment), clouds = new ScreenPass(mistFragment, {});
   const mist = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const mood: Mood = {
-    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, gloom: 0,
+    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: -1, wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, gloom: 0,
     glows: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
   };
   const herd = new Herd(ROOM), bodies = new Map<number, { readonly position: Float32Array; readonly life: Float32Array; age: number }>(), jelly = new THREE.Scene();
@@ -118,7 +120,7 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
 
   const shared = {
     uHalf: { value: half }, uPoint: { value: 0.01 }, uDot: { value: 0.01 }, uClock: { value: 0 }, uDrift: { value: mood.drift }, uWave: { value: mood.wave },
-    uRim: { value: 1 }, uBend: { value: BEND }, uFlare: { value: 1 }, uGloom: { value: 0 }, uFresh: { value: 0 }, uFire: { value: FIRE.clone() },
+    uRim: { value: 1 }, uBend: { value: BEND }, uTurn: { value: 1 }, uFlare: { value: 1 }, uGloom: { value: 0 }, uFresh: { value: 0 }, uFire: { value: FIRE.clone() },
     uMist: { value: mist.texture }, uRoom: { value: room.target.texture }, uToKey: { value: TO_KEY }, uSize: { value: SIZE },
     uGlowAt: { value: mood.glows.map(({ at }) => at) }, uGlow: { value: mood.glows.map(({ color }) => color) },
     uAbsorb: { value: FLAVOURS.map(({ absorb }) => new THREE.Vector3(...absorb)) }, uScatter: { value: FLAVOURS.map(({ scatter }) => new THREE.Vector3(...scatter)) },
@@ -208,10 +210,11 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     fade(dt);
     if (moved) herd.update();
     moved = false;
-    const { clock, rim, flare, bend, fresh, gloom } = mood;
+    const { clock, rim, flare, bend, turn, fresh, gloom } = mood;
     shared.uClock.value = clock;
     shared.uRim.value = rim;
     shared.uBend.value = BEND * rim * bend;
+    shared.uTurn.value = turn;
     shared.uFlare.value = flare;
     shared.uFire.value.copy(FIRE).multiplyScalar(flare);
     shared.uFresh.value = fresh;

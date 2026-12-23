@@ -9,6 +9,8 @@ uniform float uBend; // the radius of that ring
 uniform vec2 uDrift; // how far the sky has gone by, in metres
 uniform vec4 uWave; // space that shakes: where from, how far that has got, and how many metres it moves what one sees
 uniform vec3 uFire; // the light of the rim
+uniform float uClock;
+uniform float uTurn; // 1 when all goes around the hole against the clock, -1 the other way
 
 vec2 hash22(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -27,6 +29,17 @@ vec3 starsAt(vec2 from, vec2 out2, vec2 flat2, float cell, float share, float mo
   vec2 off = vec2(dot(d, out2) / (size * flat2.x), dot(d, vec2(-out2.y, out2.x)) / max(size * flat2.y, 1.1 * size));
   float light = exp(-1.6 * dot(off, off)) * mix(0.10, 1.9, bright) * min(1.0 / max(flat2.x * flat2.y, 0.25), 2.2) * wanted / size;
   return light * mix(vec3(0.55, 0.74, 1.0), vec3(1.0, 0.78, 0.58), g.x * g.x);
+}
+
+// The thin gas that takes the speed of whatever flies through it, thicker near the hole. It lies in the light of the rim and
+// winds inwards.
+vec3 gasAt(vec2 p) {
+  float r = max(length(p), uRim), high = log2(r / uRim), turn = atan(p.y, p.x) / 6.2831853;
+  // Around the hole a whole number of times, so that there is no seam.
+  vec2 at = vec2(2.0 * turn - uTurn * (0.055 * uClock - 0.42 * high), 0.42 * high + 0.045 * uClock);
+  vec4 cloud = textureLod(uMist, at, 1.0), fine = textureLod(uMist, vec2(2.0, 1.7) * at + 0.4, 1.0);
+  float thread = smoothstep(0.25, 0.95, 0.65 * cloud.g + 0.55 * fine.g), over = r / uRim - 1.0;
+  return uFire * (0.17 * exp(-9.0 * over) + exp(-1.75 * over) * (0.018 + 0.16 * thread));
 }
 
 // What one sees at a place in metres from the hole. `stars` is how strongly the stars show.
@@ -49,8 +62,5 @@ vec3 skyAt(vec2 p, float stars) {
   vec3 lights = starsAt(at, out2, flat2, 118.0 * uPoint, 0.62, 1.75, 0.5) + starsAt(at + 31.0, out2, flat2, 47.0 * uPoint, 0.40, 1.15, river) + 0.55 * starsAt(at + 77.0, out2, flat2, 19.0 * uPoint, 0.42, 0.80, river);
   color += stars * lights;
 
-  // The light of the rim lies in the dust around it.
-  float over = max(length(p) - uRim, 0.0) / uRim;
-  color += uFire * (0.050 * exp(-1.7 * over) * (0.5 + near.r) + 0.16 * exp(-9.0 * over));
-  return color;
+  return color + gasAt(p);
 }

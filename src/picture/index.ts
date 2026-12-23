@@ -172,6 +172,8 @@ class Show implements Picture {
     this.gulp *= 1 - nearer(feel.GULP.fades, dt);
     this.stakes += (this.dare - this.stakes) * nearer(feel.DARE.follows, dt);
     mood.rim = world.hole.rim;
+    const { flight } = world;
+    if (flight) mood.turn = flight.at.x * flight.speed.y > flight.at.y * flight.speed.x ? 1 : -1;
     mood.flare = 1 + feel.DARE.flare * this.stakes + this.flare;
     mood.bend = still ? 1 : 1 + this.gulp;
     const dark = this.isOver ? feel.GLOOM.deep : 0;

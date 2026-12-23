@@ -13,7 +13,7 @@ const CUT: Extract<GameEvent, { kind: "cut" }> = { kind: "cut", time: 1, stroke:
 function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
   const half = new THREE.Vector2(7.2, 4.5), overlay = new Overlay({ value: half }, { value: 0.011 });
   const mood: Mood = {
-    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, gloom: 0,
+    clock: 0, drift: new THREE.Vector2(), rim: 1, flare: 1, bend: 1, turn: 1, wave: new THREE.Vector4(0, 0, 0, 0), fresh: 0, gloom: 0,
     glows: [0, 1].map(() => ({ at: new THREE.Vector3(), color: new THREE.Color(0) })),
   };
   const now = { hole: { rim: 0.4, pull: 20, drain: 0 }, flight: FLIGHT as Flight | null, aim: null as World["aim"], ...world };

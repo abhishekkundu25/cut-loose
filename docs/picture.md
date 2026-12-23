@@ -24,6 +24,8 @@ stage.render(real, gap);
 ## The hole bends the sky
 `sky.glsl` works out for every pixel where the light in it comes from. At distance r from the hole one sees what lies at `r - bend² / r`, so inside of the ring with radius `bend` everything is on its other side and upside down, and a star right behind the hole becomes that ring. Stars are points of about a pixel, but their light may grow to bows, and a river of dust behind them shows the same on a large scale. A cut sends a wave through space that moves the stars for a moment.
 
+Around the hole winds a thin gas, thicker near it and in the same direction as the jelly (`gasAt`). It is why the jelly slows down and sinks (`drain` and `thins` of the hole). It lies behind everything that flies, so it never hides the tip.
+
 ## The jelly
 Its faces are drawn first (the nearest, and the one by which a line of sight leaves it again), then a ray is bent into it, finds the back face and goes out into the sky and a room of lights that nobody sees. The colours are those of `flavours.ts`. The rim is a lamp, too: it shines on the side that is turned to it, and close to it the tip of the jelly gets red and then gold, by which one reads how near the end is. A few bubbles turn and stretch with the jelly. A piece that is added with `isLost` loses its light in 0.45 seconds.
 
