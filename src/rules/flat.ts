@@ -41,6 +41,8 @@ export interface Morsel {
   readonly mass: number;
   /** Its radius. */
   readonly size: number;
+  /** The gas does not slow it down. */
+  readonly stays: boolean;
 }
 
 export interface FlatWorld extends World {
@@ -300,7 +302,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
         goal = command.pace;
         change = Math.abs(goal - pace) / Math.max(command.over, 1e-6);
         if (command.over === 0) pace = goal;
-      } else if (command.kind === "morsel") morsels.push({ id: command.id, at: { ...command.at }, speed: { ...command.speed }, mass: command.mass, size: stuff.size * Math.cbrt(command.mass) });
+      } else if (command.kind === "morsel") morsels.push({ id: command.id, at: { ...command.at }, speed: { ...command.speed }, mass: command.mass, size: stuff.size * Math.cbrt(command.mass), stays: command.stays ?? false });
       else [jelly, ghost, tails, morsels] = [null, null, [], []];
     },
     stroke(phase, at) {
@@ -432,8 +434,8 @@ function touches({ x, links, skin }: Lump, px: number, py: number, size = 0): bo
 }
 
 /** Moves something small on by `dt`. */
-function float({ at, speed }: Floating, { pull, drain, thins = 0 }: Hole, dt: number): void {
-  const x = at.x + (dt / 2) * speed.x, y = at.y + (dt / 2) * speed.y, r = Math.hypot(x, y), keeps = Math.exp((-dt * drain) / r ** thins), a = (dt * pull) / r ** 3;
+function float({ at, speed, stays }: Floating, { pull, drain, thins = 0 }: Hole, dt: number): void {
+  const x = at.x + (dt / 2) * speed.x, y = at.y + (dt / 2) * speed.y, r = Math.hypot(x, y), keeps = stays ? 1 : Math.exp((-dt * drain) / r ** thins), a = (dt * pull) / r ** 3;
   speed.x = keeps * (speed.x - a * x);
   speed.y = keeps * (speed.y - a * y);
   at.x = x + (dt / 2) * speed.x;

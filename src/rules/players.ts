@@ -17,17 +17,17 @@ export interface Hand {
   readonly rests: number;
 }
 
-/** On a picture that is 9 metres wide: a thumb has 43 pixels for each of them on a phone, and a mouse 89 on a computer. */
+/** Near the hole a metre has 57 pixels on a phone, and 118 on a computer. A thumb is off by 13, 8 and 5 of them, a mouse by 14, 7 and 4. */
 export const HANDS = {
   thumb: {
-    beginner: { off: 0.3, late: 0.1, sees: 0.25, rests: 0.8 },
-    average: { off: 0.19, late: 0.06, sees: 0.14, rests: 0.55 },
-    good: { off: 0.12, late: 0.035, sees: 0.08, rests: 0.4 },
+    beginner: { off: 0.23, late: 0.1, sees: 0.25, rests: 0.8 },
+    average: { off: 0.14, late: 0.06, sees: 0.14, rests: 0.55 },
+    good: { off: 0.09, late: 0.035, sees: 0.08, rests: 0.4 },
   },
   mouse: {
-    beginner: { off: 0.16, late: 0.1, sees: 0.25, rests: 0.8 },
-    average: { off: 0.08, late: 0.06, sees: 0.14, rests: 0.55 },
-    good: { off: 0.04, late: 0.035, sees: 0.08, rests: 0.4 },
+    beginner: { off: 0.12, late: 0.1, sees: 0.25, rests: 0.8 },
+    average: { off: 0.06, late: 0.06, sees: 0.14, rests: 0.55 },
+    good: { off: 0.03, late: 0.035, sees: 0.08, rests: 0.4 },
   },
 } as const satisfies Record<string, Record<string, Hand>>;
 export type Skill = keyof (typeof HANDS)["thumb"];

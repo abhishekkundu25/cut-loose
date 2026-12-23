@@ -1,12 +1,12 @@
 /** Plays a run without a page, on any world, and writes down what came of it. */
 import type { GameEvent, Spot, World } from "../contract.ts";
-import { createFlatWorld } from "./flat.ts";
+import { createFlatWorld, type FlatWorld } from "./flat.ts";
 import type { Player } from "./players.ts";
 import { createRules } from "./rules.ts";
 import type { Tuning } from "./tuning.ts";
 
-/** Half the width and height of the picture in metres. The nearest edge is always as far away. */
-export const PICTURES = { computer: { x: 7.2, y: 4.5 }, phone: { x: 4.5, y: 9.74 } } as const satisfies Record<string, Spot>;
+/** How far one can see to the side and up, in metres. What flies far out also flies into the depth, so that is twice what the picture shows of the plane of the hole. */
+export const PICTURES = { computer: { x: 10.9, y: 6.8 }, phone: { x: 6.8, y: 14.7 } } as const satisfies Record<string, Spot>;
 export type Picture = keyof typeof PICTURES;
 
 export interface Report {
@@ -30,8 +30,9 @@ export interface Report {
   readonly ate: number;
   /** Swipes that cut nothing or the wrong side. */
   readonly missed: number;
-  /** Mean mass over the run. */
+  /** Mean mass over the run, and how many sweets there were at a time, which only the flat world tells. */
   readonly mass: number;
+  readonly sweets: number;
 }
 
 const FRAME = 1 / 60;
@@ -39,7 +40,7 @@ const FRAME = 1 / 60;
 export function playRun(player: Player, seed: number, { tuning, picture = "computer", longest = 300, world = createFlatWorld(PICTURES[picture]) }: { tuning?: Tuning; picture?: Picture; longest?: number; world?: World } = {}): Report {
   const rules = createRules(undefined, tuning), half = PICTURES[picture], cuts: Report["cuts"][number][] = [];
   rules.start(seed, half);
-  let heard: readonly GameEvent[] = [], laps = 0, lasts = 0, away = 0, why: Report["why"] | null = null, ate = 0, missed = 0, mass = 0, last = { time: 0, laps: 0 };
+  let heard: readonly GameEvent[] = [], laps = 0, lasts = 0, away = 0, why: Report["why"] | null = null, ate = 0, missed = 0, mass = 0, sweets = 0, last = { time: 0, laps: 0 };
   while (!why && lasts < longest) {
     // As the page does it: the world moves, the rules hear of it, and their commands count from the next frame on.
     player.play(world, FRAME);
@@ -50,6 +51,7 @@ export function playRun(player: Player, seed: number, { tuning, picture = "compu
     if (flight) {
       laps = flight.laps;
       mass += flight.mass * FRAME;
+      sweets += ((world as Partial<FlatWorld>).morsels?.length ?? NaN) * FRAME;
       if (Math.abs(flight.at.x) > half.x || Math.abs(flight.at.y) > half.y) away += FRAME;
     }
     for (const event of [...heard, ...events]) {
@@ -61,5 +63,5 @@ export function playRun(player: Player, seed: number, { tuning, picture = "compu
       else if (event.kind === "run" && event.phase === "over") why = event.why ?? "late";
     }
   }
-  return { laps, lasts, away, why: why ?? "time", cuts, ate, missed, mass: mass / lasts };
+  return { laps, lasts, away, why: why ?? "time", cuts, ate, missed, mass: mass / lasts, sweets: sweets / lasts };
 }

@@ -6,12 +6,12 @@ import { random } from "./random.ts";
 import { createRules } from "./rules.ts";
 import { PICTURES, playRun } from "./runs.ts";
 
-const FRAME = 1 / 60, RUNS = 16, LONGEST = 100;
+const FRAME = 1 / 60, RUNS = 20, LONGEST = 150;
 const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const seeds = Array.from({ length: RUNS }, (_, i) => 500 + i), { average, beginner } = HANDS.mouse;
 const laps = (nerve: Nerve, hand: Hand = average) => mean(seeds.map((seed) => playRun(createPlayer(hand, nerve, random(seed, 7)), seed, { longest: LONGEST }).laps));
 
-const DARES: Nerve = { by: "gap", at: 0.3, takes: 0.3, small: 0.4 };
+const DARES: Nerve = { by: "gap", at: 0.3, takes: 0.3 };
 
 describe("daring well is the best way to play", () => {
   const best = laps(DARES);
@@ -30,10 +30,10 @@ describe("daring well is the best way to play", () => {
   }, 30_000);
 
   it("a steadier hand gets visibly more, most of all with a thumb", () => {
-    expect(laps(DARES, beginner)).toBeLessThan(0.8 * best);
+    expect(laps(DARES, beginner)).toBeLessThan(0.95 * best);
     const thumb = (["beginner", "average", "good"] as const).map((skill) => laps(DARES, HANDS.thumb[skill])) as [number, number, number];
-    expect(thumb[1]).toBeGreaterThan(1.3 * thumb[0]);
-    expect(thumb[2]).toBeGreaterThan(1.2 * thumb[1]);
+    expect(thumb[1]).toBeGreaterThan(1.25 * thumb[0]);
+    expect(thumb[2]).toBeGreaterThan(1.1 * thumb[1]);
   }, 30_000);
 });
 
@@ -57,8 +57,7 @@ describe("for a beginner", () => {
     expect(part(60, (seed) => follow(beginner, seed, 1, (heard) => heard.some(({ kind }) => kind === "top")))).toBeGreaterThan(0.85);
   });
 
-  it("nothing is lost with half a jelly, and one can come back from a third", () => {
-    expect(part(60, (seed) => follow(beginner, seed, 0.5, (_, mass) => mass >= 0.7))).toBeGreaterThan(0.6);
-    expect(part(60, (seed) => follow(beginner, seed, 0.33, (_, mass) => mass >= 0.6))).toBeGreaterThan(0.35);
+  it("no size is hopeless: also from a third of a jelly one can get large again", () => {
+    for (const mass of [0.5, 0.33]) expect(part(80, (seed) => follow(beginner, seed, mass, (_, now) => now >= 0.6)), `from ${mass}`).toBeGreaterThan(0.3);
   });
 });

@@ -20,14 +20,15 @@ export interface Job {
 
 /** Ways to play. Of each kind the best one counts, so that nobody can say that it was only played badly. */
 export const WAYS: Record<string, readonly Nerve[]> = {
-  dares: [0.35, 0.2, 0.1].flatMap((at) => [[0.3, 0.3], [0.25, 0.45], [0.35, 0.5]].map(([takes, small]) => ({ by: "gap", at, takes: takes!, small: small! }) as const)),
-  early: [[0.35, 0.35], [0.45, 0.45], [0.4, 0.55]].map(([takes, small]) => ({ by: "stretch", at: 1.25, takes: takes!, small: small! })),
+  dares: [0.35, 0.2].flatMap((at) => [0.3, 0.4].map((small) => ({ by: "gap", at, takes: 0.3, small }) as const)),
+  early: [[0.35, 0.4], [0.42, 0.45]].map(([takes, small]) => ({ by: "stretch", at: 1.25, takes: takes!, small: small! })),
   "last moment": [0.3, 0.4].map((takes) => ({ by: "gap", at: -0.05, takes })),
   "smallest tail": [0.35, 0.15].map((at) => ({ by: "gap", at, takes: 0.13 })),
   "largest tail": [0.35, 0.15].map((at) => ({ by: "gap", at, takes: 0.62 })),
-  "again at the top": [0.35, 0.15].flatMap((at) => [[0.3, 0.3], [0.25, 0.45]].map(([takes, small]) => ({ by: "top", at, takes: takes!, small: small! }) as const)),
-  "by the clock": [1.5, 2, 2.7, 3.5, 4.5, 6].flatMap((at) => [0.3, 0.45].map((takes) => ({ by: "clock", at, takes }) as const)),
-  "by laps": [0.6, 1, 1.5, 2].flatMap((at) => [0.3, 0.45].map((takes) => ({ by: "laps", at, takes }) as const)),
+  "again at the top": [0.33, 0.4].map((small) => ({ by: "top", at: 0.2, takes: 0.33, small })),
+  "early, and at the top": [0.3, 0.35].map((takes) => ({ by: "top", at: 0.8, takes })),
+  "by the clock": [1.5, 2, 2.7, 3.5, 4.5].map((at) => ({ by: "clock", at, takes: 0.35 })),
+  "by laps": [0.6, 1, 1.5].map((at) => ({ by: "laps", at, takes: 0.35 })),
 };
 
 /** Tells a thread that it is to play on the flat world. Others bring their own. */
@@ -45,9 +46,9 @@ export const play = ({ job: { hand, nerve, picture, tuning }, seeds }: Task, wor
     return playRun(nerve === "scribbles" ? createScribbler(dice) : createPlayer(hand, nerve, dice), seed, { picture, ...(tuning && { tuning }), ...(world && { world: world(picture) }) });
   });
 
-/** On a few threads, because others work on the same machine. `player` is a file that plays the tasks it gets. */
-export async function many(jobs: readonly Job[], runs: number, player?: URL): Promise<Report[][]> {
-  const PART = 10, parts = jobs.flatMap((job, of) => Array.from({ length: Math.ceil(runs / PART) }, (_, i) => ({ of, i, job, seeds: Array.from({ length: Math.min(PART, runs - i * PART) }, (_, k) => 1000 + i * PART + k) })));
+/** On a few threads, because others work on the same machine. `player` is a file that plays the tasks it gets, and `from` the number of the first run. */
+export async function many(jobs: readonly Job[], runs: number, player?: URL, from = 0): Promise<Report[][]> {
+  const PART = 10, parts = jobs.flatMap((job, of) => Array.from({ length: Math.ceil(runs / PART) }, (_, i) => ({ of, i, job, seeds: Array.from({ length: Math.min(PART, runs - i * PART) }, (_, k) => 1000 + from + i * PART + k) })));
   const done: Report[][][] = jobs.map(() => []);
   let next = 0;
   await Promise.all(

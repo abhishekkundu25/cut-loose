@@ -64,6 +64,16 @@ describe("a run", () => {
     expect(why([], flying(TUNING.gone + 1))).toEqual(["far"]);
   });
 
+  it("does not hear what the last jelly still does", () => {
+    const { rules } = begin();
+    rules.step(FRAME, [], flying(TUNING.gone + 1));
+    rules.start(2, HALF);
+    // The world takes the commands of this step after it, so it still tells of the one that was flung away.
+    expect(events(rules.step(FRAME, [swallowed(0.9), lap(9)], flying(TUNING.gone + 2)).events, "run").map(({ phase }) => phase)).toEqual(["ready", "start"]);
+    expect(events(rules.step(FRAME, [], flying(3)).events, "run")).toEqual([]);
+    expect(rules.tally.laps).toBe(0);
+  });
+
   it("is the same with the same seed, and goes the other way round with others", () => {
     const [a, b] = [begin(undefined, 5).first.commands, begin(undefined, 5).first.commands];
     expect(a).toEqual(b);
@@ -74,34 +84,69 @@ describe("a run", () => {
 });
 
 describe("sweets", () => {
-  it("are there from the beginning, inside of the picture, on round orbits the way the jelly flies", () => {
+  const { many, most, out, mass, every } = TUNING.sweets, angleOf = ({ x, y }: Spot) => Math.atan2(y, x);
+  const ate = (id: number, time: number): GameEvent => ({ kind: "ate", time, id, at: { x: out, y: 0 }, mass });
+  /** The least angle between two places, seen from the hole. */
+  const apart = (a: Spot, b: Spot) => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y));
+
+  it("circle far out from the beginning, evenly spread, the way the jelly flies, and stay there", () => {
     for (const seed of [1, 2, 3, 4]) {
       const { first } = begin(undefined, seed), [launch] = commands(first.commands, "launch"), sweets = commands(first.commands, "morsel");
-      expect(sweets).toHaveLength(TUNING.sweets.first);
-      for (const { at, speed } of sweets) {
-        const far = Math.hypot(at.x, at.y), turn = at.x * speed.y - at.y * speed.x;
-        expect(far).toBeLessThan(4.5);
-        expect(Math.hypot(speed.x, speed.y)).toBeCloseTo(Math.sqrt(TUNING.hole.pull / far), 6);
+      expect(sweets).toHaveLength(many);
+      for (const { at, speed, stays } of sweets) {
+        expect(stays).toBe(true);
+        expect(Math.hypot(at.x, at.y)).toBeCloseTo(out, 6);
+        expect(Math.hypot(speed.x, speed.y)).toBeCloseTo(Math.sqrt(TUNING.hole.pull / out), 6);
         expect(at.x * speed.x + at.y * speed.y).toBeCloseTo(0, 6);
-        expect(turn < 0).toBe(launch!.clockwise);
+        expect(at.x * speed.y - at.y * speed.x < 0).toBe(launch!.clockwise);
+        // The jelly comes in at the top, and is not to eat before it needs it.
+        expect(apart(at, { x: 0, y: 1 })).toBeGreaterThan(0.4);
+        for (const other of sweets) if (other.at !== at) expect(apart(at, other.at)).toBeGreaterThan(1);
       }
     }
   });
 
-  it("come from the edge, each with a number of its own, and ever more slowly", () => {
-    const { rules, first } = begin(), minutes = [0, 1, 2].map(() => commands(go(rules, 60).commands, "morsel")), all = [...commands(first.commands, "morsel"), ...minutes.flat()];
-    for (const { at } of minutes.flat()) expect(Math.hypot(at.x, at.y)).toBeCloseTo(TUNING.sweets.edge, 6);
-    expect(new Set(all.map(({ id }) => id)).size).toBe(all.length);
-    const [a, b, c] = minutes.map(({ length }) => length) as [number, number, number];
-    expect(a).toBeGreaterThan(1.5 * b);
-    expect(b).toBeGreaterThan(c);
-    expect(c).toBeGreaterThan(2);
+  it("come back one by one after they were eaten, where the ring is emptiest, and ever more slowly", () => {
+    const { rules, first } = begin(), [eaten] = commands(first.commands, "morsel") as [Of<Command, "morsel">], turn = Math.sqrt(TUNING.hole.pull / out ** 3) * (eaten.at.x * eaten.speed.y > eaten.at.y * eaten.speed.x ? 1 : -1);
+    expect(commands(go(rules, 5).commands, "morsel")).toEqual([]);
+    /** Seconds of the world from a meal until the next sweet, and that sweet. */
+    const wait = (id: number, time: number) => {
+      let [next] = commands(rules.step(0, [ate(id, time)], flying(3)).commands, "morsel"), waited = 0;
+      while (!next) (waited += FRAME * TUNING.pace), ([next] = commands(rules.step(FRAME, [], flying(3)).commands, "morsel"));
+      return { waited, next };
+    };
+    const early = wait(eaten.id, 1), late = wait(early.next.id, 100);
+    expect(early.waited).toBeGreaterThan(every * 0.9);
+    expect(early.waited).toBeLessThan(every * 1.2);
+    expect(late.waited).toBeGreaterThan(2.5 * early.waited);
+    // It takes the place of the one that was eaten, which has gone on around the hole.
+    const angle = angleOf(eaten.at) + turn * (1 + early.waited), place = { x: Math.cos(angle), y: Math.sin(angle) };
+    expect(apart(early.next.at, place)).toBeLessThan(0.45);
+    expect(new Set([...commands(first.commands, "morsel"), early.next, late.next].map(({ id }) => id)).size).toBe(many + 2);
+  });
+
+  it("come nearer for a smaller jelly, which is thrown less far, but there are never too many", () => {
+    const { rules } = begin(), nearer = commands(go(rules, 30, flying(2, { mass: 0.3 })).commands, "morsel").map(({ at }) => Math.hypot(at.x, at.y));
+    expect(nearer).toHaveLength(most - many);
+    for (const far of nearer) expect(far).toBeCloseTo(out * Math.cbrt(0.3), 6);
+    // A whole one has enough within reach already.
+    expect(commands(go(begin().rules, 30, flying(2, { mass: 1 })).commands, "morsel")).toEqual([]);
+  });
+
+  it("never appear right in the jelly", () => {
+    const { rules, first } = begin(), [eaten] = commands(first.commands, "morsel") as [Of<Command, "morsel">], [far] = [out * Math.cbrt(0.8)];
+    // The jelly circles just where the next one would come.
+    const turn = Math.sqrt(TUNING.hole.pull / out ** 3) * (eaten.at.x * eaten.speed.y > eaten.at.y * eaten.speed.x ? 1 : -1), start = angleOf(eaten.at);
+    const there = (time: number): Flight => ({ ...flying(0), at: { x: far * Math.cos(start + turn * time), y: far * Math.sin(start + turn * time) } });
+    rules.step(0, [ate(eaten.id, 1)], there(1));
+    for (let time = 1; time < 12; time += FRAME * TUNING.pace) expect(commands(rules.step(FRAME, [], there(time)).commands, "morsel")).toEqual([]);
+    expect(commands(go(rules, 0.1, flying(-9)).commands, "morsel")).toHaveLength(1);
   });
 
   it("tell how hard it is by now", () => {
-    const { rules } = begin(), heat = events(go(rules, 90).events, "heat").map(({ level }) => level);
-    expect(heat[0]).toBeLessThan(0.1);
-    expect(heat.at(-1)).toBeGreaterThan(0.5);
+    const { rules } = begin(), heat = [1, 40, 80, 120].map((time, id) => events([...rules.step(0, [ate(id, time)], flying(3)).events, ...go(rules, 12, flying(3)).events], "heat")[0]!.level);
+    expect(heat[0]).toBeLessThan(0.25);
+    expect(heat.at(-1)).toBeGreaterThan(0.6);
     expect([...heat].sort((a, b) => a - b)).toEqual(heat);
   });
 });
