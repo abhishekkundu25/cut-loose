@@ -1,14 +1,16 @@
 import { Flight as Air, type Flyer, type Launch } from "../arena/flight.ts";
 import type { Command, Flight, GameEvent, Hole, Spot, World } from "../contract.ts";
 import type { BodyShape, CutPlane, DeformedSurface, Vec3 } from "../core/types.ts";
-import { createMould, cutBody, deformSurface } from "../geometry/index.ts";
+import { createShape, cutBody, deformSurface } from "../geometry/index.ts";
 import { poseOf } from "../liquid/pocket.ts";
 import type { Stage } from "../render/stage.ts";
 import { FLAVOURS, type Flavour } from "../render/flavours.ts";
 import { Blade, type Line, type Seen } from "./blade.ts";
 import * as feel from "./feel.ts";
-import { farOf, orbitOf } from "./orbit.ts";
+import { farOut, fly } from "./fly.ts";
+import { Scout } from "./scout.ts";
 import { nearness, Silhouette } from "./silhouette.ts";
+import { Straight } from "./straight.ts";
 
 /** What the world shows itself on. */
 export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody">;
@@ -19,8 +21,8 @@ const LONGEST = 1 / 30;
 const BLADE_BEAT = 0.05;
 /** Metres that a finger goes before a stroke that cuts nothing is told. Less is a tap. */
 const TAP = 0.3;
-/** How far ahead anybody wants to know when the end comes. */
-const FAR_OFF = 4;
+/** So many seconds ahead is looked for the end, and for the farthest point of a throw. */
+const END = 4, TOP = 12;
 
 /** A jelly, or a part of one. */
 interface Piece {
@@ -45,13 +47,12 @@ interface Jelly {
   laps: number;
   /** How far it has turned around itself. */
   turn: number;
-  /** After a cut: it goes outwards, until it is farthest from the hole. */
-  isThrown: boolean;
-  /** For how long the hole has had hold of its tip. */
+  /** Where a throw is. Right after the cut it can still sink a little before it rises. */
+  thrown: "no" | "cut" | "rises";
+  /** How far its middle was from the hole in the last frame. */
+  far: number;
+  /** For how many real seconds the hole has had hold of its tip. */
   caught: number;
-  /** How fast its tip comes nearer to the rim, in metres in a second. */
-  closing: number;
-  gap: number;
 }
 
 const clamp = (a: number, low: number, high: number): number => Math.min(high, Math.max(low, a));
@@ -62,6 +63,7 @@ export class JellyWorld implements World {
   time = 0;
   readonly blade = new Blade();
   private readonly air = new Air();
+  private readonly scout = new Scout();
   /** All the jelly there is, by the number of its body. */
   private readonly pieces = new Map<number, Piece>();
   private jelly: Jelly | null = null;
@@ -85,9 +87,13 @@ export class JellyWorld implements World {
   }
 
   get hole(): Hole {
-    const { from, to, since, over } = this.change, t = over > 0 ? clamp((this.time - since) / over, 0, 1) : 1, mix = (a: number, b: number) => a + t * (b - a);
-    return t === 1 ? to : { rim: mix(from.rim, to.rim), pull: mix(from.pull, to.pull), drain: mix(from.drain, to.drain) };
+    return this.holeAt(this.time);
   }
+
+  private readonly holeAt = (time: number): Hole => {
+    const { from, to, since, over } = this.change, t = over > 0 ? clamp((time - since) / over, 0, 1) : 1, mix = (a = 0, b = 0) => a + t * (b - a);
+    return t === 1 ? to : { rim: mix(from.rim, to.rim), pull: mix(from.pull, to.pull), drain: mix(from.drain, to.drain), thins: mix(from.thins, to.thins) };
+  };
 
   do(command: Command): void {
     switch (command.kind) {
@@ -95,6 +101,7 @@ export class JellyWorld implements World {
         return this.launch(command.distance, command.mass, command.flavour, command.clockwise);
       case "hole":
         this.change = { from: this.hole, to: command.hole, since: this.time, over: command.over };
+        this.scoutAgain();
         return;
       case "time":
         this.goal = { pace: command.pace, rate: command.over > 0 ? Math.abs(command.pace - this.pace) / command.over : 0 };
@@ -133,6 +140,7 @@ export class JellyWorld implements World {
     const wait = clamp(real, 0, LONGEST), { goal, blade } = this;
     this.pace += clamp(goal.pace - this.pace, -goal.rate * wait, goal.rate * wait);
     const dt = wait * this.pace;
+    if (this.jelly?.piece.isCaught) this.jelly.caught += wait;
     if (wait > 0 && blade.active) {
       const isEnd = !blade.down, { at, way } = blade;
       // The cut comes before the jelly moves on, so that it is in the next picture.
@@ -152,25 +160,32 @@ export class JellyWorld implements World {
     this.blade.forget();
   }
 
-  /** On a round orbit from the top of the picture. It turns once in a lap, so that the same end always looks at the hole. */
+  /**
+   * On a round orbit from the top of the picture. It turns once in a lap, so that the same end always looks at the hole, and the
+   * tide has drawn it out already as far as it does at this distance. So it does not wobble before anything has happened.
+   */
   private launch(distance: number, mass: number, flavour: string, clockwise: boolean): void {
     this.clear();
-    const { pull } = this.hole, shape = wholeJelly(), size = feel.JELLY.size * Math.cbrt(mass), way = clockwise ? -1 : 1, turn = way * Math.sqrt(pull / distance ** 3);
+    const { pull } = this.hole, size = feel.JELLY.radius * Math.cbrt(mass), way = clockwise ? -1 : 1, turn = way * Math.sqrt(pull / distance ** 3);
+    // Tide against softness. At 1/3 nothing would hold it together.
+    const tide = Math.min(0.3, (pull * size ** 2) / (5 * feel.SOFT.shear * distance ** 3)), even = Math.cbrt((1 - 3 * tide) * (1 + tide)), [out, along, across] = [even / (1 - 3 * tide), even, even / (1 + tide)].map((square) => size * Math.sqrt(square)) as [number, number, number];
     const start: Launch = ([x, y, z], to, v, at) => {
-      to.set([size * x, distance + size * y, size * z], at);
-      v.set([-turn * (distance + size * y), turn * size * x, 0], at);
+      to.set([along * x, distance + out * y, across * z], at);
+      v.set([-turn * (distance + out * y), turn * along * x, 0], at);
     };
-    const state = this.air.add(shape, size, start);
+    const state = this.air.add(wholeJelly(), size, start);
     if (!state) throw new RangeError("there is no room for a jelly");
-    const piece = this.show(state, FLAVOURS.find(({ id }) => id === flavour) ?? FLAVOURS[0]!, mass);
-    this.jelly = { piece, way, angle: Math.PI / 2, laps: 0, turn: 0, isThrown: false, caught: 0, closing: 0, gap: Infinity };
+    const piece = this.show(state, FLAVOURS.find(({ id }) => id === flavour) ?? FLAVOURS[0]!, mass, false);
+    this.jelly = { piece, way, angle: Math.PI / 2, laps: 0, turn: 0, thrown: "no", far: distance, caught: 0 };
+    this.scoutAgain();
     this.events.push({ kind: "launched", time: this.time, at: { x: 0, y: distance }, mass });
   }
 
-  private show(state: Flyer, flavour: Flavour, mass: number): Piece {
-    const { length } = state.shape.surface.rest, piece: Piece = { state, surface: { position: new Float32Array(length), normal: new Float32Array(length) }, flavour, mass, age: 0, isCaught: false };
-    deformSurface(state.shape, state.position, piece.surface);
-    this.scene.addBody(state.id, state.shape, piece.surface, { flavour });
+  private show(state: Flyer, flavour: Flavour, mass: number, isLost: boolean): Piece {
+    const { length } = state.shape.surface.rest, surface: DeformedSurface = { position: new Float32Array(length), normal: new Float32Array(length) };
+    deformSurface(state.shape, state.position, surface);
+    this.scene.addBody(state.id, state.shape, surface, { flavour, isLost });
+    const piece: Piece = { state, surface, flavour, mass, age: 0, isCaught: reachOf(surface.position).near.far < this.hole.rim };
     this.pieces.set(state.id, piece);
     return piece;
   }
@@ -191,40 +206,13 @@ export class JellyWorld implements World {
   }
 
   private move(dt: number): void {
-    const { pieces, air, jelly } = this, steps = Math.max(1, Math.ceil(dt / feel.STEP - 1e-6)), h = dt / steps;
-    const { pull, rim, drain } = this.hole;
-    for (const { state } of pieces.values()) state.drag = drain;
-    // Half of the pull before the first step and half after the last, which keeps the energy of an orbit.
-    this.pull(h / 2, pull, rim);
-    for (let i = 1; i <= steps; i++) {
-      air.step(1, h, feel.SOFT);
-      this.pull(i < steps ? h : h / 2, pull, rim);
-    }
+    const { pieces, air, jelly } = this;
+    fly(air, this.hole, dt, ({ id }) => pieces.get(id)!.isCaught && id !== jelly?.piece.state.id);
     this.time += dt;
     if (jelly) jelly.turn += air.turningOf(jelly.piece.state)[2] * dt;
     this.flight_ = this.seen = null;
     for (const piece of [...pieces.values()]) this.follow(piece, dt);
-    if (jelly) this.guide(jelly, dt);
-  }
-
-  /** Every point of the jelly gets the pull at its own place. What has gone in sinks to the middle and stays there. */
-  private pull(dt: number, pull: number, rim: number): void {
-    const sink = feel.SINK / rim, own = this.jelly?.piece;
-    for (const piece of this.pieces.values()) {
-      const slows = piece !== own && piece.isCaught ? Math.min(1, feel.REEL * dt) : 0;
-      this.air.push(piece.state, (x, y, z, v, i) => {
-        const square = x * x + y * y + z * z;
-        if (square < rim * rim) return v.set([-sink * x, -sink * y, -sink * z], i);
-        const force = (-pull * dt) / (square * Math.sqrt(square));
-        v[i]! += force * x;
-        v[i + 1]! += force * y;
-        v[i + 2]! += force * z;
-        if (slows === 0) return;
-        const across = (slows * (x * v[i + 1]! - y * v[i]!)) / (x * x + y * y);
-        v[i]! += across * y;
-        v[i + 1]! -= across * x;
-      });
-    }
+    if (jelly) this.guide(jelly);
   }
 
   /** Finds the surface of a piece again, and lets go of what is lost. */
@@ -237,7 +225,7 @@ export class JellyWorld implements World {
       piece.isCaught = true;
       if (!isOwn) this.events.push({ kind: "fed", time: this.time, at: near.at, mass: piece.mass });
     }
-    if (!isOwn && (far.far < rim || farOf({ x: state.middle[0], y: state.middle[1] }) > 2 * Math.hypot(this.half.x, this.half.y))) return this.lose(piece);
+    if (!isOwn && (far.far < rim || farOut(state) > 2 * Math.hypot(this.half.x, this.half.y))) return this.lose(piece);
     const { after, fades } = feel.STRAY, left = piece.isCaught || isOwn ? 1 : 1 - (piece.age - after) / fades;
     if (left <= 0) return this.lose(piece);
     if (left < 1) shrink(piece, left);
@@ -245,26 +233,20 @@ export class JellyWorld implements World {
   }
 
   /** What the jelly has done in this frame. */
-  private guide(jelly: Jelly, dt: number): void {
-    const { piece: { state: { middle: [x, y], drift: [vx, vy] }, mass, isCaught } } = jelly, { time, events } = this, at = { x, y }, now = Math.atan2(y, x), whole = Math.floor(jelly.laps);
-    const turned = now - jelly.angle;
-    jelly.laps += (jelly.way * Math.atan2(Math.sin(turned), Math.cos(turned))) / (2 * Math.PI);
+  private guide(jelly: Jelly): void {
+    const { piece: { state, mass }, way, thrown, far: before } = jelly, { time, events } = this, [x, y] = state.middle, at = { x, y }, now = Math.atan2(y, x), far = farOut(state), whole = Math.floor(jelly.laps);
+    jelly.laps += (way * Math.atan2(Math.sin(now - jelly.angle), Math.cos(now - jelly.angle))) / (2 * Math.PI);
     jelly.angle = now;
+    jelly.far = far;
     if (Math.floor(jelly.laps) > whole) events.push({ kind: "lap", time, laps: Math.floor(jelly.laps), at });
-    const isOut = x * vx + y * vy > 0;
-    if (jelly.isThrown && !isOut && jelly.piece.age > 0.25) {
-      jelly.isThrown = false;
-      events.push({ kind: "top", time, at, high: farOf(at) });
+    if (thrown === "cut" && far > before) jelly.thrown = "rises";
+    else if (thrown === "rises" && far < before) {
+      jelly.thrown = "no";
+      events.push({ kind: "top", time, at, high: before });
     }
-    const { gap } = this.flight!;
-    if (jelly.gap < Infinity) jelly.closing += ((jelly.gap - gap) / dt - jelly.closing) * Math.min(1, 12 * dt);
-    jelly.gap = gap;
-    this.flight_ = null;
-    if (!isCaught) return;
-    jelly.caught += dt;
     if (jelly.caught <= feel.CAUGHT) return;
     events.push({ kind: "swallowed", time, at, mass });
-    this.jelly = this.flight_ = this.seen = null;
+    this.jelly = null;
     this.blade.forget();
   }
 
@@ -272,38 +254,48 @@ export class JellyWorld implements World {
     const { jelly } = this;
     if (!jelly) return null;
     if (this.flight_) return this.flight_;
-    const { piece: { state, surface, mass }, laps, closing } = jelly, [x, y] = state.middle, [vx, vy] = state.drift, { near } = reachOf(surface.position), gap = Math.max(0, near.far - this.hole.rim);
-    const left = gap === 0 ? Math.max(0, feel.CAUGHT - jelly.caught) : closing > 0.01 ? gap / closing + feel.CAUGHT : Infinity;
-    return (this.flight_ = { at: { x, y }, speed: { x: vx, y: vy }, mass, stretch: stretchOf(state, surface), tip: near.at, gap, laps, left: left < FAR_OFF ? left : Infinity });
+    const { piece, laps } = jelly, { state, surface, mass, isCaught } = piece, [x, y] = state.middle, [vx, vy] = state.drift, { near } = reachOf(surface.position);
+    const gap = Math.max(0, near.far - this.hole.rim), left = isCaught ? Math.max(0, feel.CAUGHT - jelly.caught) : this.scout.left(this.time, END, this.holeAt);
+    return (this.flight_ = { at: { x, y }, speed: { x: vx, y: vy }, mass, stretch: stretchOf(state, surface), tip: near.at, gap, laps, left });
+  }
+
+  /** Another jelly flies now, or around another hole, so nothing is known of what will come. */
+  private scoutAgain(): void {
+    if (this.jelly) this.scout.follow(this.air, this.jelly.piece.state, this.time);
+  }
+
+  /** How far out the middle of a jelly gets. */
+  private highest(state: Flyer): number {
+    return new Straight(state, this.hole, feel.SOFT).highest(TOP);
   }
 
   /** The blade has gone through the jelly along this line. */
   private cut({ from, to, speed, stroke }: Line): void {
-    const { jelly } = this, flight = this.flight;
+    const { jelly, flight } = this;
     if (!jelly || !flight) return;
-    const { piece } = jelly, { state, mass } = piece, result = cutBody(state, planeOf(from, to));
+    const { piece } = jelly, { state, mass, flavour } = piece, result = cutBody(state, planeOf(from, to));
     if (!result || result.pieces.length < 2) return;
-    const states = this.air.split(state.id, result);
-    if (!states) return;
+    const before = this.highest(state), parts = this.air.split(state.id, result);
+    if (!parts) return;
     const all = result.pieces.reduce((sum, { shape: { volume } }) => sum + volume, 0), at = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const share = (part: Flyer): number => part.shape.volume / all;
+    // One on each side. Crumbs that came off with it count as given up.
+    const [inner, outer] = ([1, -1] as const).map((side) => parts.filter((_, i) => result.pieces[i]!.side === side).reduce((a, b) => (share(a) > share(b) ? a : b))).sort((a, b) => farOut(a) - farOut(b)) as [Flyer, Flyer];
+    const isWrong = share(outer) < feel.LEAST_KEPT, own = isWrong ? inner : outer, [x, y] = own.middle;
     this.scene.removeBody(state.id);
     this.pieces.delete(state.id);
-    const parts = states.map((one, i) => {
-      const part = this.show(one, piece.flavour, (mass * result.pieces[i]!.shape.volume) / all);
-      return Object.assign(part, { isCaught: reachOf(part.surface.position).near.far < this.hole.rim });
-    });
-    // Crumbs that came off with one side belong to it.
-    const heaviest = ([1, -1] as const).map((side) => parts.filter((_, i) => result.pieces[i]!.side === side).reduce((a, b) => (a.mass > b.mass ? a : b)));
-    const [inner, outer] = heaviest.sort((a, b) => farOut(a) - farOut(b)) as [Piece, Piece], isWrong = outer.mass < feel.LEAST_KEPT * mass, own = isWrong ? inner : outer;
-    const { pull } = this.hole, before = orbitOf(pull, flight.at, flight.speed).high, [x, y] = own.state.middle, [vx, vy] = own.state.drift;
-    Object.assign(jelly, { piece: own, angle: Math.atan2(y, x), caught: own.isCaught ? jelly.caught : 0, closing: 0, gap: Infinity, isThrown: !isWrong });
+    for (const part of parts) {
+      const shown = this.show(part, flavour, mass * share(part), part !== own);
+      if (part === own) jelly.piece = shown;
+    }
+    if (!jelly.piece.isCaught) jelly.caught = 0;
+    Object.assign(jelly, { angle: Math.atan2(y, x), far: Math.hypot(x, y), thrown: isWrong ? "no" : "cut" });
     this.hasCut = true;
     this.flight_ = this.seen = null;
+    this.scoutAgain();
     if (isWrong) return void this.events.push({ kind: "past", time: this.time, stroke, at, outer: true });
-    this.events.push({
-      kind: "cut", time: this.time, stroke, at, from, to, speed, tail: 1 - own.mass / mass, mass: own.mass, stretch: flight.stretch, gap: flight.gap, left: flight.left,
-      high: orbitOf(pull, { x, y }, { x: vx, y: vy }).high, before,
-    });
+    const { stretch, gap, left } = flight, high = this.highest(own);
+    this.events.push({ kind: "cut", time: this.time, stroke, at, from, to, speed, tail: 1 - share(own), mass: jelly.piece.mass, stretch, gap, left, high, before });
   }
 
   private tellBlade(real: number): void {
@@ -315,16 +307,16 @@ export class JellyWorld implements World {
   }
 }
 
-/** The shape of a whole jelly. It is made only once, which takes some 20 ms. */
-export const wholeJelly = (): BodyShape => createMould(feel.JELLY.mould, feel.JELLY.cell, feel.JELLY.spacing);
+let whole: BodyShape | undefined;
+/** The shape of a whole jelly, a ball of radius 1. It is made only once, which takes some 20 ms. */
+export const wholeJelly = (): BodyShape =>
+  (whole ??= createShape({ field: (x, y, z) => Math.hypot(x, y - 1, z) - 1, low: [-1.1, -0.1, -1.1], high: [1.1, 2.1, 1.1] }, feel.JELLY.cell, feel.JELLY.spacing));
 
 /** The plane through the eye and a line of the picture. */
 function planeOf(from: Spot, to: Spot): CutPlane {
   const ux = to.x - from.x, uy = to.y - from.y, { EYE } = feel, nx = -uy * EYE, ny = ux * EYE, nz = -(from.x * uy - from.y * ux), long = Math.hypot(nx, ny, nz);
   return { origin: [from.x, from.y, 0], normal: [nx / long, ny / long, nz / long] as Vec3, roughness: 0, seed: 1 };
 }
-
-const farOut = ({ state: { middle: [x, y] } }: Piece): number => Math.hypot(x, y);
 
 /** The points of a surface that are nearest to the hole and farthest from it. */
 function reachOf(p: Float32Array): { readonly near: { readonly at: Spot; readonly far: number }; readonly far: { readonly at: Spot; readonly far: number } } {

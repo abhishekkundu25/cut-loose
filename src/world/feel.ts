@@ -1,31 +1,31 @@
-import type { MouldId } from "../core/types.ts";
-import type { Stiffness } from "../physics/material.ts";
 import type { Hole } from "../contract.ts";
+import type { Stiffness } from "../physics/material.ts";
 
 /**
  * Every number that makes the feel of the flight and the cut. Lengths are metres of the world, in which the nearest edge of
- * the picture is 4.5 away from the hole. Times are seconds of the simulation, unless it says real.
+ * the picture is 4.5 away from the hole. Times are seconds of the simulation, unless it says real. How they were found, and
+ * what each of them does, is in docs/world.md.
  */
 
 /** How far away the eye is from the plane in which everything flies. */
 export const EYE = 18;
 
 /** The hole, until the rules say how it is. */
-export const HOLE: Hole = { rim: 0.4, pull: 20, drain: 0.02 };
+export const HOLE: Hole = { rim: 0.75, pull: 36, drain: 0.245, thins: 2.5 };
 
-/** A whole jelly: its shape, how much larger it is than its mould, and the edges of its cells and of the triangles of its surface at rest. */
-export const JELLY: { readonly mould: MouldId; readonly size: number; readonly cell: number; readonly spacing: number } = { mould: "egg", size: 0.6, cell: 0.24, spacing: 0.06 };
-/** How soft it is. It is some hundred times softer than a jelly on a table, or no tide that one can play with would draw it out. */
-export const SOFT: Stiffness = { shear: 1, bulk: 1000, viscosity: 0.05, slow: 0 };
+/** A whole jelly is a ball of this radius. Its cells and the triangles of its surface have such edges, for a radius of 1. */
+export const JELLY = { radius: 0.48, cell: 0.2, spacing: 0.07 } as const;
+/** How soft it is: some hundred times softer than one on a table, or no tide that one can play with would draw it out. */
+export const SOFT: Stiffness = { shear: 0.9, bulk: 1000, viscosity: 0.094, slow: 0 };
 /** The longest step of the simulation. */
 export const STEP = 1 / 240;
 
 /** What is inside of the rim sinks to the middle and never comes back: from the rim it falls at this speed. */
-export const SINK = 5;
+export const SINK = 7;
 /** What is lost and hangs on something inside of the rim loses its way around the hole, by this part in a second. */
-export const REEL = 10;
-/** The tip can be inside for so long. After that nothing can be saved. */
-export const CAUGHT = 0.2;
+export const REEL = 14;
+/** The tip can be inside for so many real seconds, so that a swipe which is on its way still counts. After that all is lost. */
+export const CAUGHT = 0.15;
 /** When less than this part would be left outside, the far end was cut off and not the tail. */
 export const LEAST_KEPT = 0.25;
 /** Pieces that do not fall in shrink away after so many seconds, in so many. */

@@ -2,7 +2,7 @@ import { SurfaceKind } from "../core/types.ts";
 import type { BodyShape, MouldId } from "../core/types.ts";
 import { CORES, coreField } from "./core.ts";
 import { surfaceVolume } from "./deform.ts";
-import { MOULD_FIELDS } from "./fields.ts";
+import { MOULD_FIELDS, type MouldField } from "./fields.ts";
 import { cubeVolumes, MIN_FILL, nearestCube } from "./lattice.ts";
 import type { CellGrid } from "./lattice.ts";
 import { polygonise } from "./polygonise.ts";
@@ -17,13 +17,17 @@ export function createMould(id: MouldId, cellSize = DEFAULT_CELL_SIZE, spacing =
   const key = `${id}/${cellSize}/${spacing}`;
   const known = cache.get(key);
   if (known) return known;
-  const { field, low, high } = MOULD_FIELDS[id];
+  const shape = createShape(MOULD_FIELDS[id], cellSize, spacing);
+  cache.set(key, shape);
+  return shape;
+}
+
+/** Jelly in the form of any formula, which is below 0 inside. It has to stand on the floor or above it. */
+export function createShape({ field, low, high }: MouldField, cellSize = DEFAULT_CELL_SIZE, spacing = SURFACE_SPACING): BodyShape {
   // The box has just enough room around the mould for the usual triangles.
   const room = 2 * (spacing - SURFACE_SPACING);
   const mesh = polygonise(field, low.map((a) => a - room), high.map((a) => a + room), spacing);
-  const shape = embed(Float32Array.from(mesh.points), Float32Array.from(mesh.normals), mesh.indices, cellSize, spacing);
-  cache.set(key, shape);
-  return shape;
+  return embed(Float32Array.from(mesh.points), Float32Array.from(mesh.normals), mesh.indices, cellSize, spacing);
 }
 
 /** Points along each edge of a cell by which the liquid in it is measured. */

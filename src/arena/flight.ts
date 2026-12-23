@@ -28,7 +28,7 @@ interface Kernel {
 }
 
 /** What follows from a shape alone, for a jelly of size 1. */
-interface Weights {
+export interface Weights {
   readonly mass: Float64Array;
   readonly volume: Float64Array;
   readonly drag: Float64Array;
@@ -49,7 +49,7 @@ export function middleOf(shape: BodyShape): [number, number, number] {
   return [middle[0] / all, middle[1] / all, middle[2] / all];
 }
 
-function weigh(shape: BodyShape): Weights {
+export function weigh(shape: BodyShape): Weights {
   const before = known.get(shape);
   if (before) return before;
   const { cells, fill, nodeRest, cellSize, liquid } = shape.lattice, cube = cellSize ** 3;
@@ -158,6 +158,14 @@ export class Flight {
     this.kernel.look(body.index);
     this.publish(body, true);
     return body;
+  }
+
+  /** Takes over a body of another flight just as it is there. Returns null when there is no room for it. */
+  copy(from: Flight, { shape, size, firstNode }: Flyer): Flyer | null {
+    let i = 3 * firstNode;
+    return this.add(shape, size, (_, x, v, at) => {
+      for (let k = 0; k < 3; k++, i++) (x[at + k] = from.x[i]!), (v[at + k] = from.v[i]!);
+    });
   }
 
   /** Puts the pieces of a cut in the place of a body. They go on as they were. Returns null when there is no room for them. */
