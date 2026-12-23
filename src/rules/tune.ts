@@ -2,11 +2,10 @@
  * Plays runs with players made of code: `node src/rules/tune.ts [runs] [mouse|thumb]`. Prints what a designer wants to know:
  * whether daring pays, whether anybody gets far without a look, and how far apart hands are.
  */
-import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import type { World } from "../contract.ts";
-import { createPlayer, createScribbler, HANDS, PERFECT, type Hand, type Nerve, type Skill } from "./players.ts";
+import { createPlayer, createScribbler, HANDS, type Hand, type Nerve } from "./players.ts";
 import { random } from "./random.ts";
 import { playRun, type Picture, type Report } from "./runs.ts";
 import { TUNING, type Tuning } from "./tuning.ts";
@@ -21,6 +20,7 @@ export interface Job {
 /** Ways to play. Of each kind the best one counts, so that nobody can say that it was only played badly. */
 export const WAYS: Record<string, readonly Nerve[]> = {
   dares: [0.35, 0.2].flatMap((at) => [0.3, 0.4].map((small) => ({ by: "gap", at, takes: 0.3, small }) as const)),
+  "looks at the stretch": [1.5, 1.65, 1.8].map((at) => ({ by: "stretch", at, takes: 0.32, small: 0.38 })),
   early: [[0.35, 0.4], [0.42, 0.45]].map(([takes, small]) => ({ by: "stretch", at: 1.25, takes: takes!, small: small! })),
   "last moment": [0.3, 0.4].map((takes) => ({ by: "gap", at: -0.05, takes })),
   "smallest tail": [0.35, 0.15].map((at) => ({ by: "gap", at, takes: 0.13 })),
@@ -85,24 +85,26 @@ export function describe(name: string, how: string, reports: readonly Report[], 
 }
 
 /**
- * Prints what each way to play earns. The arguments are how many runs, `mouse` or `thumb`, `--ways` with only some of them,
- * `--tuning` with other numbers, and `--json` with a file for all runs.
+ * Prints what each way to play earns with an average hand, and with a shaky and a steady one. The arguments are how many runs,
+ * `mouse` or `thumb`, `--ways` with only some of them, `--average` to leave out the other hands, and `--tuning` with other numbers.
  */
 export async function table(given: readonly string[], player?: URL): Promise<void> {
-  const args = [...given], option = (name: string) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : undefined);
-  const change = JSON.parse(option("--tuning") ?? "{}") as Partial<Tuning>, only = option("--ways")?.split(","), json = option("--json");
+  const args = [...given], option = (name: string) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : undefined), isShort = args.includes("--average") && args.splice(args.indexOf("--average"), 1).length > 0;
+  const change = JSON.parse(option("--tuning") ?? "{}") as Partial<Tuning>, only = option("--ways")?.split(",");
   const tuning: Tuning = { ...TUNING, ...change, hole: { ...TUNING.hole, ...change.hole }, sweets: { ...TUNING.sweets, ...change.sweets } };
-  const [runs = "40", device = "mouse"] = args as [string?, (keyof typeof HANDS)?], picture: Picture = device === "thumb" ? "phone" : "computer", hands = HANDS[device], began = Date.now();
-  const kinds: { name: string; hand: Hand; nerves: readonly (Nerve | "scribbles")[] }[] = [
-    ...Object.entries(WAYS).map(([name, nerves]) => ({ name, hand: hands.average, nerves })), ...(["beginner", "good"] as const satisfies readonly Skill[]).map((skill) => ({ name: skill, hand: hands[skill], nerves: WAYS.dares! })),
-    { name: "never wrong", hand: PERFECT, nerves: WAYS.dares! }, { name: "scribbles", hand: hands.average, nerves: ["scribbles"] },
-  ];
-  const jobs = kinds.filter(({ name }) => !only || only.includes(name)).flatMap(({ name, hand, nerves }) => nerves.map((nerve) => ({ name, nerve, hand })));
-  const all = await many(jobs.map(({ nerve, hand }) => ({ nerve, hand, picture, tuning })), Number(runs), player), best = new Map<string, number>(), laps = all.map((reports) => mean(reports.map(({ laps }) => laps)));
-  jobs.forEach(({ name }, i) => best.set(name, laps[i]! > (laps[best.get(name) ?? -1] ?? -1) ? i : best.get(name)!));
-  const most = laps[best.values().next().value!]!;
-  for (const [name, i] of best) console.log(describe(name, jobs[i]!.nerve === "scribbles" ? "" : tell(jobs[i]!.nerve as Nerve), all[i]!, most));
-  if (json) writeFileSync(json, JSON.stringify(jobs.map((job, i) => ({ ...job, reports: all[i] }))));
+  const [runs = "40", device = "mouse"] = args as [string?, (keyof typeof HANDS)?], picture: Picture = device === "thumb" ? "phone" : "computer", began = Date.now();
+  const hands: Record<string, Hand> = isShort ? { average: HANDS[device].average } : HANDS[device], ways: Record<string, readonly (Nerve | "scribbles")[]> = { ...WAYS, scribbles: ["scribbles"] };
+  const jobs = Object.entries(ways).filter(([name]) => !only || only.includes(name)).flatMap(([name, nerves]) => Object.entries(hands).flatMap(([who, hand]) => nerves.map((nerve) => ({ key: `${name} ${who}`, name, nerve, hand }))));
+  const all = await many(jobs.map(({ nerve, hand }) => ({ nerve, hand, picture, tuning })), Number(runs), player), best = new Map<string, { readonly laps: number; readonly i: number }>();
+  jobs.forEach(({ key }, i) => {
+    const laps = mean(all[i]!.map(({ laps }) => laps));
+    if (laps > (best.get(key)?.laps ?? -1)) best.set(key, { laps, i });
+  });
+  const names = [...new Set(jobs.map(({ name }) => name))], most = best.get(`${names[0]} average`)!.laps;
+  for (const name of names) {
+    const { i } = best.get(`${name} average`)!, { nerve } = jobs[i]!, others = isShort ? "" : `  shaky ${best.get(`${name} beginner`)!.laps.toFixed(1)}  steady ${best.get(`${name} good`)!.laps.toFixed(1)}`;
+    console.log(describe(name, nerve === "scribbles" ? "" : tell(nerve), all[i]!, most) + others);
+  }
   console.log(`${runs} runs each, ${((Date.now() - began) / 1000).toFixed(0)} s`);
 }
 

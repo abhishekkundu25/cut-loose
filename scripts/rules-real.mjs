@@ -1,5 +1,6 @@
-// Usage: node scripts/rules-real.mjs [runs] [mouse|thumb] [--ways "dares,early"] [--tuning json] [--json file]
-// The same table as `node src/rules/tune.ts`, but on real jelly. A second of play takes some ten milliseconds.
+// Usage: node scripts/rules-real.mjs [runs] [mouse|thumb] [--ways "dares,early"] [--average] [--tuning json]
+// The same table as `node src/rules/tune.ts`, but on real jelly. A second of play takes 20 milliseconds, so ask
+// for a few ways at a time.
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "vite";
