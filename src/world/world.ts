@@ -148,7 +148,7 @@ export class JellyWorld implements World {
 
   /** The straight cut that the blade would make if it went on as it does, while it is in the jelly. */
   get aim(): { readonly from: Spot; readonly to: Spot } | null {
-    const { blade } = this, jelly = blade.down ? this.look() : null;
+    const { blade } = this, jelly = blade.down ? this.look(this.pace) : null;
     return jelly && blade.aim(jelly);
   }
 

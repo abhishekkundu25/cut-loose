@@ -29,6 +29,8 @@ interface Mark extends Spot {
 const FINE = 0.04;
 /** What is shorter than this inside of the jelly is no cut. */
 const SHORTEST = 0.05;
+/** How the way of the blade is looked at ahead, step by step and for how long at most, in real seconds. */
+const AHEAD = 1 / 240, LONGEST = 0.15;
 
 /**
  * Finds the cut that a stroke makes: straight from where the blade came into the jelly to where it went out. Both are seen from
@@ -94,9 +96,9 @@ export class Blade {
     this.leaves = this.lifted = this.isWithin = false;
   }
 
-  /** The straight cut as it would be if the blade went on like this, from one side of the jelly to the other. */
+  /** The straight cut as it would be if the blade and the jelly both went on like this, from one side to the other. `jelly` goes on for a real second here. */
   aim(jelly: Seen): { readonly from: Spot; readonly to: Spot } | null {
-    return this.entry < 0 ? null : this.lineIn(jelly);
+    return this.entry < 0 ? null : this.lineIn(jelly, this.ahead(jelly));
   }
 
   /** Goes along the way since the last frame, which took `dt` of real time. There is at most one cut in a frame, since that makes the jelly another one. */
@@ -169,9 +171,27 @@ export class Blade {
     return { ...line, speed, stroke: this.stroke };
   }
 
-  /** The line of its way so far, from side to side of the jelly as it is drawn now. */
-  private lineIn(jelly: Seen): { readonly from: Spot; readonly to: Spot } | null {
-    const { marks, entry } = this, last = marks.at(-1)!, first = marks[entry]!;
+  /** Where the blade will be when it makes the cut. It goes straight on, but the jelly turns meanwhile, so seen from there its way is bent. */
+  private ahead(jelly: Seen): Spot {
+    const { marks } = this, { turn } = jelly, now = marks.at(-1)!;
+    let k = marks.length - 1;
+    while (k > 0 && now.time - marks[k]!.time < BLADE_MEMORY / 2) k--;
+    const time = now.time - marks[k]!.time;
+    if (time <= 0) return now;
+    // Its way as somebody sees it who moves with the jelly, but does not turn, is straight.
+    const before = turned(marks[k]!, turn * time), vx = (now.x - before.x) / time, vy = (now.y - before.y) / time;
+    let spot: Spot = now;
+    for (let t = AHEAD; t < LONGEST; t += AHEAD) {
+      const next = turned({ x: now.x + vx * t, y: now.y + vy * t }, turn * t);
+      if (!hasMark(jelly, next)) break;
+      spot = next;
+    }
+    return spot;
+  }
+
+  /** The line of its way so far, or up to `last`, from side to side of the jelly as it is drawn now. */
+  private lineIn(jelly: Seen, last: Spot = this.marks.at(-1)!): { readonly from: Spot; readonly to: Spot } | null {
+    const { marks, entry } = this, first = marks[entry]!;
     // Through the middle of its way in the jelly, in a direction that is known from more of it where the jelly is thin.
     let back = entry;
     while (back > 0 && Math.hypot(last.x - marks[back]!.x, last.y - marks[back]!.y) < STRAIGHT) back--;
@@ -200,8 +220,13 @@ export class Blade {
 
 /** A place of the picture as seen from the jelly, when `when` of the frame has gone by. */
 function seenFrom({ x, y, angle, dx, dy, turn }: Seen, at: Spot, when: number, time: number): Mark {
-  const c = Math.cos(angle + turn * when), s = Math.sin(angle + turn * when), rx = at.x - x - dx * when, ry = at.y - y - dy * when;
-  return { x: rx * c + ry * s, y: ry * c - rx * s, time };
+  return { ...turned({ x: at.x - x - dx * when, y: at.y - y - dy * when }, angle + turn * when), time };
+}
+
+/** The same place for somebody who has turned by this angle. */
+function turned({ x, y }: Spot, angle: number): Spot {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return { x: x * c + y * s, y: y * c - x * s };
 }
 
 /** Where that is in the picture that was drawn last. */

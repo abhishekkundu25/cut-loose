@@ -355,6 +355,27 @@ describe("a cut", () => {
     expect(world.aim).toBeNull();
   });
 
+  test("gives up what the line has shown before, whichever way the finger goes around with a jelly that turns", () => {
+    for (const side of [1, -1]) {
+      const { world } = launch({ clockwise: true }), { world: twin } = launch({ clockwise: true });
+      for (const one of [world, twin]) wait(one, 0.25);
+      const way = across(world, 0.7, 1.3), spot = (i: number) => way(0.5 + side * (i / 9 - 0.5));
+      let line: ReturnType<typeof across> | null = null, cut: Of<"cut"> | undefined;
+      world.stroke("start", spot(0));
+      for (let i = 1; !cut; i++) {
+        world.stroke("move", spot(i));
+        [cut] = only(world.step(FRAME), "cut");
+        if (line) continue;
+        twin.step(FRAME);
+        const { aim } = world;
+        if (aim) line = (t) => ({ x: aim.from.x + (3 * t - 1) * (aim.to.x - aim.from.x), y: aim.from.y + (3 * t - 1) * (aim.to.y - aim.from.y) });
+      }
+      // The same jelly, cut at once along the first line that was shown.
+      const [shown] = only(swipe(twin, line!, 1e-9), "cut");
+      expect(Math.abs(cut.tail - shown!.tail)).toBeLessThan(0.02);
+    }
+  });
+
   test("feeds the hole with the tail", () => {
     const { world, scene } = launch();
     wait(world, 0.2);
