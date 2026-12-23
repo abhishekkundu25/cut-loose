@@ -10,13 +10,15 @@ import type { Stiffness } from "../physics/material.ts";
 /** How far away the eye is from the plane in which everything flies. */
 export const EYE = 18;
 
-/** The hole, until the rules say how it is. */
-export const HOLE: Hole = { rim: 0.75, pull: 36, drain: 0.245, thins: 2.5 };
+/** The hole, until the rules say how it is. The softness of the jelly belongs to it. */
+export const HOLE: Hole = { rim: 0.8, pull: 52, drain: 1.33, thins: 5 };
+/** From here a jelly takes about a lap until one sees a tail. */
+export const LAUNCH = 2.65;
 
 /** A whole jelly is a ball of this radius. Its cells and the triangles of its surface have such edges, for a radius of 1. */
-export const JELLY = { radius: 0.48, cell: 0.2, spacing: 0.07 } as const;
+export const JELLY = { radius: 0.44, cell: 0.2, spacing: 0.07 } as const;
 /** How soft it is: some hundred times softer than one on a table, or no tide that one can play with would draw it out. */
-export const SOFT: Stiffness = { shear: 0.9, bulk: 1000, viscosity: 0.094, slow: 0 };
+export const SOFT: Stiffness = { shear: 1.1, bulk: 1000, viscosity: 0.06, slow: 0 };
 /** The longest step of the simulation. */
 export const STEP = 1 / 240;
 

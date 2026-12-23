@@ -49,6 +49,7 @@ try {
       for (const command of commands) world.do(command);
       for (const [phase, spot] of strokes) world.stroke(phase, spot);
       const events = [...world.step(dt)];
+      stage.mood.rim = world.hole.rim;
       stage.render(dt);
       setTimeout(() => done({ events, flight: world.flight }), 4);
     })), now);

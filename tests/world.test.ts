@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { weigh, type Flyer } from "../src/arena/flight.ts";
 import type { GameEvent, Hole, Spot } from "../src/contract.ts";
 import type { BodyShape, DeformedSurface } from "../src/core/types.ts";
-import { CAUGHT, HOLE, SOFT } from "../src/world/feel.ts";
+import { CAUGHT, HOLE, LAUNCH, SOFT } from "../src/world/feel.ts";
 import { JellyWorld, type Scene } from "../src/world/world.ts";
 
 const FRAME = 1 / 60;
@@ -32,7 +32,7 @@ interface Start {
   readonly hole?: Hole;
   readonly clockwise?: boolean;
 }
-function launch({ distance = 2.6, mass = 1, hole = HOLE, clockwise = false }: Start = {}): { world: JellyWorld; scene: Shown } {
+function launch({ distance = LAUNCH, mass = 1, hole = HOLE, clockwise = false }: Start = {}): { world: JellyWorld; scene: Shown } {
   const scene = new Shown(), world = new JellyWorld(scene);
   world.do({ kind: "hole", hole, over: 0 });
   world.do({ kind: "launch", distance, mass, flavour: "lime", clockwise });
@@ -168,12 +168,12 @@ describe("without a cut", () => {
     }
     const at = (r: number) => seen.find((one) => one.r <= r)!.stretch;
     expect(at(2.5)).toBeLessThan(1.3);
-    expect(at(2.2)).toBeGreaterThan(1.3);
-    expect(at(1.9)).toBeGreaterThan(1.7);
+    expect(at(2.25)).toBeGreaterThan(1.3);
+    expect(at(1.86)).toBeGreaterThan(1.8);
   });
 
   test("the end is told four seconds ahead, to a frame, and then it is swallowed", () => {
-    const { world } = launch({ distance: 2.9 }), told: { at: number; left: number }[] = [];
+    const { world } = launch({ distance: 2.75 }), told: { at: number; left: number }[] = [];
     let touched = 0;
     const events: GameEvent[] = [];
     while (world.flight) {
@@ -190,7 +190,7 @@ describe("without a cut", () => {
     expect(only(run(world, 3), "swallowed")).toEqual([]);
     expect(world.flight).toBeNull();
     // A new go at once.
-    world.do({ kind: "launch", distance: 2.6, mass: 1, flavour: "lime", clockwise: true });
+    world.do({ kind: "launch", distance: LAUNCH, mass: 1, flavour: "lime", clockwise: true });
     expect(world.flight).toMatchObject({ mass: 1, laps: 0 });
   });
 
@@ -280,9 +280,10 @@ describe("a cut", () => {
       const { world } = launch();
       wait(world, 0.8);
       // Along with the jelly, as somebody would who follows it with the eyes: seen from there it is always the same straight way.
+      // In the direction in which it flies, or a hand as slow as this would nearly stand still, and that does not cut.
       const events: GameEvent[] = [];
       for (let k = 0; k <= frames; k++) {
-        world.stroke(k === 0 ? "start" : k === frames ? "end" : "move", across(world, 0.7, 0.6)(k / frames));
+        world.stroke(k === 0 ? "start" : k === frames ? "end" : "move", across(world, 0.7, 0.6)(1 - k / frames));
         events.push(...world.step(FRAME));
       }
       return only(events, "cut")[0]!.tail;
@@ -325,9 +326,9 @@ describe("a cut", () => {
 
   test("on the far side is told apart, and what is left falls in sooner", () => {
     const { world } = launch(), { world: other } = launch();
-    wait(world, 1);
-    wait(other, 1);
-    const events = swipe(world, across(world, 1.8));
+    wait(world, 2);
+    wait(other, 2);
+    const events = swipe(world, across(world, 1.5));
     expect(only(events, "cut")).toEqual([]);
     expect(only(events, "past")).toMatchObject([{ outer: true }]);
     expect(world.flight!.mass).toBeGreaterThan(0.75);
