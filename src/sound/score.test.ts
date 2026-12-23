@@ -90,3 +90,10 @@ it("celebrates simultaneous records once, falls silent once and returns immediat
   expect(frame(3.26, {}, start).bass).toBeGreaterThan(0);
   expect(cues().at(-1)).toBe("horn");
 });
+
+it("leaves a disappearing throw in the distance and ignores what happens after the run", () => {
+  const { frame, cues } = play();
+  frame(0.1, {}, { ...start, phase: "over", why: "far" });
+  frame(0.2, {}, { kind: "lap", laps: 2, time: 2, at }, { kind: "swallowed", at, time: 3, mass: 1 });
+  expect(cues()).toEqual(["halo"]);
+});

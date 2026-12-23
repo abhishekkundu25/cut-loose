@@ -5,7 +5,7 @@ import { random } from "./random";
 import { rate, type Bank, type Patch } from "./bank";
 
 const mix = {
-  voices: 36, drive: 1.45, knee: 0.52, ceiling: 0.81, floor: 27,
+  voices: 36, drive: 1.055, knee: 0.52, ceiling: 0.81, floor: 27,
   room: 0.22, feedback: 0.43, echoTone: 2740,
   breeze: 0.18, glide: 0.025, coast: 0.064, airFade: 0.034, airSpeed: 0.47,
 };
@@ -117,6 +117,7 @@ export class Mixer implements Output {
   private readonly previewBus: GainNode;
   private lastPreview = -Infinity;
   private held?: number;
+  private silent = false;
   private offset = 0;
   private readonly air;
   private now = 0;
@@ -309,6 +310,10 @@ export class Mixer implements Output {
 
   follow(time: number, tide: Tide) {
     time += this.offset;
+    if (this.silent) {
+      ease(this.tail, 1, time, 0.34);
+      this.silent = false;
+    }
     this.hole.gain.setTargetAtTime(tide.bass, time, 0.054);
     this.throat.gain.setTargetAtTime(tide.throat, time, 0.035);
     this.wire.speed.setTargetAtTime(tide.pitch, time, 0.023);
@@ -328,7 +333,7 @@ export class Mixer implements Output {
     for (const loop of [this.hole, this.throat, this.wire, this.echo]) ease(loop.gain, 0, time, 0.004);
     // Shut the return, so neither an old echo nor the final gulp can fill the silence.
     ease(this.tail, 0, time, 0.009);
-    this.tail.setTargetAtTime(1, time + 1.2, 0.26);
+    this.silent = true;
   }
 }
 

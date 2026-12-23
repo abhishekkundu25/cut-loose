@@ -5,6 +5,7 @@ import { random } from "./random";
 type Cut = Extract<GameEvent, { kind: "cut" }>;
 const pan = ({ x }: Spot) => 0.65 * Math.tanh(x / 2.4);
 const height = (high: number) => unit((high - 2.45) / 2.8);
+const overtone = (lift: number) => [1, 4 / 3, 1.5, 2][Math.round(lift * 3)];
 const strength = (speed: number) => unit(Math.sqrt(speed / 33));
 
 // The call always reaches up a ninth. Its answer changes under the same pedal.
@@ -23,7 +24,7 @@ export class Score {
   private pulse = 0;
   private heat = 0;
   private dare = 0;
-  private active = false;
+  private phase: "ready" | "start" | "over" = "ready";
   private cutAt = -Infinity;
   private topAt = -Infinity;
   private high = 0;
@@ -40,19 +41,20 @@ export class Score {
     const { out } = this;
     let record: "score" | "laps" | "throw" | undefined;
     for (const e of events) {
+      if (this.phase === "over" && e.kind !== "run" && e.kind !== "launched") continue;
       switch (e.kind) {
         case "run":
           if (e.phase === "over") {
-            if (this.active) this.end(t);
+            if (this.phase === "start") this.end(t, e.why === "far");
           } else {
-            this.active = e.phase === "start";
+            this.phase = e.phase;
             this.step = this.heat = this.dare = this.high = 0;
             this.next = this.pulse = t;
             this.cutAt = this.topAt = -Infinity;
           }
           break;
         case "launched":
-          this.active = true;
+          this.phase = "start";
           out.play("recoil", t, 0.29, 0.75, 0, 3);
           out.play("halo", t, 0.092, 0.5, -0.58, 2);
           break;
@@ -78,13 +80,13 @@ export class Score {
           } else out.play("miss", t, 0.22, 1, pan(e.at), 2);
           break;
         case "fed":
-          if (this.active) out.play("gulp", t, 0.31 + 0.27 * Math.sqrt(e.mass) + 0.11 * this.heat, 1.1 - 0.32 * e.mass, pan(e.at), 4);
+          out.play("gulp", t, 0.31 + 0.27 * Math.sqrt(e.mass) + 0.11 * this.heat, 1.1 - 0.32 * e.mass, pan(e.at), 4);
           break;
         case "top":
           this.high = height(e.high);
           this.topAt = t;
           out.cancel("throw", t);
-          out.play("halo", t, 0.095 - 0.061 * this.high, 1 + this.high, -0.91, 2);
+          out.play("halo", t, 0.095 - 0.061 * this.high, overtone(this.high), -0.91, 2);
           break;
         case "lap":
           out.play("tine", t, 0.21, [1.5, 0.75, 1, 1.125][e.laps % 4], pan(e.at), 3);
@@ -104,7 +106,7 @@ export class Score {
           break;
       }
     }
-    if (!this.active) return;
+    if (this.phase !== "start") return;
     if (record) {
       out.cancel("record", t);
       const notes = { score: [1, 1.5, 2.25, 2], laps: [0.75, 1, 1.5], throw: [1.5, 2.25, 3] }[record];
@@ -113,10 +115,11 @@ export class Score {
     if (flight) this.follow(t, flight);
   }
 
-  private end(t: number) {
-    this.active = false;
+  private end(t: number, far = false) {
+    this.phase = "over";
     this.out.quiet(t);
-    this.out.play("end", t, 0.64, 1, 0, 5);
+    if (far) this.out.play("halo", t, 0.14, 2, 0, 5);
+    else this.out.play("end", t, 0.64, 1, 0, 5);
   }
 
   private cut(t: number, e: Cut) {
@@ -131,7 +134,7 @@ export class Score {
     out.play("recoil", t + 0.009, 0.32 + 0.37 * Math.sqrt(e.tail), 1.11 - 0.42 * e.tail, hand / 2, 5);
     for (const side of [-1, 1]) {
       out.play("wing", t + 0.031 + side * 0.009, 0.24 - 0.084 * this.high, 1 + side * 0.014, side * wide, 4, "throw");
-      out.play("halo", t + 0.15, 0.13 - 0.07 * this.high, (side < 0 ? 2 / 3 : 1) * (1 + this.high), side * wide, 2, "throw");
+      out.play("halo", t + 0.15, 0.13 - 0.07 * this.high, (side < 0 ? 2 / 3 : 1) * overtone(this.high), side * wide, 2, "throw");
     }
     if (e.left <= 0.18 || e.gap <= 0.12) {
       // Only a last-instant escape gets the bright major third.
