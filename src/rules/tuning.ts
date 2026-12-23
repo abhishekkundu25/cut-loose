@@ -4,8 +4,8 @@ import { HOLE, LAUNCH } from "../world/feel.ts";
 export const TUNING = {
   /** As the search in docs/world.md found it. The softness of the jelly belongs to it. */
   hole: HOLE,
-  /** Where a jelly comes into its first orbit, and by how much that differs from run to run, so that nobody learns it by heart. */
-  distance: { from: LAUNCH - 0.15, to: LAUNCH + 0.15 },
+  /** Where a jelly comes into its first orbit. It differs from run to run, so that nobody learns it by heart, and leaves four to six seconds until the first cut has to be made. */
+  distance: { from: LAUNCH + 0.1, to: LAUNCH + 0.4 },
   /** Small jellies that drift in from the edge of the picture. They sink as the jelly does, and what nobody eats falls into the hole. */
   sweets: {
     /** Of a whole jelly. */
