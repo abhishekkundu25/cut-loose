@@ -8,8 +8,8 @@ export const LEAN = { back: 1.22, line: 0.29, swings: 5 } as const;
 
 /** The world stands nearly still for a moment when a cut is made, so that the eyes can take it in: how fast it goes then, for how long after a usual cut, after one in the last moment and after one that sets it free, and how soon it is back. */
 export const HOLD = { pace: 0.08, lasts: 0.045, close: 0.13, free: 0.20, back: 0.10 } as const;
-/** How fast the world goes for somebody who has yet to learn how to cut. */
-export const SLOWLY = 0.5;
+/** How fast the world goes while somebody new has to read and to cut, and in how many seconds it gets there and back. */
+export const SLOWLY = { pace: 0.5, over: 0.25 } as const;
 /** The last second: from so many seconds before the end on all closes in, and the world goes this much slower at the very end, which begins so many seconds before it. */
 export const DANGER = { from: 1.0, pace: 0.62, slows: 0.45, comes: 9, goes: 5 } as const;
 /** The jelly glows when it is so many times as long as at rest, and as much as it can at the other number. */
@@ -28,6 +28,11 @@ export const CLOSE = 0.34;
 
 /** A cut has to leave such a part of the jelly on the far side of the hole, and so much of a whole one, or it is the end. */
 export const LEAVES = { part: LEAST_KEPT, mass: TUNING.least } as const;
+/**
+ * A jelly that can spare less than such a part of itself has a red line across it. With a cut beyond that too little is left. It
+ * is there from so many seconds before the end on, and reaches so many metres beyond the jelly on both sides.
+ */
+export const SPARE = { from: 0.52, soon: 2.4, beyond: 0.24 } as const;
 /** How soon the line of the aim is there, and gone, and how soon its flash is over when it turns gold. */
 export const AIM = { comes: 40, goes: 16, snaps: 14 } as const;
 
@@ -44,8 +49,12 @@ export const WAY = { shoots: 0.34, goes: 5 } as const;
  */
 export const SINKS = { speed: 0.14, over: 0.8 } as const;
 
-/** A line on the jelly that shows somebody new how to cut: which part of the way from the tip to the middle it lies away from the tip, half of its length, how often a light runs along it, and how long that takes. */
-export const SHOWN = { from: 0.62, long: 0.5, every: 1.3, takes: 0.55 } as const;
+/**
+ * A line on the jelly that shows somebody new how to cut: the part that this gives up, and of a small jelly at most such a part of
+ * what that can spare. Half of its length, how often a light runs along it, and how long that takes. Less than a fifth does not
+ * throw a jelly, and a shaky thumb is off by a tenth.
+ */
+export const SHOWN = { gives: 0.34, spares: 0.7, long: 0.5, every: 1.3, takes: 0.55 } as const;
 
 /** The light that the jelly leaves behind: for how long, and up to twice as long after a great throw, how wide on each side for a whole one, and how strong while it is thrown as far as can be, thrown a little, and while it circles. */
 export const WAKE = { lasts: 0.5, wide: 0.38, great: 2.0, throws: 0.7, circles: 0.16 } as const;

@@ -1,11 +1,11 @@
 /** What stands on the page besides the picture. It only listens, and tells what was pressed. */
-import type { GameEvent, Memory, Spot, Wish } from "../contract.ts";
+import type { GameEvent, Memory, Spot, Twist, Wish } from "../contract.ts";
 import { add, addButton } from "./dom.ts";
 import type { Phase } from "./flow.ts";
 import { Hud } from "./hud.ts";
 import { Shelf } from "./shelf.ts";
 import type { Teacher } from "./teacher.ts";
-import { ARRIVALS, GUESTS, lessonFor, nearTo, toDo, toPlay, type Hand } from "./words.ts";
+import { lessonFor, nearTo, toBeat, toDo, toPlay, TWISTS, type Hand } from "./words.ts";
 import "./page.css";
 
 export interface PageHooks {
@@ -13,10 +13,10 @@ export interface PageHooks {
   play(wish: Wish): void;
   /** The pause, or the settings. */
   menu(): void;
+  /** What the run of a day has of its own. */
+  twist(day: string): Twist | undefined;
 }
 
-/** Seconds for which one reads what a new hole asks for, and what to do about a guest that has never been there. */
-const READS = { hole: 3.6, guest: 6 } as const;
 /** Somebody who has not played as often as this has enough to learn without a run of the day. */
 const SEASONED = 3;
 /** The day by the clock of the player, as "2026-12-24". */
@@ -27,25 +27,23 @@ const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12"
 
 export class Page {
   private readonly hud: Hud;
-  private readonly says: HTMLElement;
+  /** The one text while a jelly flies, and the two lines while none does. */
+  private readonly tells: HTMLElement;
   private readonly near: HTMLElement;
   private readonly next: HTMLElement;
   private readonly shelf: Shelf;
   private readonly day: HTMLButtonElement;
   private readonly menu: HTMLButtonElement;
-  /** For how many seconds what is new still stands there, and which guests it is about. */
-  private left = 0;
-  private readonly guests = new Set<number>();
-  private text = "";
-  /** What was remembered when the phase began. */
-  private memory: Memory | undefined;
+  /** What was remembered when the run began. */
+  private before: Memory | undefined;
 
-  constructor(private readonly root: HTMLElement, private readonly hand: () => Hand, hooks: PageHooks) {
+  constructor(private readonly root: HTMLElement, private readonly hand: () => Hand, private readonly hooks: PageHooks) {
     this.hud = new Hud(root);
-    this.says = add(root, "says", "p");
-    this.says.setAttribute("role", "status");
-    this.near = add(this.says, "near", "span");
-    this.next = add(this.says, "next", "span");
+    this.tells = add(root, "tells", "p");
+    const says = add(root, "says", "p");
+    for (const text of [this.tells, says]) text.setAttribute("role", "status");
+    this.near = add(says, "near", "span");
+    this.next = add(says, "next", "span");
     this.shelf = new Shelf(root, (flavour) => hooks.play({ flavour }));
     this.day = addButton(root, "day", `${SUN}<span></span>`, () => hooks.play({ day: today() }));
     this.day.hidden = true;
@@ -55,61 +53,37 @@ export class Page {
   /** Where the game is. The style shows what belongs to that. */
   show(phase: Phase, memory: Memory | undefined, flavour: string | null = null): void {
     this.root.dataset.phase = phase;
-    this.memory = memory;
+    if (phase === "flying") this.before = memory;
     this.menu.setAttribute("aria-label", phase === "flying" || phase === "escaped" ? "Pause" : "Open the settings");
     if (phase === "title") this.say(null, toPlay(this.hand()));
-    // Nothing is to be read on the way to the next hole.
-    if (phase === "escaped") this.say(null, null);
     if (!memory || (phase !== "title" && phase !== "over")) return;
     this.shelf.fill(memory, flavour);
-    const { day, runs } = memory, laps = day?.day === today() ? day.laps : null;
+    const { day, runs } = memory, now = today(), laps = day?.day === now ? day.laps : null, twist = this.hooks.twist(now);
     this.day.hidden = runs < SEASONED;
     this.day.classList.toggle("fresh", laps === null);
-    this.day.querySelector("span")!.innerHTML = `Play today's run${laps === null ? "" : ` <b>${laps}</b>`}`;
+    this.day.querySelector("span")!.innerHTML = `${laps === null ? "Play today's run" : toBeat(0, 0, now, laps)}${twist ? `<small>${TWISTS[twist]}</small>` : ""}`;
   }
 
   look(half: Spot, rim: number): void {
     this.hud.look(half, rim);
   }
 
-  /** `real` is how many seconds have gone by. */
-  hear(events: readonly GameEvent[], { lesson, missed }: Pick<Teacher, "lesson" | "missed">, real: number): void {
-    this.hud.hear(events, this.memory);
-    this.left -= real;
+  hear(events: readonly GameEvent[], { says, many, missed, hasEaten }: Pick<Teacher, "says" | "many" | "missed" | "hasEaten">): void {
+    const { runs = 0, laps: best = 0, holes: most = 0 } = this.before ?? {};
+    this.hud.hear(events, this.before);
     for (const event of events) {
-      if (event.kind === "arrived") this.tell(ARRIVALS[event.change], READS.hole);
-      else if (event.kind === "guest") {
-        if (event.isNew) this.tell(GUESTS[event.what], READS.guest);
-        // The others of a string come along with the first one.
-        if (event.isNew || this.guests.size > 0) this.guests.add(event.id);
-      } else if (event.kind === "ate") {
-        // Nobody has to be told to eat what is eaten.
-        if (this.guests.delete(event.id) && this.guests.size === 0) this.left = 0;
-      } else if (event.kind === "run") {
-        this.left = 0;
-        this.guests.clear();
-        if (event.phase === "over") {
-          const ended = { missed, why: event.why ?? "late", isBest: this.root.classList.contains("record"), nearest: event.nearest ?? null, flavour: event.flavour ?? "" };
-          this.say(nearTo(ended), toDo(ended, this.hand()));
-        }
-      }
+      if (event.kind !== "run" || event.phase !== "over") continue;
+      const { cause = "late", gave, spare, missing = 0, nearest = null, laps, holes = 0, flavour = "" } = event;
+      const ended = { missed, cause, gave, spare, hasEaten, missing, isNew: most + holes === 0, isBest: runs > 0 && laps > best, isMost: holes > most, holes, nearest, flavour };
+      this.say(nearTo(ended), toDo(ended, this.hand()));
     }
-    if (this.root.dataset.phase === "flying" && this.left <= 0) this.say(null, lesson && lessonFor(lesson, this.hand()));
+    // It stays there while it fades.
+    this.tells.classList.toggle("shown", says !== null);
+    const text = says && lessonFor(says, this.hand(), many);
+    if (text && text !== this.tells.textContent) this.tells.textContent = text;
   }
 
-  private tell(news: string, seconds: number): void {
-    this.guests.clear();
-    this.left = seconds;
-    this.say(null, news);
-  }
-
-  /** At most two short lines. Null takes them away, but leaves them there while they fade. */
-  private say(near: string | null, next: string | null): void {
-    const text = `${near ?? ""}\n${next ?? ""}`;
-    if (text === this.text) return;
-    this.text = text;
-    this.says.classList.toggle("shown", next !== null);
-    if (next === null) return;
+  private say(near: string | null, next: string): void {
     this.near.textContent = near;
     this.next.textContent = next;
   }

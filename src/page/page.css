@@ -97,6 +97,16 @@ body {
 .laps span {
   display: block;
 }
+/* So many it takes to the way out. It goes below the number, which stays where it is. */
+.laps small {
+  position: absolute;
+  left: 50%;
+  top: 104%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.36em;
+  color: var(--soft);
+}
 .record .laps {
   color: var(--gold);
 }
@@ -178,23 +188,40 @@ body {
   --tint: #7af0a8;
 }
 
-/* The one text, in the same place all through the game. Nothing that flies gets there but far out. */
+/* The one text while a jelly flies, where that seldom gets: below on a tall picture, and at the left side of a wide one. */
+.tells,
+.says {
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 1px 10px rgb(3 4 10 / 0.9), 0 0 3px rgb(3 4 10 / 0.8);
+  opacity: 0;
+}
+.tells {
+  left: 50%;
+  bottom: max(9vh, calc(env(safe-area-inset-bottom) + 34px));
+  width: min(92vw, 40em);
+  transform: translateX(-50%);
+  font-size: 1.3em;
+  font-weight: 650;
+  transition: opacity 0.22s;
+}
+[data-phase="flying"] .tells.shown {
+  opacity: 1;
+}
+/* The lines while nothing flies stand above what one chooses, and leave at once. */
 .says {
   left: 50%;
   bottom: var(--low);
   width: min(92vw, 40em);
   transform: translateX(-50%);
-  text-align: center;
-  text-wrap: balance;
-  text-shadow: 0 1px 10px rgb(3 4 10 / 0.9), 0 0 3px rgb(3 4 10 / 0.8);
-  opacity: 0;
-  transition: opacity 0.22s;
+  transition: opacity 0.12s;
 }
-.says.shown {
+:is([data-phase="title"], [data-phase="over"]) .says {
   opacity: 1;
+  transition: opacity 0.35s;
 }
 [data-phase="over"] .says {
-  transition: opacity 0.35s 0.5s;
+  transition-delay: 0.5s;
 }
 .says span {
   display: block;
@@ -215,7 +242,7 @@ body {
   }
 }
 
-/* What one chooses stands at the edges, and is only there while nothing flies. */
+/* What one chooses stands at the edges, and is only there while nothing flies. It can be pressed as soon as it is seen, and not before. */
 .shelf,
 .photo,
 .day {
@@ -227,7 +254,7 @@ body {
 [data-phase="over"] :is(.shelf, .photo, .day) {
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.4s 0.9s;
+  transition: opacity 0.4s 0.9s, visibility 0s 0.95s;
 }
 [data-phase="title"] :is(.shelf, .day) {
   transition-delay: 0.2s;
@@ -311,12 +338,13 @@ body {
 #ui .day {
   top: max(8px, env(safe-area-inset-top));
   left: max(8px, env(safe-area-inset-left));
-  height: 40px;
-  padding: 0 14px 0 9px;
+  min-height: 40px;
+  padding: 4px 16px 4px 9px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  border-radius: 20px;
+  gap: 8px;
+  border-radius: 22px;
+  text-align: left;
   background: rgb(10 14 34 / 0.55);
   color: var(--soft);
   white-space: nowrap;
@@ -327,6 +355,11 @@ body {
 .day b {
   color: var(--ink);
   font-weight: 650;
+}
+.day small {
+  display: block;
+  font-size: 0.82em;
+  color: var(--soft);
 }
 
 /* Large enough for a thumb, in the corner where no swipe begins. */
@@ -462,22 +495,33 @@ body {
   --photo: clamp(58px, 13vmin, 118px);
   --low: calc(max(12px, env(safe-area-inset-bottom)) + var(--cell) + 10px);
 }
+@media (min-aspect-ratio: 4/3) {
+  .tells {
+    left: max(var(--edge), env(safe-area-inset-left));
+    bottom: auto;
+    top: 50%;
+    width: min(19vw, 9em);
+    transform: translateY(-50%);
+    text-align: left;
+    font-size: 1.5em;
+  }
+}
 @media (max-aspect-ratio: 3/4) {
   :root {
     --cell: min(13.4vw, 70px);
     --columns: 7;
     --low: calc(max(12px, env(safe-area-inset-bottom)) + 2 * var(--cell) + 26px);
   }
-  /* While one flies there are no jellies below, and next to where the text stands otherwise comes the next hole. */
-  :is([data-phase="flying"], [data-phase="escaped"]) .says {
-    bottom: max(9vh, calc(env(safe-area-inset-bottom) + 34px));
+  /* The next hole is seen above the jellies on the right, see FAR in src/render/places.ts. So the lines stand between that and the hole. */
+  [data-phase="over"] .says {
+    bottom: calc(24vh + 11vw);
   }
   /* Two rows of jellies need all of the lowest part. */
   #ui .photo {
-    bottom: calc(var(--low) + 74px);
+    bottom: var(--low);
   }
   /* The run of the day needs the first line. */
   [data-phase="over"] .top {
-    transform: translateY(46px);
+    transform: translateY(54px);
   }
 }

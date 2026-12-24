@@ -49,7 +49,7 @@ const show: Rules = createRules(undefined, { ...TUNING, distance: SHOW }), demo 
 const teacher = new Teacher(new Set((keep.read(KNOWS) ?? "").split(",").filter(Boolean) as Lesson[]));
 let hand: Hand = matchMedia("(pointer: coarse)").matches ? "finger" : "mouse", flavour: string | null = null;
 
-const page = new Page(ui, () => hand, { play: begin, menu: halt });
+const page = new Page(ui, () => hand, { play: begin, menu: halt, twist: (day) => game.twist?.(day) });
 const panel = new Panel(document.body, settings, { onChange: apply, onPress: () => sound.button(), onClose: goOn });
 const flow = new Flow((phase) => page.show(phase, game.memory, flavour));
 /** It shows the jelly and the hole that it has to do with, but on the way to the next one above all the jelly. */
@@ -73,7 +73,6 @@ function begin(wish: Wish = {}): void {
   picture.sweepName();
   game.start(seed(), sight(), wish);
   flow.begin();
-  picture.shows = !teacher.known.has("cut");
 }
 
 /** Real seconds since the hand on the title has failed, and how far the world is back to its speed after a pause, 0 to 1. */
@@ -97,12 +96,13 @@ function advance(real: number, gap = real): void {
   if (isTitle) failed ||= events.some((event) => event.kind === "run" && event.phase === "over") ? real : 0;
   else {
     const knew = teacher.known.size;
-    teacher.hear(events, world.flight, real);
+    teacher.hear(events, world.flight, real, (id) => stage.sweets.get(-1 - id)?.at ?? null);
     if (teacher.known.size > knew) keep.write(KNOWS, [...teacher.known].join());
+    ({ shows: picture.shows, slows: picture.slows } = teacher);
     flow.hear(events, real);
     // It has left the finger behind.
     if (flow.phase !== "flying") fingers.forgetAll();
-    page.hear(events, teacher, real);
+    page.hear(events, teacher);
     photo.hear(events);
     sound.follow(world.flight, real);
     sound.hear(events, real);

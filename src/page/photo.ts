@@ -44,6 +44,7 @@ export class Photo {
   private shot: Shot | null = null;
   private coming: (Shot & { wait: number }) | null = null;
   private tally = { laps: 0, holes: 0, day: undefined as string | undefined };
+  private isOver = false;
 
   /** `game` is what is drawn, and `at` tells which place of it is the most interesting right now, and how large half of it is. */
   constructor(parent: Element, private readonly game: HTMLCanvasElement, private readonly at: () => { readonly at: Spot; readonly half: Spot }) {
@@ -56,9 +57,11 @@ export class Photo {
 
   hear(events: readonly GameEvent[]): void {
     for (const event of events) {
-      if (event.kind === "run" && event.phase === "ready") [this.shot, this.coming, this.tally] = [null, null, { laps: 0, holes: 0, day: event.day }];
-      else if (event.kind === "run" && event.phase === "over") {
-        this.tally = { laps: event.laps, holes: event.holes ?? 0, day: event.day };
+      if (event.kind === "run" && event.phase === "ready") {
+        [this.shot, this.coming, this.tally, this.isOver] = [null, null, { laps: 0, holes: 0, day: event.day }, false];
+        this.button.hidden = true;
+      } else if (event.kind === "run" && event.phase === "over") {
+        [this.tally, this.isOver] = [{ laps: event.laps, holes: event.holes ?? 0, day: event.day }, true];
         this.show();
       } else if (event.kind === "record" && event.what === "throw") this.take("throw", event.value, `${event.value.toFixed(1)} m`, "high", "Throw it higher");
       else if (event.kind === "close") this.take("close", -event.seconds, `${event.seconds.toFixed(2)} s`, "left when I cut", "Cut later than I did");
@@ -78,11 +81,14 @@ export class Photo {
     const { at, half } = this.at(), { width, height } = this.game;
     this.taken[1].drawImage(this.game, ...cropAt(at, half, width, height), 0, 0, CARD.width, CARD.height);
     [this.shot, this.coming] = [this.coming, null];
+    // It is there from now on, though the style shows it only at the end. What comes out of nothing cannot fade in.
+    this.button.hidden = false;
+    // The end can come sooner than the picture.
+    if (this.isOver) this.show();
   }
 
   /** A run without a moment has no picture. */
   private show(): void {
-    this.button.hidden = !this.shot;
     if (!this.shot) return;
     const [, c] = this.shown;
     c.imageSmoothingQuality = "high";

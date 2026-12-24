@@ -69,23 +69,44 @@ describe("the picture", () => {
     expect(overlay.aimed).toBeLessThan(0.02);
   });
 
-  it("shows somebody new where to cut, with time enough for it, until that is done, and again after a cut on the wrong side", () => {
-    const { picture, overlay, go } = open(), shown = () => overlay.aimed > 0.5;
-    picture.shows = true;
-    go(0.2);
-    expect(shown()).toBe(true);
-    expect(picture.pace).toBeLessThan(0.7);
-    // Across the jelly, between its tip and its middle.
-    const [from, to] = lineOf(overlay);
-    expect((from.x + to.x) / 2).toBeGreaterThan(FLIGHT.tip.x);
-    expect((from.x + to.x) / 2).toBeLessThan(FLIGHT.at.x);
-    go(0.5, [CUT]);
-    expect(shown()).toBe(false);
-    expect(picture.pace).toBe(1);
-    go(0.5, [{ kind: "past", time: 3, stroke: 2, at: { x: 2.4, y: 0 }, outer: false }]);
-    expect(shown()).toBe(false);
-    go(0.5, [{ kind: "past", time: 3, stroke: 2, at: { x: 2.4, y: 0 }, outer: true }]);
-    expect(shown()).toBe(true);
+  it("shows somebody new where to cut, and goes slowly for that, as long as it is asked to", () => {
+    const { picture, overlay, go } = open(), shown = () => overlay.aimed > 0.5, middle = () => (lineOf(overlay)[0].x + lineOf(overlay)[1].x) / 2;
+    picture.shows = picture.slows = true;
+    go(0.3);
+    expect([shown(), picture.pace]).toEqual([true, 0.5]);
+    // Straight across, and about a third of it lies before that.
+    expect((middle() - 1.2) / 1.6).toBeCloseTo(0.34, 2);
+    // Less when it can spare less.
+    go(0.1, [{ kind: "dare", level: 0.5, spare: 0.2 }]);
+    expect((middle() - 1.2) / 1.6).toBeLessThan(0.2);
+    picture.shows = picture.slows = false;
+    go(0.5);
+    expect([shown(), picture.pace]).toEqual([false, 1]);
+  });
+
+  it("draws a red line across a small jelly that comes near, beyond which a cut leaves too little", () => {
+    const { overlay, now, go } = open(), dare = (spare: number): GameEvent => ({ kind: "dare", level: 0.5, spare });
+    go(1, [dare(0.3)]);
+    // Not while it is far away, and never on one that can spare a lot.
+    expect(overlay.limits).toBeLessThan(0.02);
+    now.flight = { ...FLIGHT, left: 1 };
+    go(1, [dare(0.8)]);
+    expect(overlay.limits).toBeLessThan(0.02);
+    go(0.5, [dare(0.3)]);
+    expect(overlay.limits).toBeGreaterThan(0.9);
+    const { x, y, z, w } = overlay.zone;
+    expect(Math.hypot((x + z) / 2, (y + w) / 2)).toBeCloseTo(1.2 + 1.6 * 0.3, 1);
+    // It is gone with the end of the run.
+    go(0.3, [{ kind: "dare", level: 0 }]);
+    expect(overlay.limits).toBeLessThan(0.02);
+  });
+
+  it("promises no throw to a jelly that is too small to be thrown", () => {
+    const { overlay, go } = open();
+    go(0.2, [{ ...CUT, tail: 0.6, mass: 0.15 }]);
+    expect(overlay.way).toBeLessThan(0.02);
+    go(0.2, [CUT]);
+    expect(overlay.way).toBe(1);
   });
 
   it("lets the rim flare up when the hole eats, also a tail that it had hold of before the cut", () => {
