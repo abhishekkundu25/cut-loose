@@ -679,12 +679,13 @@ describe("the run of a day", () => {
     expect(commands(of("faster").first.commands, "time")[0]!.pace).toBeGreaterThan(1.05 * TUNING.pace);
     const near = of("nearer").rules;
     expect(events(near.step(FRAME, [], flying(2, { laps: TUNING.escape.laps / 2 })).events, "escape")[0]!.comes).toBe(1);
-    // As soon as one guest is eaten there is the next.
+    // Both kinds are there at once, and soon again.
     const full = of("guests").rules;
     full.step(FRAME, [launched!], whole);
-    const eaten = events(go(full, TUNING.guests.first, whole).events, "guest");
+    const eaten = events(go(full, 2, whole).events, "guest");
+    expect(new Set(eaten.map(({ what }) => what)).size).toBe(2);
     full.step(FRAME, eaten.map(({ id }) => ({ kind: "ate", time: 5, id, at: { x: 5, y: 0 }, mass: 0.1 })), whole);
-    expect(events(go(full, TUNING.guests.again / 2, whole).events, "guest").length).toBeGreaterThan(0);
+    expect(new Set(events(go(full, 4, whole).events, "guest").map(({ what }) => what)).size).toBe(2);
   });
 });
 

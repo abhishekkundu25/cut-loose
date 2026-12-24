@@ -21,7 +21,7 @@ export interface Guests {
 export const known = ({ laps, holes }: Pick<Memory, "laps" | "holes">, tuning: Tuning["guests"]): readonly Kind[] => KINDS.filter((kind) => (kind === "pearl" ? laps >= tuning.pearl.after : holes >= tuning.comet.after));
 
 /** `can` are those that may come, and `seen` what has come on this device so far, which learns of what comes now. With `isFair` nothing hangs on that. */
-export function createGuests(tuning: Tuning["guests"], { pull, clockwise }: { readonly pull: number; readonly clockwise: boolean }, can: readonly Kind[], isFair: boolean, seen: Set<Kind>, dice: Random, ids: () => MorselId): Guests {
+export function createGuests(tuning: Omit<Tuning["guests"], "often">, { pull, clockwise }: { readonly pull: number; readonly clockwise: boolean }, can: readonly Kind[], isFair: boolean, seen: Set<Kind>, dice: Random, ids: () => MorselId): Guests {
   const { mass, first, again, pearl, comet } = tuning, here = new Set<MorselId>();
   let time = 0, next = first, last: Kind | null = null;
 

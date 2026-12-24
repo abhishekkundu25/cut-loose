@@ -33,8 +33,8 @@ export const TUNING = {
     mass: 0.68,
     /** Seconds of the world until the first one comes to a hole, and from when one was eaten until the next. */
     first: 5, again: 15,
-    /** The same on a day that is full of them. */
-    often: 3,
+    /** On a day that is full of them both kinds are there at once, and soon again. */
+    often: { first: 1, again: 3 },
     /** White pearls close behind each other on a round orbit: they come for the first time after a run of so many laps, how many, how far out, and metres from one to the next. */
     pearl: { after: 8, many: 4, out: 5, apart: 1 },
     /** It comes in from far out and goes back there. For the first time after a run that has left so many holes, and its nearest and its farthest point. */
@@ -58,8 +58,8 @@ export const TUNING = {
   changes: ["hungrier", "around", "fewer", "faster"] as readonly Change[],
   /** How many times stronger the drain of a hungrier one is, and how many times as fast time runs at a faster one. */
   hungrier: 1.2, faster: 1.1,
-  /** So many of these steps at once make the twist of a day, from its first hole on. One has to feel it. */
-  twists: { hungrier: 2, faster: 2, fewer: 1 } as Readonly<Record<Exclude<Change, "around">, number>>,
+  /** So many of these steps at once make the twist of a day, from its first hole on. One has to feel it, but a hole that is hungrier by two steps halves the laps. */
+  twists: { hungrier: 1, faster: 2, fewer: 1 } as Readonly<Record<Exclude<Change, "around">, number>>,
   /** How fast time runs. With 1 there would be a cut every six or seven seconds, which is too slow for a game. */
   pace: 1.4,
   /** Out of the picture time runs faster by the square of how far out the jelly is, so that nobody waits. But never faster than this. */

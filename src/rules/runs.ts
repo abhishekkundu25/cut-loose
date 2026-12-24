@@ -44,7 +44,7 @@ export interface Report {
 
 const FRAME = 1 / 60;
 /** Of somebody who has seen all that there is, since the first runs are not like the others. */
-const PLAYED: Keep = { read: () => JSON.stringify({ runs: 99, guests: KINDS }), write() {} };
+const PLAYED: Keep = { read: () => JSON.stringify({ runs: 99, laps: 99, holes: 9, guests: KINDS }), write() {} };
 
 export function playRun(player: Player, seed: number, { tuning, picture = "computer", longest = 300, world = createFlatWorld(PICTURES[picture]), keep = PLAYED, wish }: { tuning?: Tuning; picture?: Picture; longest?: number; world?: World; keep?: Keep; wish?: Wish } = {}): Report {
   const known = new Set<number>(), rules = createRules(keep, tuning), half = PICTURES[picture], cuts: Report["cuts"][number][] = [];

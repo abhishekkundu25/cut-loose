@@ -54,7 +54,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   let isFresh = false;
   /** The day whose run this is, what is different on it, and whether it is the go that counts. */
   let day: string | undefined, twist: Twist | undefined, counts = false;
-  let place: Place = placeOf(1, true), sky: Sky, guests: Guests, witness: Witness, flavour = "", ids = 0, pace = 1;
+  let place: Place = placeOf(1, true), sky: Sky, guests: readonly Guests[] = [], witness: Witness, flavour = "", ids = 0, pace = 1;
   /** What all chance in this run comes from, and the guests that this device has seen. */
   let seeds: readonly number[] = [0], seen = new Set<Kind>();
   /** What this run has brought. Around this hole: the cuts that might have set the jelly free, how large it was at most while one could, and how it was a step before. */
@@ -78,10 +78,11 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
 
   /** A new jelly around this hole, in place of whatever was there. */
   function come(distance: number, mass: number): void {
-    const { number, hole, clockwise, many } = place, around = { pull: hole.pull, clockwise, many }, { often: again } = tuning.guests;
+    const { number, hole, clockwise, many } = place, around = { pull: hole.pull, clockwise, many }, { often, ...usual } = tuning.guests, isFull = twist === "guests", can = day === undefined ? known(memory.now, tuning.guests) : KINDS;
     // Each with its own chance, so that nothing that happens around one hole changes what comes at the next.
     sky = createSky(tuning.sweets, around, random(...seeds, number, 1), () => ids++);
-    guests = createGuests(twist === "guests" ? { ...tuning.guests, again } : tuning.guests, around, day === undefined ? known(memory.now, tuning.guests) : KINDS, day !== undefined, seen, random(...seeds, number, 2), () => ids++);
+    // One at a time, but on some days of each kind one.
+    guests = (isFull ? can.map((kind) => [kind]) : [can]).map((kinds, i) => createGuests(isFull ? { ...usual, ...often } : usual, around, kinds, day !== undefined, seen, random(...seeds, number, 2 + i), () => ids++));
     witness = createWitness(tuning);
     pace = place.pace;
     commands.push({ kind: "clear" }, { kind: "time", pace, over: 0 }, { kind: "hole", hole, over: 0 }, { kind: "launch", distance, mass, flavour, clockwise }, ...sky.open());
@@ -175,7 +176,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
 
   function fly(dt: number, happened: readonly GameEvent[], flight: Flight | null): void {
     sky.hear(dt * pace, happened);
-    guests.hear(dt * pace, happened);
+    for (const one of guests) one.hear(dt * pace, happened);
     witness.hear(happened, was);
     quiet = happened.some((event) => event.kind === "cut" || event.kind === "ate" || (event.kind === "past" && event.outer)) ? 0 : quiet + dt;
     for (const event of happened) {
@@ -189,9 +190,11 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     if (Math.hypot(flight.at.x, flight.at.y) > tuning.gone) return end("far", witness.wasted(true));
     const sweets = sky.serve(flight);
     commands.push(...sweets);
-    const guest = guests.serve();
-    commands.push(...guest.commands);
-    events.push(...guest.events);
+    for (const one of guests) {
+      const guest = one.serve();
+      commands.push(...guest.commands);
+      events.push(...guest.events);
+    }
     if (sweets.length) events.push({ kind: "heat", level: sky.heat });
     events.push({ kind: "dare", level: Math.max(0, 1 - flight.left / tuning.near), spare: Math.max(0, 1 - tuning.least / flight.mass) });
     look(flight);
