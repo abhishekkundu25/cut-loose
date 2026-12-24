@@ -19,7 +19,7 @@ function open(world: Partial<Pick<World, "flight" | "aim">> = {}) {
   // The jelly is even from its tip to its other end.
   const spread = (ax: number) => ({ low: ax * FLIGHT.at.x - 0.8, deep: 1.6 / 40, parts: new Float64Array(40).fill(1 / 40) });
   const now = { hole: { rim: 0.4, pull: 20, drain: 0 }, flight: FLIGHT as Flight | null, aim: null as World["aim"], time: 0, ...world };
-  const picture = createPicture({ mood, overlay, half, sweets: new Map(), scaleAt: () => 1, jellyAt: ({ x, y }) => ({ x, y, size: 1 }), spread, wound: () => {}, bite: () => {}, hide: () => {}, welcome: () => {} }, now);
+  const picture = createPicture({ mood, overlay, half, sweets: new Map(), scaleAt: () => 1, jellyAt: ({ x, y }) => ({ x, y, size: 1 }), spread, wound: () => {}, bite: () => {}, hide: () => [], welcome: () => {} }, now);
   const go = (seconds: number, events: readonly GameEvent[] = []) => {
     picture.hear(events, FRAME);
     for (let time = FRAME; time < seconds; time += FRAME) picture.hear([], FRAME);

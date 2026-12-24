@@ -108,6 +108,19 @@ describe("the teacher", () => {
     expect(go(CALM, flight(1.1), [cut(), escape(0.2, 1)])).toEqual([]);
   });
 
+  it("tells at once what it means that the next hole has come, and slows time down when there is little of it", () => {
+    const { teacher, go } = open("cut", "eat");
+    go(1, flight(0.85), [ready]);
+    expect(go(CALM, flight(0.6, 2.7), [cut()])).toEqual([]);
+    expect(go(3, flight(0.6, 2.6), [escape(0, 1)])).toEqual(["grow"]);
+    expect(teacher.slows).toBe(true);
+    // Later there is always time after the next cut.
+    go(1, flight(0.6, DANGER));
+    expect(go(CALM, flight(0.6, 2.6), [cut()])).toEqual([]);
+    expect(go(1, flight(0.6))).toEqual(["grow"]);
+    expect(teacher.slows).toBe(false);
+  });
+
   it("never tells anybody to wait for gold before there can be any", () => {
     const { go } = open("cut", "hold", "eat");
     expect([0.7, 0.9, 1, 1.2].flatMap((mass) => go(CALM, flight(mass), [ready, cut(), escape(0, 0.9)]))).toEqual([]);
@@ -127,6 +140,14 @@ describe("the teacher", () => {
     go(1, flight(0.25), [cut(0.2, 0.24), spare(0.2)]);
     expect(teacher.known).toContain("limit");
     expect(go(1, flight(0.25, 1))).toEqual([]);
+  });
+
+  it("shows the line again to somebody who has not got far and has lost the jelly by a thin cut", () => {
+    const { teacher, go } = open("cut", "hold", "eat"), lost = (best: number) => (go(1, flight(0.85), [ready, { kind: "tally", laps: 0, holes: 0, best, most: 0 }]), go(1, null, [run("over", { cause: "thin" })]), go(1, flight(0.85), [ready]), go(1, flight(0.85, DANGER)));
+    expect(lost(4)).toEqual(["cut"]);
+    go(1, flight(0.6), [cut()]);
+    expect(teacher.known).toContain("cut");
+    expect(lost(12)).toEqual([]);
   });
 
   it("asks somebody who can fly to wait longer and to give up less, until that is done three times in a run", () => {

@@ -405,16 +405,17 @@ class Show implements Picture {
     this.spray(70, (i) => (i % 3 ? GOLD : PALE));
   }
 
-  /** So little cannot hold together. It bursts, and its drops go where they have to. */
+  /** So little cannot hold together. It bursts, and its drops go where they have to. What was cut off does the same, or it would look as if the jelly still flew. */
   private burst(flight: Flight): void {
     const { at } = flight, size = this.wide;
-    for (let i = 0; i < 110; i++) {
-      const angle = 6.283 * Math.random(), far = Math.sqrt(Math.random()), x = Math.cos(angle), y = Math.sin(angle), place = { x: at.x + size * far * x, y: at.y + size * far * y }, v = this.carry(flight, place.x, place.y), fast = 0.4 + 2.8 * far * Math.random();
-      this.drops.add({ kind: i % 3 ? Drop.Bead : Drop.Spark, at: place, speed: { x: v.x + fast * x, y: v.y + fast * y }, size: 0.012 + 0.05 * Math.random() ** 2.5, life: 1.2 + 2.6 * Math.random(), color: i % 9 ? this.juice : PALE, own: 1 });
-    }
-    this.stage.overlay.add({ kind: Light.Glow, ...this.seen(at), size: 1.3, life: 0.3, color: this.color, power: 0.9 });
     this.shake(at, feel.WAVE.most);
-    this.vanish();
+    for (const from of [at, ...this.vanish()]) {
+      for (let i = 0; i < 110; i++) {
+        const angle = 6.283 * Math.random(), far = Math.sqrt(Math.random()), x = Math.cos(angle), y = Math.sin(angle), place = { x: from.x + size * far * x, y: from.y + size * far * y }, v = this.carry(flight, place.x, place.y), fast = 0.4 + 2.8 * far * Math.random();
+        this.drops.add({ kind: i % 3 ? Drop.Bead : Drop.Spark, at: place, speed: { x: v.x + fast * x, y: v.y + fast * y }, size: 0.012 + 0.05 * Math.random() ** 2.5, life: 1.2 + 2.6 * Math.random(), color: i % 9 ? this.juice : PALE, own: 1 });
+      }
+      this.stage.overlay.add({ kind: Light.Glow, ...this.seen(from), size: 1.3, life: 0.3, color: this.color, power: 0.9 });
+    }
   }
 
   /** It is so far away that one last light is all that one sees of it. */
@@ -427,10 +428,11 @@ class Show implements Picture {
     this.vanish();
   }
 
-  private vanish(): void {
-    this.stage.hide();
+  /** Returns where what was cut off has been. */
+  private vanish(): readonly Spot[] {
     this.isGone = this.isOver = true;
     this.isThrown = false;
+    return this.stage.hide();
   }
 
   /** The next hole comes nearer. When it is near enough, all of space feels it. */

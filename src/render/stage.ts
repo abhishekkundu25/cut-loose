@@ -110,8 +110,8 @@ export interface Stage {
   bite(at: Spot, much: number, color: THREE.Color): void;
   /** The jelly that has just come was not there before, and grows to its size. */
   welcome(): void;
-  /** Takes the jelly out of the picture, whatever the world does with it from now on. */
-  hide(): void;
+  /** Takes the jelly out of the picture, whatever the world does with it from now on, and all that was cut off and has not got to the hole. Tells where that was. */
+  hide(): readonly Spot[];
   /** Waits until the browser has compiled everything, without holding up the page, and draws it once. Before that `render` does nothing. */
   start(): Promise<void>;
   /** Whether there is a GPU. A phone takes it away from a page in the background. It comes back by itself, with everything in its place. */
@@ -502,14 +502,28 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     moved = true;
   }
 
+  /** Whether the jelly has been taken out of the picture, and what puts the one that came after that into it. */
+  let isHidden = false, late: (() => void) | null = null;
+
   apply(governor.quality);
   return {
     mood, overlay, half, sweets, start, resize, removeBody, render, wound, bite,
     welcome() {
+      isHidden = false;
+      late?.();
+      late = null;
       for (const one of bodies.values()) if (!one.isLost) one.isNew = true;
     },
     hide() {
-      for (const [id, { isLost }] of bodies) if (!isLost) removeBody(id);
+      const were: Spot[] = [];
+      isHidden = true;
+      for (const [id, { isLost, slot }] of bodies) {
+        const { x, y } = shared.uMiddles.value[slot]!;
+        if (isLost && Math.hypot(x, y) < 1.6 * mood.rim) continue;
+        if (isLost) were.push({ x, y });
+        removeBody(id);
+      }
+      return were;
     },
     scaleAt: (at) => domeAt(at, half), jellyAt,
     spread(ax, ay) {
@@ -519,18 +533,23 @@ export function createStage(canvas: HTMLCanvasElement, eye: number): Stage {
     get isAlive() {
       return isAlive;
     },
-    addBody(id, { surface }, { position, normal }, { flavour, isLost }) {
+    addBody(id, { surface }, { position, normal }, { flavour, isLost = false }) {
       removeBody(id);
       if (id < 0) return void sweets.set(id, { position, reach: reachOf(position), age: 0, at: { x: position[0]!, y: position[1]! }, light: 1, what: 0 });
-      const taken = new Set([...bodies.values()].map(({ slot }) => slot));
-      let slot = 0;
-      while (taken.has(slot)) slot++;
-      if (slot === BODIES) return;
-      // A vertex knows its body, what that is made of, and the kind of its surface.
-      const { kind, rest, indices } = surface, base = 64 * slot + 4 * flavourIndex(flavour);
-      herd.add(id, { position, normal, rest, code: Float32Array.from(kind, (k) => base + k), indices });
-      bodies.set(id, { slot, position, normal, surface, isLost: isLost ?? false, age: 0, isNew: false });
-      moved = true;
+      const add = (): void => {
+        const taken = new Set([...bodies.values()].map(({ slot }) => slot));
+        let slot = 0;
+        while (taken.has(slot)) slot++;
+        if (slot === BODIES) return;
+        // A vertex knows its body, what that is made of, and the kind of its surface.
+        const { kind, rest, indices } = surface, base = 64 * slot + 4 * flavourIndex(flavour);
+        herd.add(id, { position, normal, rest, code: Float32Array.from(kind, (k) => base + k), indices });
+        bodies.set(id, { slot, position, normal, surface, isLost, age: 0, isNew: false });
+        moved = true;
+      };
+      // For the world a jelly that has burst goes on and gets a new body when it eats. The next one is told apart by its welcome.
+      if (isHidden && !isLost) late = add;
+      else add();
     },
     updateBody(id) {
       if (!bodies.has(id)) return;

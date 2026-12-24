@@ -21,7 +21,7 @@ const tap = (hand: Hand): string => (hand === "finger" ? "Tap" : "Click"), swipe
 export const toPlay = (hand: Hand): string => `${tap(hand)} to play`;
 
 const counted = (many: number, what: string): string => `${many} ${what}${many === 1 ? "" : "s"}`;
-export const inLaps = (many: number): string => counted(many, "lap");
+export const inLaps = (many: number): string => counted(many, "lap"), inHoles = (many: number): string => counted(many, "hole");
 const LESSONS: Readonly<Record<Exclude<Lesson, "cut" | "hold" | "grow">, string>> = {
   again: "Cut again, along the line", more: "Cut off more, along the line", inner: "Cut nearer to the hole", limit: "Cut between the hole and the red line",
   eat: "Next cut: throw it at the pearls", free: "Wait for gold, then cut", thrift: "Next cut: wait longer, cut off less",
@@ -63,7 +63,7 @@ export const nameOf = (flavour: string): string => NAMES[flavour] ?? flavour;
 /** What stands above a run, as HTML: the best run, or for that of the day how far one got when it counted. That is null while this is the go that counts. */
 export function toBeat(best: number, holes = 0, day?: string, before: number | null = null): string {
   if (day !== undefined) return before === null ? "Make today's run count" : `Beat <b>${before}</b> in today's run`;
-  return best > 0 ? `Best <b>${best}</b>${holes > 0 ? `, ${counted(holes, "hole")}` : ""}` : "";
+  return best > 0 ? `Best <b>${best}</b>${holes > 0 ? `, ${inHoles(holes)}` : ""}` : "";
 }
 
 /** Laps that are farther off than this are no comfort. */

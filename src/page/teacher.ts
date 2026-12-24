@@ -1,4 +1,4 @@
-import type { Flight, GameEvent, Spot, Twist } from "../contract.ts";
+import type { Cause, Flight, GameEvent, Spot, Twist } from "../contract.ts";
 import { SPARE } from "../picture/feel.ts";
 import { TUNING } from "../rules/tuning.ts";
 import type { Lesson } from "./words.ts";
@@ -7,8 +7,8 @@ type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
 /** Where something to eat is, or null when it is not there any more. */
 type Finds = (id: number) => Spot | null;
 
-/** Seconds of the world before the end: in the last ones somebody new is shown how to cut, and nothing is said but what saves the jelly. What takes a while to read does not begin later than the first. */
-const DANGER = { helps: 1.8, hushes: 1.5, begins: 3.2 } as const;
+/** Seconds of the world before the end: when somebody new is shown how to cut, and when all is quiet but for what saves the jelly. Nothing else begins that could not be read for so long before that, or, when time can go slowly for it, for so short. */
+const DANGER = { helps: 1.8, hushes: 1.5, reads: 1.8, hurries: 0.7 } as const;
 /** Real seconds: for so long at most a text stands, for so long at least to count as read, and for so long it is quiet after a cut, when one looks at that. */
 const TEXT = { stands: 4.5, read: 2.4, rests: 1.5 } as const;
 /** In so many runs one is told the same, until the page is opened anew. */
@@ -78,15 +78,15 @@ export class Teacher {
     }
     this.many = next === "hold" ? this.laps : this.meals(flight);
     this.shows = saves !== null && saves !== "limit" && saves !== "free";
-    // Whoever has never cut has all the time from the beginning on.
-    this.slows = saves !== null && (flight!.left < DANGER.helps || (saves === "cut" && this.good === 0));
+    // Whoever has never cut has all the time from the beginning on. And when the next hole has come one wants to know at once what that means.
+    this.slows = flies !== null && (saves ? flies.left < DANGER.helps || (saves === "cut" && this.good === 0) : next === "grow" && flies.left < this.until + DANGER.reads);
   }
 
   private learn(event: GameEvent): void {
     switch (event.kind) {
       case "run":
         if (event.phase === "ready") this.begin(event.twist);
-        else if (event.phase === "over") this.end();
+        else if (event.phase === "over") this.end(event.cause);
         return;
       case "tally":
         this.best = event.best;
@@ -111,8 +111,12 @@ export class Teacher {
         this.spare = event.spare ?? 1;
         return;
       case "escape":
-        [this.near, this.comes] = [event.near, event.comes ?? 1];
-        if (this.comes >= 1) this.known.add("hold");
+        this.near = event.near;
+        if (this.comes < 1 && (event.comes ?? 1) >= 1) {
+          this.known.add("hold");
+          this.isTold = false;
+        }
+        this.comes = event.comes ?? 1;
         return;
       case "escaped":
         this.known.add("free");
@@ -134,9 +138,11 @@ export class Teacher {
     this.news = twist === "nearer" ? "hold" : (twist ?? null);
   }
 
-  private end(): void {
+  private end(cause?: Cause): void {
     this.missed = this.isWrong ? "inner" : this.says === "cut" ? "cut" : null;
     this.isOn = false;
+    // Nothing ends as many runs of those who have not got far as cuts that are too thin. So they see the line again, until the next good one.
+    if (cause === "thin" && this.best < THRIFT.laps && this.known.delete("cut")) this.good = GOOD.many - 1;
   }
 
   private judge({ tail, mass, gap }: Of<"cut">): void {
@@ -156,7 +162,7 @@ export class Teacher {
     if (this.isWrong) return "inner";
     if (this.near > 0 && this.rests <= 0 && !known.has("free")) return "free";
     if (!known.has("cut")) return left > DANGER.helps && this.good + cuts > 0 ? null : cuts === 0 ? "cut" : this.isThin ? "more" : "again";
-    return left < SPARE.soon && this.spare < SPARE.from && !known.has("limit") ? "limit" : null;
+    return left < SPARE.soon && this.isSmall ? "limit" : null;
   }
 
   /** What to say while there is time for it. */
@@ -164,13 +170,23 @@ export class Teacher {
     const { says, news } = this, fits = (lesson: Lesson) => this.fits(lesson, flight, find);
     if (flight.left < DANGER.hushes) return null;
     if (says && this.shown.has(says) && this.stood < TEXT.stands && fits(says)) return says;
-    if (this.isTold || this.rests > 0 || flight.left < DANGER.begins) return null;
+    if (this.isTold || this.rests > 0 || flight.left < this.until + (fits("grow") && !this.shown.has("grow") ? DANGER.hurries : DANGER.reads)) return null;
     const can = CALM.filter((lesson) => fits(lesson) && this.isUntold(lesson)).sort((a, b) => this.often(a) - this.often(b));
     const next = fits("grow") ? "grow" : news && this.isUntold(news) ? news : can[0];
     if (!next) return null;
     this.isTold = true;
     this.shown.add(next);
     return next;
+  }
+
+  /** Seconds of the world before the end at which this is over, since something else has to be said or nothing at all. */
+  private get until(): number {
+    return !this.known.has("cut") ? DANGER.helps : this.isSmall ? SPARE.soon : DANGER.hushes;
+  }
+
+  /** Whether the jelly has a red line on it when it comes near, and somebody has yet to learn what that means. */
+  private get isSmall(): boolean {
+    return this.spare < SPARE.from && !this.known.has("limit");
   }
 
   private often(lesson: Lesson): number {

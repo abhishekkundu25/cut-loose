@@ -229,6 +229,9 @@ body {
 .near {
   color: var(--soft);
 }
+.near.praise {
+  color: var(--gold);
+}
 .next {
   font-size: 1.3em;
   font-weight: 650;
@@ -259,8 +262,10 @@ body {
 [data-phase="title"] :is(.shelf, .day) {
   transition-delay: 0.2s;
 }
+/* It keeps its place, since nothing can fade in that was not there before. */
 #ui [hidden] {
-  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
 }
 
 .shelf {
@@ -281,21 +286,31 @@ body {
   place-items: center;
   border-radius: 50%;
 }
-.shelf i {
+.shelf button > i {
   width: 78%;
   height: 78%;
   border-radius: 50%;
   background: var(--jellies) var(--at) 0 / 1300% 100%;
   transition: transform 0.15s;
 }
-.shelf button:hover i {
+.shelf button:hover > i {
   transform: scale(1.1);
 }
-.shelf [data-is="new"] i {
+.shelf [data-is="new"] > i {
   filter: grayscale(1) brightness(0.34);
 }
-.shelf [data-is="home"] i {
+.shelf [data-is="home"] > i {
   box-shadow: 0 0 0 2.5px var(--gold), 0 0 10px 2px rgb(255 190 90 / 0.55);
+}
+.shelf .holes {
+  position: absolute;
+  top: 1px;
+  gap: 3px;
+}
+.shelf .holes i {
+  width: 5px;
+  height: 5px;
+  box-shadow: 0 0 0 1.5px var(--tint), 0 0 0 3px rgb(3 4 10 / 0.8);
 }
 .shelf .now::before {
   content: "";

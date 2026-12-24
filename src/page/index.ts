@@ -75,7 +75,7 @@ export class Page {
       if (event.kind !== "run" || event.phase !== "over") continue;
       const { cause = "late", gave, spare, missing = 0, nearest = null, laps, holes = 0, flavour = "" } = event;
       const ended = { missed, cause, gave, spare, hasEaten, missing, isNew: most + holes === 0, isBest: runs > 0 && laps > best, isMost: holes > most, holes, nearest, flavour };
-      this.say(nearTo(ended), toDo(ended, this.hand()));
+      this.say(nearTo(ended), toDo(ended, this.hand()), ended.isBest || ended.isMost);
     }
     // It stays there while it fades.
     this.tells.classList.toggle("shown", says !== null);
@@ -83,8 +83,9 @@ export class Page {
     if (text && text !== this.tells.textContent) this.tells.textContent = text;
   }
 
-  private say(near: string | null, next: string): void {
+  private say(near: string | null, next: string, isPraise = false): void {
     this.near.textContent = near;
+    this.near.classList.toggle("praise", isPraise);
     this.next.textContent = next;
   }
 }
