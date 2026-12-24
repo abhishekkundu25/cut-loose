@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 
-/** Icons are for the browser and the home screen, which keep them. */
-const LARGE = /^icon-(?!48)/;
+/** Icons are for the browser and the home screen, which keep them, and the preview is for links. */
+const LARGE = /^(icon-(?!48)|preview)/;
 
 /** Lists what the page is made of for src/sw.js, which keeps it for when there is no net. */
 const offline: Plugin = {

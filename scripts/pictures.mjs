@@ -1,6 +1,7 @@
-// Usage: node scripts/pictures.mjs [--port 5530] [--only jellies|name|icons]
-// Lets the game draw its own pictures: the thirteen jellies of the shelf, side by side in src/page/jellies.webp, its name in one
-// line in src/page/name.webp, and the icons in public/. Run it again when the look of the jelly or of the hole has changed.
+// Usage: node scripts/pictures.mjs [--port 5530] [--only preview|jellies|name|icons]
+// Lets the game draw its own pictures: what stands beside a link to it in public/preview.jpg, the thirteen jellies of the shelf,
+// side by side in src/page/jellies.webp, its name in one line in src/page/name.webp, and the icons in public/. Run it again when the
+// look of the jelly or of the hole has changed.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createServer } from "vite";
@@ -23,6 +24,36 @@ try {
   await page.addStyleTag({ content: "#ui, #loading { display: none !important }" });
   const shot = async () => (await page.screenshot({ type: "png" })).toString("base64"), wants = (what) => only === null || only === what;
   const drawn = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => (stage.render(0), setTimeout(done, 60)))));
+
+  if (wants("preview")) {
+    await page.setViewportSize({ width: 1200, height: 630 });
+    // The title a moment after its hand has cut right below the hole, where that hides no letter.
+    await page.evaluate(() => new Promise((done) => {
+      const step = world.step.bind(world);
+      let time = 0, left = Infinity;
+      world.step = (dt) => {
+        const events = step(dt);
+        if (time > 3 && events.some(({ kind, at }) => kind === "cut" && at.y < -1.2 && Math.abs(at.x) < 0.5)) left = 10;
+        return events;
+      };
+      // So many laps bring it before the planet.
+      for (let i = 0; i < 3; i++) advance(1 / 60);
+      for (let laps = 1; laps <= 8; laps++) picture.hear([{ kind: "lap", time: 0, laps, at: { x: 0, y: 2 } }], 0);
+      const go = () => {
+        for (let i = 0; i < 4 && left > 0; i++, left--) (advance(1 / 60), (time += 1 / 60));
+        if (left > 0) return requestAnimationFrame(go);
+        setTimeout(done, 100);
+      };
+      go();
+    }));
+    const data = await page.screenshot({ type: "jpeg", quality: 84, scale: "css" });
+    writeFileSync(resolve(root, "public/preview.jpg"), data);
+    console.log(`public/preview.jpg: 1200x630, ${Math.round(data.length / 1024)} kB`);
+    await page.setViewportSize({ width: SIDE, height: SIDE });
+    await page.reload();
+    await page.waitForFunction(() => window.advance);
+    await page.addStyleTag({ content: "#ui, #loading { display: none !important }" });
+  }
 
   if (wants("jellies")) {
     const names = await page.evaluate(async () => (await import("/src/render/flavours.ts")).FLAVOURS.map(({ id }) => id)), all = [];
