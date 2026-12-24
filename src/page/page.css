@@ -521,19 +521,24 @@ body {
     font-size: 1.5em;
   }
 }
-@media (max-aspect-ratio: 3/4) {
+@media (max-aspect-ratio: 1/1) {
   :root {
     --cell: min(13.4vw, 70px);
     --columns: 7;
     --low: calc(max(12px, env(safe-area-inset-bottom)) + 2 * var(--cell) + 26px);
+    --photo: clamp(48px, 13vw, 100px);
   }
   /* The next hole is seen above the jellies on the right, see FAR in src/render/places.ts. So the lines stand between that and the hole. */
   [data-phase="over"] .says {
     bottom: calc(24vh + 11vw);
   }
+  /* The longest one fits in one line on every phone. */
+  .next {
+    font-size: min(1.3em, 5.3vw);
+  }
   /* Two rows of jellies need all of the lowest part. */
   #ui .photo {
-    bottom: var(--low);
+    bottom: calc(var(--low) - 23px);
   }
   /* The run of the day needs the first line. */
   [data-phase="over"] .top {
