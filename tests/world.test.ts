@@ -344,6 +344,26 @@ describe("a cut", () => {
     expect(Math.abs(shares[2]! - shares[0]!)).toBeLessThan(0.08);
   });
 
+  test("is made once by a swipe, however often that goes around, and again when the finger was lifted or has rested", () => {
+    /** Goes to and fro across the jelly where it is, with a pause between two ways that is as long as this. */
+    const cuts = (rest: number, lifts: boolean) => {
+      const { world } = launch({ hole: { ...HOLE, drain: 0 }, distance: 3 });
+      let many = 0;
+      const step = () => (many += world.step(FRAME).filter((event) => event.kind === "cut" || (event.kind === "past" && event.outer)).length);
+      world.stroke("start", across(world, 0.5)(0));
+      for (let i = 0; i < 3; i++) {
+        const way = across(world, 0.5, 0.9), from = i % 2;
+        for (let k = 0; k <= 8; k++) world.stroke("move", way(from ? 1 - k / 8 : k / 8)), step();
+        if (lifts) world.stroke("end", way(1 - from)), world.stroke("start", across(world, 0.5, 0.9)(1 - from));
+        for (let t = 0; t < rest; t += FRAME) step();
+      }
+      return many;
+    };
+    expect(cuts(0, false)).toBe(1);
+    expect(cuts(0.1, false)).toBeGreaterThan(1);
+    expect(cuts(0, true)).toBeGreaterThan(1);
+  });
+
   test("shows in the same frame, and the straight line of it before that", () => {
     const { world, scene } = launch();
     wait(world, 0.5);

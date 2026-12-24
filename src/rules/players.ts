@@ -178,3 +178,34 @@ export function createScribbler(dice: Random): Player {
     },
   };
 }
+
+/** Draws circles around the hole without a look. */
+export interface Circles {
+  readonly by: "circles";
+  /** How far out, in metres, and how often around in a second, against the clock when that is below 0. */
+  readonly out: number;
+  readonly turns: number;
+  /** After so many seconds the finger is lifted for a moment, if ever. */
+  readonly lifts?: number;
+}
+
+export function createCircler({ out, turns, lifts = Infinity }: Circles, dice: Random): Player {
+  /** Seconds since it came down, and how far it is off the circle, which changes slowly as it does with a real hand. */
+  let t = dice.between(0, 1 / Math.abs(turns)), held = 0, off = 0, isDown = false;
+  return {
+    hear() {},
+    play(world, dt) {
+      t += dt;
+      off += (-off * dt) / 0.2 + 0.1 * Math.sqrt((2 * dt) / 0.2) * dice.normal();
+      const angle = -2 * Math.PI * turns * t, at = { x: (out + off) * Math.cos(angle), y: (out + off) * Math.sin(angle) };
+      if (isDown && (held += dt) > lifts) {
+        world.stroke("end", at);
+        isDown = false;
+      } else if (isDown) world.stroke("move", at);
+      else {
+        world.stroke("start", at);
+        [isDown, held] = [true, 0];
+      }
+    },
+  };
+}

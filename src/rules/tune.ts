@@ -5,14 +5,16 @@
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import type { World } from "../contract.ts";
-import { createPlayer, createScribbler, HANDS, type Hand, type Nerve } from "./players.ts";
+import { createCircler, createPlayer, createScribbler, HANDS, type Circles, type Hand, type Nerve } from "./players.ts";
 import { random } from "./random.ts";
 import { playRun, type Picture, type Report } from "./runs.ts";
 import { TUNING, type Tuning } from "./tuning.ts";
 
+/** What somebody does. The last two are done without a look, so they are the same with every hand. */
+type Way = Nerve | Circles | "scribbles";
 export interface Job {
   readonly hand: Hand;
-  readonly nerve: Nerve | "scribbles";
+  readonly nerve: Way;
   readonly picture: Picture;
   readonly tuning?: Tuning;
 }
@@ -44,7 +46,7 @@ export interface Task {
 export const play = ({ job: { hand, nerve, picture, tuning }, seeds }: Task, world?: (picture: Picture) => World): Report[] =>
   seeds.map((seed) => {
     const dice = random(seed, 7);
-    return playRun(nerve === "scribbles" ? createScribbler(dice) : createPlayer(hand, nerve, dice), seed, { picture, ...(tuning && { tuning }), ...(world && { world: world(picture) }) });
+    return playRun(nerve === "scribbles" ? createScribbler(dice) : nerve.by === "circles" ? createCircler(nerve, dice) : createPlayer(hand, nerve, dice), seed, { picture, ...(tuning && { tuning }), ...(world && { world: world(picture) }) });
   });
 
 /** On a few threads, because others work on the same machine. `player` is a file that plays the tasks it gets, and `from` the number of the first run. */

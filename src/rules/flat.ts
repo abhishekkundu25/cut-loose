@@ -4,7 +4,7 @@
  * in real jelly. `node scripts/rules-fit.mjs` brings it to that.
  */
 import type { Flight, GameEvent, Hole, MorselId, Spot, World } from "../contract.ts";
-import { HOLE } from "../world/feel.ts";
+import { BLADE_MEMORY, HOLE, SLOWEST } from "../world/feel.ts";
 
 /** What the jelly is made of. */
 export interface Stuff {
@@ -81,6 +81,8 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
   /** The share that had to go in the frame before to set the jelly free, or 0. */
   let free = 0;
   let stroke = 0, blade: Spot | null = null, went = 0, hits = 0, clock = 0;
+  /** As in the real world one swipe makes one cut, and the next one begins when the finger is lifted or has rested for so many seconds. */
+  let isSpent = false, rests = 0;
   /** Where the blade came into the jelly, seen from the middle of that, and when. */
   let entry: (Spot & { readonly at: number }) | null = null;
   let moves: { readonly phase: "start" | "move" | "end"; readonly at: Spot }[] = [];
@@ -191,6 +193,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     const parts = [part(one, side), part(one, (i) => !side(i))].filter(({ x }) => x.length > 0);
     if (parts.length < 2) return;
     hits++;
+    isSpent = true;
     const [inner, outer] = parts.sort((p, q) => far(middle(p.x)) - far(middle(q.x))) as [Lump, Lump], share = inner.x.length / x.length;
     const line = through(one, { x: cx + a.x, y: cy + a.y }, { x: cx + b.x, y: cy + b.y }), at = { x: (line.from.x + line.to.x) / 2, y: (line.from.y + line.to.y) / 2 };
     const isWrong = 1 - share < LEAST_KEPT, { stretch, gap, left } = flight()!, rim = holeAt(time).rim;
@@ -207,10 +210,10 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     events.push({ kind: "cut", time, stroke, at, ...line, speed, tail: share, mass, stretch, gap, left, high: highest(jelly), before: highest(one) });
   }
 
-  /** Follows the blade from one place to the next, in steps so short that it cannot jump over anything. A stroke makes one cut, or the new edge would brush against it. */
+  /** Follows the blade from one place to the next, in steps so short that it cannot jump over anything. */
   function follow(a: Spot, b: Spot, dt: number): void {
     const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / NEAR));
-    for (let i = 1; i <= steps && jelly && !hits; i++) {
+    for (let i = 1; i <= steps && jelly && !isSpent; i++) {
       const { x, y } = middle(jelly.x), at = { x: a.x + ((b.x - a.x) * i) / steps - x, y: a.y + ((b.y - a.y) * i) / steps - y }, when = clock + (dt * i) / steps;
       const isOver = touches(jelly, at.x + x, at.y + y);
       if (isOver && !entry) entry = { ...at, at: when };
@@ -224,7 +227,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
 
   /** The blade is lifted inside: most of the way through is as good as through. */
   function lift(spot: Spot): void {
-    if (!jelly || !entry || hits) return;
+    if (!jelly || !entry || isSpent) return;
     const { x: cx, y: cy } = middle(jelly.x), at = { x: spot.x - cx, y: spot.y - cy }, long = Math.hypot(at.x - entry.x, at.y - entry.y);
     if (long < 2 * NEAR) return;
     const { from, to } = through(jelly, { x: cx + entry.x, y: cy + entry.y }, spot);
@@ -233,17 +236,19 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
 
   function strokes(dt: number): void {
     const many = moves.filter(({ phase }) => phase !== "start").length || 1;
+    let way = 0;
     for (const { phase, at } of moves) {
       if (phase === "start") {
-        [entry, went, hits] = [null, 0, 0];
+        [entry, went, hits, isSpent, rests] = [null, 0, 0, false, 0];
         stroke++;
         events.push({ kind: "stroke", time, stroke, phase, at });
       } else if (blade) {
-        const way = Math.hypot(at.x - blade.x, at.y - blade.y);
-        went += way;
+        const far = Math.hypot(at.x - blade.x, at.y - blade.y);
+        way += far;
+        went += far;
         follow(blade, at, dt / many);
         clock += dt / many;
-        events.push({ kind: "blade", time, at, speed: way / Math.max(1e-3, dt / many) });
+        events.push({ kind: "blade", time, at, speed: far / Math.max(1e-3, dt / many) });
       }
       blade = at;
       if (phase !== "end") continue;
@@ -253,6 +258,8 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       [blade, entry] = [null, null];
     }
     moves = [];
+    rests = blade && way < SLOWEST * dt ? rests + dt : 0;
+    if (rests >= BLADE_MEMORY) isSpent = false;
   }
 
   /**

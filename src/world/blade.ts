@@ -54,8 +54,8 @@ export class Blade {
   private entry = -1;
   /** Whether it came down inside, so that nobody knows where it would have come in. */
   private isWithin = false;
-  /** It has made its cut and has yet to leave what was the jelly before that. */
-  private leaves = false;
+  /** It has made its cut. One swipe makes one, or a finger that only goes round and round would shave off every tail without a look. So the next one has to begin anew: by lifting the finger, or by a rest for whoever leaves it there. */
+  private isSpent = false;
   private readonly lately: { readonly time: number; readonly way: number }[] = [];
   private gone = 0;
 
@@ -93,7 +93,7 @@ export class Blade {
     this.marks = [];
     this.entry = -1;
     this.fresh = [];
-    this.leaves = this.lifted = this.isWithin = false;
+    this.isSpent = this.lifted = this.isWithin = false;
   }
 
   /** The straight cut as it would be if the blade and the jelly both went on like this, from one side to the other. `jelly` goes on for a real second here. */
@@ -109,15 +109,18 @@ export class Blade {
     this.clock += dt;
     this.measure(dt);
     this.fresh = [];
+    if (this.speed < SLOWEST) this.isSpent = false;
     // A blade that stands still is met by a jelly that flies.
     if (this.down && fresh.length === 0) fresh.push(this.at);
-    if (jelly) fresh.forEach((spot, i) => (line ??= this.go(spot, (i + 1) / fresh.length, start, dt, jelly)));
-    if (jelly && !line && this.entry >= 0 && !this.leaves) line = this.soon(jelly);
+    if (jelly && !this.isSpent) {
+      fresh.forEach((spot, i) => (line ??= this.go(spot, (i + 1) / fresh.length, start, dt, jelly)));
+      if (!line && this.entry >= 0) line = this.soon(jelly);
+    }
     if (line) {
       cut(line);
       this.marks = [];
       this.entry = -1;
-      this.leaves = this.down;
+      this.isSpent = this.down;
     }
     if (this.lifted) this.forget();
   }
@@ -136,10 +139,6 @@ export class Blade {
     for (let i = 1; i <= steps; i++) {
       const t = i / steps, at: Mark = { x: from.x + t * (to.x - from.x), y: from.y + t * (to.y - from.y), time: from.time + t * (to.time - from.time) }, isIn = hasMark(jelly, at);
       this.marks.push(at);
-      if (this.leaves) {
-        this.leaves = isIn;
-        continue;
-      }
       if (isIn) {
         if (this.entry < 0) (this.entry = this.marks.length - 1), (this.isWithin = false);
         continue;

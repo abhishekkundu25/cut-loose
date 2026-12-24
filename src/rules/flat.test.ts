@@ -153,6 +153,25 @@ test("cutting off the far end is told apart, and so is a swipe at nothing", () =
   expect(miss!.outer).toBe(false);
 });
 
+test("a swipe makes one cut, however often it goes around, and another one after a rest", () => {
+  const cuts = (rest: number) => {
+    const world = launch(3), across = (t: number): Spot => {
+      const { at } = world.flight!;
+      return { x: at.x * 0.98 - (t * at.y) / 3, y: at.y * 0.98 + (t * at.x) / 3 };
+    };
+    let many = 0;
+    const step = () => (many += only(world.step(FRAME), "cut").length);
+    world.stroke("start", across(-1));
+    for (const way of [1, -1, 1]) {
+      for (let k = -4; k <= 4; k++) world.stroke("move", across((way * k) / 4)), step();
+      for (let t = 0; t < rest; t += FRAME) step();
+    }
+    return many;
+  };
+  expect(cuts(0)).toBe(1);
+  expect(cuts(0.1)).toBeGreaterThan(1);
+});
+
 test("one sees the cut that is about to be made", () => {
   const world = launch(2.6), { x, y } = world.flight!.at;
   world.stroke("start", { x: x - 1, y });
