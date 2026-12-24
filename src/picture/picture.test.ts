@@ -85,7 +85,7 @@ describe("the picture", () => {
   });
 
   it("draws a red line across a small jelly that comes near, beyond which a cut leaves too little", () => {
-    const { overlay, now, go } = open(), dare = (spare: number): GameEvent => ({ kind: "dare", level: 0.5, spare });
+    const { picture, overlay, now, go } = open(), dare = (spare: number): GameEvent => ({ kind: "dare", level: 0.5, spare });
     go(1, [dare(0.3)]);
     // Not while it is far away, and never on one that can spare a lot.
     expect(overlay.limits).toBeLessThan(0.02);
@@ -96,6 +96,13 @@ describe("the picture", () => {
     expect(overlay.limits).toBeGreaterThan(0.9);
     const { x, y, z, w } = overlay.zone;
     expect(Math.hypot((x + z) / 2, (y + w) / 2)).toBeCloseTo(1.2 + 1.6 * 0.3, 1);
+    // Somebody new has another line to look at.
+    picture.shows = true;
+    go(0.3);
+    expect(overlay.limits).toBeLessThan(0.02);
+    picture.shows = false;
+    go(0.5);
+    expect(overlay.limits).toBeGreaterThan(0.9);
     // It is gone with the end of the run.
     go(0.3, [{ kind: "dare", level: 0 }]);
     expect(overlay.limits).toBeLessThan(0.02);

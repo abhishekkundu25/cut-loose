@@ -245,6 +245,8 @@ class Show implements Picture {
       case "swallowed":
         return this.lose(event);
       case "run":
+        // There is a mark around the next hole for each lap that it takes.
+        if (event.phase === "ready") mood.far.laps = TUNING.escape.laps / (event.twist === "nearer" ? 2 : 1);
         if (event.phase !== "over") return;
         // The next run begins where they all do.
         mood.next = 0;
@@ -505,7 +507,8 @@ class Show implements Picture {
    */
   private call(dt: number): void {
     const { stage: { mood, overlay, scaleAt, spread }, flight, spare, exit: { near, least, most } } = this, { ahead, beyond, from } = feel.GATE, isHere = flight !== null && this.away === Infinity && this.comes >= 1, isOpen = isHere && near >= 1, isSoon = isHere && near > from, { far } = mood;
-    const isSmall = flight !== null && !isSoon && this.away === Infinity && spare < feel.SPARE.from && flight.left < feel.SPARE.soon;
+    // Somebody new has a line to follow, and must not see two.
+    const isSmall = flight !== null && !isSoon && !this.shows && this.away === Infinity && spare < feel.SPARE.from && flight.left < feel.SPARE.soon;
     const calls = this.away < Infinity ? 1 - part(this.away, 0.2, 1.2) : isOpen ? 1 : isHere ? feel.FAR.hints * (0.4 + 0.6 * near) : 0;
     far.calls += (calls - far.calls) * nearer(calls > far.calls ? 14 : 5, dt);
     far.hails *= 1 - nearer(feel.FAR.hails, dt);

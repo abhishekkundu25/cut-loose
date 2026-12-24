@@ -46,6 +46,8 @@ export interface Ended {
   readonly gave?: number;
   readonly spare?: number;
   readonly hasEaten: boolean;
+  /** Whether a red line was there to be seen. */
+  readonly hasLimit: boolean;
   /** Laps until the way out would have been open, and whether somebody has ever got there. */
   readonly missing: number;
   readonly isNew: boolean;
@@ -83,9 +85,9 @@ const BETTER: Readonly<Record<Exclude<Cause, "missed">, string>> = { uncut: "cut
 /** With a jelly that has the red line on it, that tells how much it may be. */
 const SMALL: Partial<Record<Cause, string>> = { thin: "cut up to the red line", deep: "cut inside the red line" };
 /** What to do in the next run, and how that begins. It is the remedy for what has ended this one. */
-export function toDo({ missed, cause, gave, spare = 1, hasEaten, nearest }: Ended, hand: Hand): string {
+export function toDo({ missed, cause, gave, spare = 1, hasEaten, hasLimit, nearest }: Ended, hand: Hand): string {
   // The last cut was meant to get away, and the gold shows where it does.
   const wasNear = nearest?.gave !== undefined && nearest.gave === gave;
-  const better = missed ? lessonFor(missed, hand).toLowerCase() : wasNear ? "cut in the gold" : cause === "missed" ? `${swipe(hand)} right across it` : cause === "tiny" && !hasEaten ? "throw it at the pearls" : (spare < SPARE.from && SMALL[cause]) || BETTER[cause];
+  const better = missed ? lessonFor(missed, hand).toLowerCase() : wasNear ? "cut in the gold" : cause === "missed" ? `${swipe(hand)} right across it` : cause === "tiny" && !hasEaten ? "throw it at the pearls" : (hasLimit && spare < SPARE.from && SMALL[cause]) || BETTER[cause];
   return `${tap(hand)}, and ${better}`;
 }

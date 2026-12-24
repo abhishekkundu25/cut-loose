@@ -150,6 +150,15 @@ describe("the teacher", () => {
     expect(lost(12)).toEqual([]);
   });
 
+  it("sends somebody who cut too deep beside the line back to it, and knows whether there was a red one", () => {
+    const { teacher, go } = open(), ends = () => (go(1, flight(0.4, DANGER), [ready, cut(), spare(0.4)]), go(FRAME, flight(0.1, DANGER), [cut(0.7, 0.1), run("over", { cause: "deep" })]), [teacher.missed, teacher.hasLimit]);
+    expect(ends()).toEqual(["cut", false]);
+    teacher.known.add("cut");
+    expect(ends()).toEqual([null, true]);
+    go(1, flight(0.85), [ready]);
+    expect(teacher.hasLimit).toBe(false);
+  });
+
   it("asks somebody who can fly to wait longer and to give up less, until that is done three times in a run", () => {
     const { teacher, go } = open("cut", "hold", "eat"), tally: GameEvent = { kind: "tally", laps: 0, holes: 0, best: 12, most: 0 };
     go(1, flight(0.85), [ready, tally]);

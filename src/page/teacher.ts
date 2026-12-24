@@ -33,9 +33,10 @@ export class Teacher {
   /** Whether a line on the jelly shows where to cut, and whether time goes slowly, so that one can read and do it. */
   shows = false;
   slows = false;
-  /** How to cut, if that was not done when the run ended, and whether anything was eaten in it. */
+  /** How to cut, if that was not done when the run ended, whether anything was eaten in it, and whether a red line was there to be seen. */
   missed: "cut" | "inner" | null = null;
   hasEaten = false;
+  hasLimit = false;
 
   /** Whether a jelly flies around a hole, so that there is something to do. */
   private isOn = false;
@@ -78,6 +79,7 @@ export class Teacher {
     }
     this.many = next === "hold" ? this.laps : this.meals(flight);
     this.shows = saves !== null && saves !== "limit" && saves !== "free";
+    this.hasLimit ||= flies !== null && !this.shows && this.spare < SPARE.from && flies.left < SPARE.soon;
     // Whoever has never cut has all the time from the beginning on. And when the next hole has come one wants to know at once what that means.
     this.slows = flies !== null && (saves ? flies.left < DANGER.helps || (saves === "cut" && this.good === 0) : next === "grow" && flies.left < this.until + DANGER.reads);
   }
@@ -131,7 +133,7 @@ export class Teacher {
 
   private begin(twist?: Twist): void {
     [this.cuts, this.thrifty, this.comes, this.near, this.spare, this.rests] = [0, 0, 0, 0, 1, 0];
-    [this.isOn, this.isTold, this.isWrong, this.hasEaten, this.missed] = [true, false, false, false, null];
+    [this.isOn, this.isTold, this.isWrong, this.hasEaten, this.hasLimit, this.missed] = [true, false, false, false, false, null];
     this.shown.clear();
     this.guests.clear();
     this.laps = TUNING.escape.laps / (twist === "nearer" ? 2 : 1);
@@ -139,7 +141,8 @@ export class Teacher {
   }
 
   private end(cause?: Cause): void {
-    this.missed = this.isWrong ? "inner" : this.says === "cut" ? "cut" : null;
+    // Whoever has cut too deep although the line was there did not follow that.
+    this.missed = this.isWrong ? "inner" : this.says === "cut" || (this.shows && cause === "deep") ? "cut" : null;
     this.isOn = false;
     // Nothing ends as many runs of those who have not got far as cuts that are too thin. So they see the line again, until the next good one.
     if (cause === "thin" && this.best < THRIFT.laps && this.known.delete("cut")) this.good = GOOD.many - 1;

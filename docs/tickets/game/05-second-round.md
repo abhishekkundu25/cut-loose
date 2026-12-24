@@ -14,12 +14,12 @@ Rules and world:
 - [ ] Each day has a twist of its own, by the date
 
 Page and picture:
-- [ ] A small jelly shows how much it may still give up, before the cut
-- [ ] Each closing line names what really ended the run and what to do instead, above all "cut off a third" where the cut was too deep
-- [ ] The second cut is taught as well; string and comet wait until somebody can eat, and no text about them stands there when danger comes or when they are out of reach
-- [ ] The goal, ten laps to the way out, is known from the first run on; at the tenth one knows what to do now
-- [ ] "0.15 s left" reads as praise and not as a countdown
-- [ ] "Wait longer, cut off less" for those who are past the beginning
-- [ ] Buttons can be pressed only when they are seen; no text stands in the orbit on wide screens, nor the ring on the closing lines on phones; no light promises a throw that does not come
+- [x] A small jelly shows how much it may still give up, before the cut
+- [x] Each closing line names what really ended the run and what to do instead, above all "cut off a third" where the cut was too deep
+- [x] The second cut is taught as well; string and comet wait until somebody can eat, and no text about them stands there when danger comes or when they are out of reach
+- [x] The goal, ten laps to the way out, is known from the first run on; at the tenth one knows what to do now
+- [x] "0.15 s left" reads as praise and not as a countdown
+- [x] "Wait longer, cut off less" for those who are past the beginning
+- [x] Buttons can be pressed only when they are seen; no text stands in the orbit on wide screens, nor the ring on the closing lines on phones; no light promises a throw that does not come
 
 Then: the coded hands of the review play again, before against after.

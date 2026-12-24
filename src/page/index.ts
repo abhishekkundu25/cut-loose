@@ -68,13 +68,13 @@ export class Page {
     this.hud.look(half, rim);
   }
 
-  hear(events: readonly GameEvent[], { says, many, missed, hasEaten }: Pick<Teacher, "says" | "many" | "missed" | "hasEaten">): void {
+  hear(events: readonly GameEvent[], { says, many, missed, hasEaten, hasLimit }: Pick<Teacher, "says" | "many" | "missed" | "hasEaten" | "hasLimit">): void {
     const { runs = 0, laps: best = 0, holes: most = 0 } = this.before ?? {};
     this.hud.hear(events, this.before);
     for (const event of events) {
       if (event.kind !== "run" || event.phase !== "over") continue;
       const { cause = "late", gave, spare, missing = 0, nearest = null, laps, holes = 0, flavour = "" } = event;
-      const ended = { missed, cause, gave, spare, hasEaten, missing, isNew: most + holes === 0, isBest: runs > 0 && laps > best, isMost: holes > most, holes, nearest, flavour };
+      const ended = { missed, cause, gave, spare, hasEaten, hasLimit, missing, isNew: most + holes === 0, isBest: runs > 0 && laps > best, isMost: holes > most, holes, nearest, flavour };
       this.say(nearTo(ended), toDo(ended, this.hand()), ended.isBest || ended.isMost);
     }
     // It stays there while it fades.

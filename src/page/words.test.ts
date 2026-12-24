@@ -4,7 +4,7 @@ import { lessonFor, nearTo, toBeat, toDo, toPlay, type Ended, type Hand, type Le
 
 const HANDS: readonly Hand[] = ["finger", "mouse"], CAUSES: readonly Cause[] = ["uncut", "missed", "late", "thin", "deep", "tiny"];
 const LESSONS: readonly Lesson[] = ["cut", "again", "more", "inner", "limit", "hold", "eat", "grow", "free", "thrift", "pearl", "comet", "hungrier", "around", "fewer", "faster", "guests"];
-const END: Ended = { missed: null, cause: "late", hasEaten: true, missing: 0, isNew: false, isBest: false, isMost: false, holes: 0, nearest: null, flavour: "kiwi" };
+const END: Ended = { missed: null, cause: "late", hasEaten: true, hasLimit: true, missing: 0, isNew: false, isBest: false, isMost: false, holes: 0, nearest: null, flavour: "kiwi" };
 const doing = HANDS.flatMap((hand) => [toPlay(hand), ...LESSONS.map((lesson) => lessonFor(lesson, hand, 2)), ...CAUSES.flatMap((cause) => ([null, "cut", "inner"] as const).flatMap((missed) => [true, false].map((hasEaten) => toDo({ ...END, cause, missed, hasEaten }, hand))))]);
 
 describe("the texts", () => {
@@ -62,6 +62,7 @@ describe("the texts", () => {
     // A third is right for a large jelly, and a small one has a red line.
     expect([wayOf({ cause: "deep", gave: 0.8, spare: 0.7 }), wayOf({ cause: "thin", gave: 0.1, spare: 0.7 })]).toEqual(["Tap, and cut off only a third", "Tap, and cut off a third"]);
     expect([wayOf({ cause: "deep", gave: 0.4, spare: 0.3 }), wayOf({ cause: "thin", gave: 0.1, spare: 0.3 })]).toEqual(["Tap, and cut inside the red line", "Tap, and cut up to the red line"]);
+    expect(wayOf({ cause: "thin", gave: 0.1, spare: 0.3, hasLimit: false })).toBe("Tap, and cut off a third");
     expect(wayOf({ cause: "tiny", hasEaten: false })).toBe("Tap, and throw it at the pearls");
   });
 

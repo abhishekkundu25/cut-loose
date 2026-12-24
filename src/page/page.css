@@ -516,9 +516,14 @@ body {
     bottom: auto;
     top: 50%;
     width: min(19vw, 9em);
-    transform: translateY(-50%);
+    transform: translate(-0.8em, -50%);
     text-align: left;
     font-size: 1.5em;
+  }
+  /* It comes in from the side, so that one sees it there while one looks at the jelly. */
+  [data-phase="flying"] .tells.shown {
+    transform: translate(0, -50%);
+    transition: opacity 0.22s, transform 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
   }
 }
 @media (max-aspect-ratio: 1/1) {
