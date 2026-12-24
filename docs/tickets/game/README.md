@@ -9,7 +9,7 @@ Spec: [../../specs/2-game.md](../../specs/2-game.md)
 | 03 | [A run that leads somewhere](03-rules.md) | phase 1 | `src/rules/`, `src/world/`, `flat.html`, `docs/rules.md`, `docs/world.md` | done, 826c8a7 |
 | 04 | [The page of the game](04-page.md) | 03 for its events | `src/page/`, `src/picture/`, `src/render/`, `src/main.ts`, `index.html`, `public/`, `docs/page.md`, `docs/picture.md` | done, 134caa1 |
 | 06 | Sounds of the escape, records and the next hole, by Astra | contract of 03 (6ebe779) | `src/sound/`, `docs/sound.md` | done, eec202e |
-| 05 | [Second round, after fresh eyes](05-second-round.md) | review of b105b97 | `src/rules/`, `src/world/` and `src/page/`, `src/picture/`, `src/main.ts`, as before | running |
+| 05 | [Second round, after fresh eyes](05-second-round.md) | review of b105b97 | `src/rules/`, `src/world/` and `src/page/`, `src/picture/`, `src/main.ts`, as before | done, f60b6d5 |
 
 **Lock file:** `src/contract.ts`, optional additions only, each in a commit of its own.
 
