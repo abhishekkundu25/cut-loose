@@ -64,6 +64,7 @@ export interface Nearest {
    * real seconds that were left, where less is better. `escape`: a throw that went `got` metres far and would have been free at
    * `goal`. `size`: one that would have been free, with `got` of a whole jelly left where `goal` is enough. Without `gave` there
    * was no such cut, since the jelly was never larger than `got`, one bite short of the `goal` from which on it can get away.
+   * Neither is told before the way out was open.
    */
   readonly what: "laps" | "jelly" | "throw" | "late" | "escape" | "size";
   readonly got: number;
@@ -75,6 +76,15 @@ export interface Nearest {
 
 /** What changes from one hole to the next, one thing at a time and for everybody in the same order. */
 export type Change = "hungrier" | "around" | "fewer" | "faster";
+/** What is different in the run of a day, from its first hole on: a hungrier hole, fewer sweets, faster time, a next hole that is near after half of the laps, or guests that come one after the other. */
+export type Twist = "hungrier" | "fewer" | "faster" | "nearer" | "guests";
+/**
+ * What really ended a run, so that one knows what to do instead. `uncut`: the hole got it, and nobody had swiped. `late`: there was
+ * a swipe, but it cut nothing in time. `thin`: the last cut gave up too little to throw it, so the hole had it again at once.
+ * `deep`: the last cut left too little, and a smaller one would have done. `tiny`: it had got so small that no cut could throw it
+ * and leave enough.
+ */
+export type Cause = "uncut" | "late" | "thin" | "deep" | "tiny";
 
 /** What happens, for everybody. Times are those of the simulation, in seconds. Shares are of the jelly as it was before. */
 export type GameEvent =
@@ -124,18 +134,28 @@ export type GameEvent =
       readonly holes?: number;
       /** The jelly of this run, one of those that `launch` knows. */
       readonly flavour?: string;
-      /** Only when it is over: what was nearest. */
+      /** Only when it is over: what ended it, the part that the last cut gave up, the laps that were missing until the way to the next hole would have been open, 0 when it was, and what was nearest. */
+      readonly cause?: Cause;
+      readonly gave?: number;
+      readonly missing?: number;
       readonly nearest?: Nearest | null;
       /** The day whose run this is, as "2026-12-24", and whether this is the go that counts. */
       readonly day?: string;
       readonly counts?: boolean;
+      /** What is different on that day. */
+      readonly twist?: Twist;
     }
+  /** How far the run is, told when it begins and with every lap and hole. `best` and `most` are the most laps and holes of any run, and this one counts already, so they rise with it. */
+  | { readonly kind: "tally"; readonly laps: number; readonly holes: number; readonly best: number; readonly most: number }
   | { readonly kind: "score"; readonly score: number; readonly gain: number; readonly at: Spot; readonly word: string | null }
   | { readonly kind: "record"; readonly what: "score" | "laps" | "throw"; readonly value: number; readonly before: number }
   /** More records, also told when they fall: holes in one run, the latest cut, in real seconds that were left, where less is better, and the most laps with this jelly. */
   | { readonly kind: "best"; readonly what: "holes" | "late" | "jelly"; readonly value: number; readonly before: number; readonly flavour: string }
-  /** 0 to 1: how near the end is. Music, light and heartbeat follow it. */
-  | { readonly kind: "dare"; readonly level: number }
+  /**
+   * 0 to 1: how near the end is. Music, light and heartbeat follow it. `spare` is the part of the jelly that a cut may give up right
+   * now: with more, too little is left, and that is the end. The smaller the jelly, the less it can spare.
+   */
+  | { readonly kind: "dare"; readonly level: number; readonly spare?: number }
   /** 0 to 1: how hard the game is by now. */
   | { readonly kind: "heat"; readonly level: number }
   /** A cut at the last moment. So many real seconds were left. */
@@ -173,8 +193,8 @@ export interface Memory {
   /** The highest throw in metres, and the least that was left when somebody cut, in real seconds. Null before the first. */
   readonly throw: number;
   readonly late: number | null;
-  /** By the name of the jelly: the most laps in a run with it, and how many holes it has got away from in all. */
-  readonly jellies: Readonly<Record<string, { readonly laps: number; readonly holes: number }>>;
+  /** By the name of the jelly: the most laps in a run with it, how many holes it has got away from in all, and how many in its best run. */
+  readonly jellies: Readonly<Record<string, { readonly laps: number; readonly holes: number; readonly most?: number }>>;
   /** The guests that have come so far. */
   readonly guests?: readonly ("comet" | "pearl")[];
   /** The last run of a day that counted. */
@@ -208,6 +228,8 @@ export interface World {
 /** Pure: no clock, no page, and only random numbers from its own seed. */
 export interface Rules {
   start(seed: number, half: Spot, wish?: Wish): void;
+  /** What is different in the run of this day, so that one can say it before that begins. */
+  twist?(day: string): Twist;
   readonly memory?: Memory;
   /** Gets everything that happened and how the jelly is. Returns what is to be done, and what everybody should know. */
   step(dt: number, events: readonly GameEvent[], flight: Flight | null): { readonly commands: readonly Command[]; readonly events: readonly GameEvent[] };
