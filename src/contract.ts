@@ -79,12 +79,12 @@ export type Change = "hungrier" | "around" | "fewer" | "faster";
 /** What is different in the run of a day, from its first hole on: a hungrier hole, fewer sweets, faster time, a next hole that is near after half of the laps, or guests that come one after the other. */
 export type Twist = "hungrier" | "fewer" | "faster" | "nearer" | "guests";
 /**
- * What really ended a run, so that one knows what to do instead. `uncut`: the hole got it, and nobody had swiped. `late`: there was
- * a swipe, but it cut nothing in time. `thin`: the last cut gave up too little to throw it, so the hole had it again at once.
- * `deep`: the last cut left too little, and a smaller one would have done. `tiny`: it had got so small that no cut could throw it
- * and leave enough.
+ * What really ended a run, so that one knows what to do instead. `uncut`: the hole got it, and nobody had swiped when it was in
+ * danger. `missed`: a swipe went past it or along it. `late`: a swipe was on its way or went through, but nothing could save it any
+ * more. `thin`: the last cut gave up too little to throw it, so the hole had it again at once. `deep`: the last cut left too
+ * little, and a smaller one would have done. `tiny`: it had got so small that no cut could throw it and leave enough.
  */
-export type Cause = "uncut" | "late" | "thin" | "deep" | "tiny";
+export type Cause = "uncut" | "missed" | "late" | "thin" | "deep" | "tiny";
 
 /** What happens, for everybody. Times are those of the simulation, in seconds. Shares are of the jelly as it was before. */
 export type GameEvent =
@@ -134,9 +134,10 @@ export type GameEvent =
       readonly holes?: number;
       /** The jelly of this run, one of those that `launch` knows. */
       readonly flavour?: string;
-      /** Only when it is over: what ended it, the part that the last cut gave up, the laps that were missing until the way to the next hole would have been open, 0 when it was, and what was nearest. */
+      /** Only when it is over: what ended it, the part that the last cut gave up and how much that could have been at most, the laps that were missing until the way to the next hole would have been open, 0 when it was, and what was nearest. */
       readonly cause?: Cause;
       readonly gave?: number;
+      readonly spare?: number;
       readonly missing?: number;
       readonly nearest?: Nearest | null;
       /** The day whose run this is, as "2026-12-24", and whether this is the go that counts. */
