@@ -421,6 +421,39 @@ describe("what is remembered", () => {
     expect(run(1)).toEqual({ laps: 20, holes: 7, most: 3 });
   });
 
+  it("understands for ever what the first public version has written", () => {
+    // Not to be changed: this is how it lies in the browsers of those who have played that one.
+    const first = '{"runs":41,"laps":57,"holes":3,"throw":11.25,"late":0.034,"jellies":{"melon":{"laps":57,"holes":4,"most":3},"kiwi":{"laps":12,"holes":0,"most":0},"orange":{"laps":1,"holes":0,"most":0},"dragon":{"laps":2,"holes":0,"most":0},"rainbow":{"laps":3,"holes":0,"most":0},"marble":{"laps":4,"holes":0,"most":0},"galaxy":{"laps":5,"holes":0,"most":0},"mint":{"laps":6,"holes":0,"most":0},"lollipop":{"laps":7,"holes":0,"most":0},"egg":{"laps":8,"holes":0,"most":0},"soda":{"laps":9,"holes":0,"most":0},"duo":{"laps":10,"holes":1,"most":1},"strawberry":{"laps":11,"holes":0,"most":0}},"guests":["pearl","comet"],"day":{"day":"2026-12-24","laps":21,"holes":1}}';
+    const keep = memory(first);
+    expect(createRules(keep).memory).toEqual(JSON.parse(first));
+    // The records of a jelly are kept by its name, so no name may ever go.
+    for (const id of Object.keys(JSON.parse(first).jellies)) expect(JELLIES).toContain(id);
+    play(keep, [lap(1)], 1, { flavour: "kiwi" });
+    expect(createRules(keep).memory).toEqual({ ...JSON.parse(first), runs: 42 });
+  });
+
+  it("loses nothing to another tab, nor what a later version has written", () => {
+    const keep = memory(), kiwi = { flavour: "kiwi" }, laps = (many: number) => Array.from({ length: many }, (_, i) => lap(i + 1)), slow = createRules(keep);
+    // Both pages were opened before anybody had played.
+    begin(slow, 1, kiwi);
+    play(keep, laps(9), 2, kiwi);
+    slow.step(FRAME, [lap(1), swallowed(0.8)], null);
+    expect(slow.memory).toMatchObject({ runs: 2, laps: 9, jellies: { kiwi: { laps: 9 } } });
+    const later = JSON.parse(keep.text!) as { jellies: Record<string, object> };
+    keep.text = JSON.stringify({ ...later, badges: [7], jellies: { ...later.jellies, kiwi: { ...later.jellies.kiwi, stars: 3 } } });
+    play(keep, laps(2), 3, kiwi);
+    expect(JSON.parse(keep.text)).toMatchObject({ runs: 3, badges: [7], jellies: { kiwi: { laps: 9, stars: 3 } } });
+  });
+
+  it("goes on with what it knows when the storage gives nothing back", () => {
+    const deaf: Keep = { read: () => null, write() {} }, rules = createRules(deaf);
+    for (const many of [3, 1]) {
+      begin(rules);
+      rules.step(FRAME, [...Array.from({ length: many }, (_, i) => lap(i + 1)), swallowed(0.8)], null);
+    }
+    expect(rules.memory).toMatchObject({ runs: 2, laps: 3 });
+  });
+
   it("survives a storage that is broken or full of nonsense", () => {
     for (const text of ["{", "null", "[]", "7", '{"laps":"many","runs":-3,"jellies":4,"day":[]}', '{"laps":null,"late":"soon","jellies":{"kiwi":null}}']) {
       expect(createRules(memory(text)).memory).toMatchObject({ runs: 0, laps: 0, holes: 0, throw: 0, late: null, day: null });
