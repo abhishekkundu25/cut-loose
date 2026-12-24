@@ -89,7 +89,7 @@ export class JellyWorld implements World {
   /** Whether this stroke has cut something. */
   private hasCut = false;
   private flight_: Flight | null = null;
-  /** The share that had to go in the frame before to set the jelly free, or 0. */
+  /** The share that had to go in the frame before to set the jelly free, or 0 when nobody has asked about this jelly yet. */
   private free = 0;
   private seen: Silhouette | null = null;
 
@@ -108,7 +108,7 @@ export class JellyWorld implements World {
 
   private readonly holeAt = (time: number): Hole => {
     const { from, to, since, over } = this.change, t = over > 0 ? clamp((time - since) / over, 0, 1) : 1, mix = (a = 0, b = 0) => a + t * (b - a);
-    return t === 1 ? to : { rim: mix(from.rim, to.rim), pull: mix(from.pull, to.pull), drain: mix(from.drain, to.drain), thins: mix(from.thins, to.thins) };
+    return t === 1 ? to : { ...to, rim: mix(from.rim, to.rim), pull: mix(from.pull, to.pull), drain: mix(from.drain, to.drain), thins: mix(from.thins, to.thins) };
   };
 
   do(command: Command): void {
@@ -325,6 +325,7 @@ export class JellyWorld implements World {
 
   /** Another jelly flies now, or around another hole, so nothing is known of what will come. */
   private scoutAgain(): void {
+    this.free = 0;
     if (this.jelly) this.scout.follow(this.air, this.jelly.piece.state, this.time);
   }
 

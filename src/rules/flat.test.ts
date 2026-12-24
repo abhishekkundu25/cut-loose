@@ -131,6 +131,18 @@ test("one is told what a cut has to give up to get beyond the edge, and that is 
   expect(launch(3, { hole }).flight!.free).toBe(1);
 });
 
+test("what a cut has to give up is told for the jelly that flies now, whatever was asked about the one before", () => {
+  const hole = { ...HOLE, edge: 9 }, share = (asks: boolean) => {
+    const world = launch(2.3, { hole });
+    while (world.flight!.left > 0.3) world.step(FRAME);
+    if (asks) expect(world.flight!.free).toBeGreaterThan(0.4);
+    world.do({ kind: "launch", distance: 2.3, mass: 1, flavour: "lime", clockwise: true });
+    while (world.flight!.left > 0.02) world.step(FRAME);
+    return world.flight!.free;
+  };
+  expect(share(true)).toBeCloseTo(share(false)!, 2);
+});
+
 test("cutting off the far end is told apart, and so is a swipe at nothing", () => {
   const world = launch(2.6);
   run(world, 0.3);

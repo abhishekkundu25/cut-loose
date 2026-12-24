@@ -32,6 +32,14 @@ function go(rules: Game, seconds: number, flight: Flight | null = flying(2.5)) {
   }
   return all;
 }
+/** Of a jelly that has got away: waits until the next hole takes it in, and stops in that step. The world tells of the new jelly in the very next one. */
+function arrive(rules: Game): readonly Command[] {
+  for (let t = 0; t < 2 * TUNING.escape.leaves; t += FRAME) {
+    const out = rules.step(FRAME, [], null);
+    if (events(out.events, "arrived").length > 0) return out.commands;
+  }
+  throw new Error("no hole takes it in");
+}
 /** Plays a run to its end with these events, and returns what was told. */
 function play(keep: Keep, happened: readonly GameEvent[], seed = 1, wish?: Wish) {
   const { rules, first } = begin(createRules(keep), seed, wish), told = [...first.events];
@@ -173,10 +181,29 @@ describe("the escape", () => {
     expect([...quiet.commands, ...late.commands, ...quiet.events, ...late.events]).toEqual([]);
     const then = go(rules, 0.2, flying(14)), [arrived] = events(then.events, "arrived"), kinds = then.commands.map(({ kind }) => kind), [launch] = commands(then.commands, "launch");
     expect(arrived).toMatchObject({ number: 2, change: "hungrier", laps: 2 });
+    expect(events(then.events, "heat")[0]!.level).toBe(0);
     expect(kinds.slice(0, 4)).toEqual(["clear", "time", "hole", "launch"]);
     expect(launch!.mass).toBe(Math.max(enough + 0.01, TUNING.escape.heals));
     // Laps go on, though the world begins to count anew.
     expect(events(rules.step(FRAME, [lap(1), swallowed(0.8)], null).events, "run")).toMatchObject([{ laps: 3, holes: 1 }]);
+  });
+
+  it("feeds the jelly as soon at each hole and in each run as at the very beginning, however late that is in the world", () => {
+    const { rules, first } = begin(), whole = flying(3, { mass: 1 });
+    /** Seconds of the world from a meal until the next sweet. The world has just been told to launch a jelly, and tells of it in the next step. */
+    const waits = (list: readonly Command[], clock: number): number => {
+      const [eaten] = commands(list, "morsel"), meal: GameEvent = { kind: "ate", time: clock + 2, id: eaten!.id, at: eaten!.at, mass: TUNING.sweets.mass };
+      rules.step(FRAME, [{ kind: "launched", time: clock, at: { x: 0, y: 2.6 }, mass: 1 }], whole);
+      let waited = 0, next = commands(rules.step(0, [meal], whole).commands, "morsel");
+      while (next.length === 0 && waited < 90) (waited += FRAME * TUNING.pace), (next = commands(rules.step(FRAME, [], whole).commands, "morsel"));
+      return waited;
+    };
+    /** Gets away, and returns what is commanded when the next hole takes it in. */
+    const next = () => (free(rules), arrive(rules)), seen = [waits(first.commands, 0), waits(next(), 200), waits(next(), 500)];
+    rules.start(2, HALF);
+    seen.push(waits(rules.step(FRAME, [], whole).commands, 900));
+    for (const one of seen) expect(one).toBeCloseTo(seen[0]!, 1);
+    expect(seen[0]).toBeLessThan(1.2 * TUNING.sweets.every);
   });
 
   it("leads to holes that are hungrier in one way more each time, in the same order for everybody", () => {
@@ -433,19 +460,25 @@ describe("the end tells what was nearest, with true numbers", () => {
 
 describe("the run of a day", () => {
   it("is the same for everybody and different on other days, and so is what comes later and at the next hole", () => {
-    const keep = memory(), of = (rules: Game, seed: number, day: string, waits: number) => {
-      const { first } = begin(rules, seed, { day }), later = go(rules, waits, flying(3, { mass: 1 }));
+    const keep = memory();
+    /** The clock of the world runs since the page was opened, which nobody else can know. */
+    const of = (rules: Game, seed: number, day: string, waits: number, clock: number) => {
+      const whole = flying(3, { mass: 1 }), launched = (time: number): GameEvent => ({ kind: "launched", time, at: { x: 0, y: 2.6 }, mass: 1 }), places = (list: readonly Command[]) => commands(list, "morsel").map(({ at }) => at);
+      const { first } = begin(rules, seed, { day });
+      rules.step(FRAME, [launched(clock)], whole);
+      const later = go(rules, waits, whole);
       rules.step(FRAME, [], flying(2, { laps: TUNING.escape.laps }));
       rules.step(FRAME, [cut({ tail: 0.5, mass: 0.5, high: Infinity })], flying(2));
-      const next = go(rules, TUNING.escape.leaves + 0.1, null);
-      return { first: first.commands, guests: commands(later.commands, "morsel").map(({ at }) => at), next: next.commands.filter(({ kind }) => kind !== "morsel"), sweets: commands(next.commands, "morsel").map(({ at }) => at) };
+      const next = arrive(rules), [eaten] = commands(next, "morsel");
+      rules.step(FRAME, [launched(clock + 60)], whole);
+      const meal = rules.step(FRAME, [{ kind: "ate", time: clock + 62, id: eaten!.id, at: eaten!.at, mass: 0.3 }], whole), then = go(rules, 6, whole);
+      return { first: first.commands, guests: places(later.commands), next: next.filter(({ kind }) => kind !== "morsel"), sweets: places(next), after: [...places(meal.commands), ...places(then.commands)] };
     };
     for (let i = 0; i < 5; i++) play(keep, [lap(1)], i);
-    const day = of(createRules(memory()), 1, "2026-12-24", 5), same = of(createRules(keep), 99, "2026-12-24", 9), other = of(createRules(keep), 1, "2026-12-25", 5);
-    expect(day.guests.length).toBeGreaterThan(0);
-    expect(day.sweets.length).toBeGreaterThan(0);
+    const day = of(createRules(memory()), 1, "2026-12-24", 5, 3), same = of(createRules(keep), 99, "2026-12-24", 9, 700), other = of(createRules(keep), 1, "2026-12-25", 5, 3);
+    for (const list of [day.guests, day.sweets, day.after]) expect(list.length).toBeGreaterThan(0);
     expect(same).toEqual(day);
-    for (const key of ["first", "guests", "sweets"] as const) expect(other[key]).not.toEqual(day[key]);
+    for (const key of ["first", "guests", "sweets", "after"] as const) expect(other[key]).not.toEqual(day[key]);
   });
 
   it("counts once, and whoever misses a day loses nothing", () => {

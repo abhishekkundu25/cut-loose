@@ -298,6 +298,18 @@ describe("a cut", () => {
     expect(endless.flight!.free).toBe(1);
   });
 
+  test("is told for the jelly that flies now, whatever was asked about the one before", () => {
+    const hole: Hole = { ...HOLE, edge: 9 }, share = (asks: boolean) => {
+      const { world } = launch({ hole });
+      wait(world, 0.3);
+      if (asks) expect(world.flight!.free).toBeGreaterThan(0.5);
+      world.do({ kind: "launch", distance: LAUNCH, mass: 1, flavour: "lime", clockwise: false });
+      wait(world, 0.02);
+      return world.flight!.free!;
+    };
+    expect(Math.abs(share(true) - share(false))).toBeLessThan(0.013);
+  });
+
   test("goes where the hand went, and the outer part stays the player's", () => {
     for (const [place, turn] of [[0.5, 0], [0.8, 0.5], [0.3, -0.4], [1, 0.2]] as const) {
       const { world, scene } = launch();

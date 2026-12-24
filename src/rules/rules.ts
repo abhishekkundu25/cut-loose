@@ -44,7 +44,7 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   const memory = createMemory(keep), { enough, edge, leaves, from, give } = tuning.escape;
   let phase: "off" | "flying" | "escaped" | "over" = "off", half: Spot = { x: 1, y: 1 }, dice: Random = random(0), commands: Command[] = [], events: GameEvent[] = [];
-  /** The world still tells of the last jelly in the step in which it gets the commands for a new one. */
+  /** A run has begun, and the world has yet to hear of it: what it tells in the next step is about the last jelly. At a next hole that is not so, since its commands are done before the world goes on. */
   let isFresh = false;
   let place: Place = placeOf(1, true), sky: Sky, guests: Guests, flavour = "", ids = 0, pace = 1;
   /** What all chance in this run comes from, and the guests that this device has seen. */
@@ -76,7 +76,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     guests = createGuests(tuning.guests, around, day === undefined ? memory.now.runs : null, seen, random(...seeds, number, 2), () => ids++);
     pace = place.pace;
     commands.push({ kind: "clear" }, { kind: "time", pace, over: 0 }, { kind: "hole", hole, over: 0 }, { kind: "launch", distance, mass, flavour, clockwise }, ...sky.open());
-    [phase, isFresh, comes, way] = ["flying", true, 0, null];
+    [phase, comes, way] = ["flying", 0, null];
   }
 
   /** Records are told when they fall, but not in the very first run, where each of them would fall all the time. */
@@ -137,7 +137,8 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     place = placeOf(number, change === "around" ? !place.clockwise : place.clockwise);
     base = tally.laps;
     come(dice.between(distance.from, distance.to), Math.max(kept, heals));
-    events.push({ kind: "arrived", number, change, hunger: 1 - 0.8 ** (number - 1), laps: base });
+    // Its sweets come as soon again as those of the first one did.
+    events.push({ kind: "arrived", number, change, hunger: 1 - 0.8 ** (number - 1), laps: base }, { kind: "heat", level: sky.heat });
   }
 
   /** Tells how near it is to getting away. Only a whole jelly can, when the next hole has come and it is near this one, so only then the world is asked. */
@@ -197,6 +198,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
       place = placeOf(1, dice.chance(0.5));
       const distance = dice.between(tuning.distance.from, tuning.distance.to);
       come(isFirst ? tuning.distance.first : distance, tuning.mass);
+      isFresh = true;
       run("ready");
       run("start");
     },

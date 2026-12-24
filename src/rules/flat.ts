@@ -94,8 +94,14 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     const ball = roundOne(stuff.size * Math.cbrt(whole)), turn = (clockwise ? -1 : 1) * Math.sqrt(holeAt(time).pull / distance ** 3), x = ball.home.map((p, i) => (i % 2 ? p + distance : p));
     jelly = { ...ball, x, v: x.map((_, i) => (i % 2 ? turn * x[i - 1]! : -turn * x[i + 1]!)), held: 0 };
     [mass, way, laps, angle, thrown, tails] = [whole, clockwise ? -1 : 1, 0, Math.PI / 2, "no", []];
-    ghost = ghostOf(jelly);
+    scoutAgain();
     events.push({ kind: "launched", time, at: { x: 0, y: distance }, mass });
+  }
+
+  /** Another jelly flies now, or around another hole, so nothing is known of what will come. */
+  function scoutAgain(): void {
+    ghost = jelly && ghostOf(jelly);
+    free = 0;
   }
 
   const ghostOf = (one: Lump): Ghost => ({ lump: { ...one, x: one.x.slice(), v: one.v.slice() }, time });
@@ -195,7 +201,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
     if (nearest(jelly) > rim) jelly.held = 0;
     const now = middle(jelly.x);
     angle = Math.atan2(now.y, now.x);
-    ghost = ghostOf(jelly);
+    scoutAgain();
     if (isWrong) return void events.push({ kind: "past", time, stroke, at, outer: true });
     thrown = "cut";
     events.push({ kind: "cut", time, stroke, at, ...line, speed, tail: share, mass, stretch, gap, left, high: highest(jelly), before: highest(one) });
@@ -265,7 +271,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       jelly = rounded(jelly, stuff.size * Math.cbrt(whole), mass / whole);
       jelly.v.forEach((_, i, v) => (v[i]! += i % 2 ? dy : dx));
       mass = whole;
-      ghost = ghostOf(jelly);
+      scoutAgain();
       events.push({ kind: "ate", time, id, at, mass: more });
       return false;
     });
@@ -334,7 +340,7 @@ export function createFlatWorld(half: Spot, stuff: Stuff = STUFF): FlatWorld {
       if (command.kind === "launch") launch(command.distance, command.mass, command.clockwise);
       else if (command.kind === "hole") {
         [from, to, since, over] = [holeAt(time), command.hole, time, command.over];
-        ghost = jelly && ghostOf(jelly);
+        scoutAgain();
       } else if (command.kind === "time") {
         goal = command.pace;
         change = Math.abs(goal - pace) / Math.max(command.over, 1e-6);
