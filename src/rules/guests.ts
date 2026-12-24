@@ -1,5 +1,5 @@
 /** Larger things to eat, one at a time, where only a high throw gets. */
-import type { Command, GameEvent, MorselId } from "../contract.ts";
+import type { Command, GameEvent, Memory, MorselId } from "../contract.ts";
 import type { Random } from "./random.ts";
 import type { Tuning } from "./tuning.ts";
 
@@ -14,8 +14,14 @@ export interface Guests {
   serve(): { readonly commands: readonly Command[]; readonly events: readonly GameEvent[] };
 }
 
-/** `seen` is what has come on this device so far, and learns of what comes now. `runs` is how many there have been, or null in the run of a day, which must not hang on either. */
-export function createGuests(tuning: Tuning["guests"], { pull, clockwise }: { readonly pull: number; readonly clockwise: boolean }, runs: number | null, seen: Set<Kind>, dice: Random, ids: () => MorselId): Guests {
+/**
+ * Which of them may come by now: nobody meets one before they can throw as high as that, so a string waits for a run of some laps
+ * and a comet for the first escape. The run of a day must not hang on who plays it, so there all may.
+ */
+export const known = ({ laps, holes }: Pick<Memory, "laps" | "holes">, tuning: Tuning["guests"]): readonly Kind[] => KINDS.filter((kind) => (kind === "pearl" ? laps >= tuning.pearl.after : holes >= tuning.comet.after));
+
+/** `can` are those that may come, and `seen` what has come on this device so far, which learns of what comes now. With `isFair` nothing hangs on that. */
+export function createGuests(tuning: Tuning["guests"], { pull, clockwise }: { readonly pull: number; readonly clockwise: boolean }, can: readonly Kind[], isFair: boolean, seen: Set<Kind>, dice: Random, ids: () => MorselId): Guests {
   const { mass, first, again, pearl, comet } = tuning, here = new Set<MorselId>();
   let time = 0, next = first, last: Kind | null = null;
 
@@ -27,7 +33,7 @@ export function createGuests(tuning: Tuning["guests"], { pull, clockwise }: { re
 
   /** What has never been there comes first, and then they take turns. */
   function choose(): Kind | null {
-    const can = KINDS.filter((kind) => runs === null || runs >= tuning[kind].since), fresh = runs === null ? undefined : can.find((kind) => !seen.has(kind)), others = can.filter((kind) => kind !== last);
+    const fresh = isFair ? undefined : can.find((kind) => !seen.has(kind)), others = can.filter((kind) => kind !== last);
     return fresh ?? (others.length > 0 ? dice.pick(others) : last);
   }
 

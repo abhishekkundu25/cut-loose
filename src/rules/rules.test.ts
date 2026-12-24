@@ -302,20 +302,21 @@ describe("guests", () => {
     return { told, bodies: told.map(({ id }) => bodies.find((one) => one.id === id)!) };
   }
   const eat = (rules: Game, ids: readonly number[], time: number) => ids.forEach((id) => rules.step(0, [{ kind: "ate", time, id, at: { x: 5, y: 0 }, mass: 0.1 }], whole));
-  /** Of somebody who has played so many runs. */
-  const after = (runs: number, seen: readonly string[] = []) => createRules(memory(JSON.stringify({ runs, guests: seen })));
+  /** Of somebody whose best run had so many laps and holes. */
+  const after = (laps: number, holes: number, seen: readonly string[] = []) => createRules(memory(JSON.stringify({ runs: 9, laps, holes, guests: seen })));
 
-  it("do not come before one knows the game, and then one new thing at a time", () => {
-    const kinds = (rules: Game) => new Set(come(begin(rules).rules, first + 1).told.map(({ what }) => what));
-    expect(kinds(after(pearl.since - 1))).toEqual(new Set());
-    expect(kinds(after(pearl.since))).toEqual(new Set(["pearl"]));
-    expect(kinds(after(comet.since, ["pearl"]))).toEqual(new Set(["comet"]));
+  it("do not come before somebody can throw as high as that, and then one new thing at a time", () => {
+    const kinds = (rules: Game) => [...new Set(come(begin(rules).rules, first + 1).told.map(({ what }) => what))];
+    expect(kinds(after(pearl.after - 1, 0))).toEqual([]);
+    expect(kinds(after(pearl.after, 0))).toEqual(["pearl"]);
+    expect(kinds(after(90, 0, ["pearl"]))).toEqual(["pearl"]);
+    expect(kinds(after(90, comet.after, ["pearl"]))).toEqual(["comet"]);
     // Somebody who has missed the first one still gets that before the other.
-    expect(kinds(after(comet.since))).toEqual(new Set(["pearl"]));
+    expect(kinds(after(90, comet.after))).toEqual(["pearl"]);
   });
 
   it("are new only once on a device, and only the first of a string", () => {
-    const keep = memory(JSON.stringify({ runs: 9 })), isNew = (seed: number) => {
+    const keep = memory(JSON.stringify({ runs: 9, laps: 40, holes: 2 })), isNew = (seed: number) => {
       const { rules } = begin(createRules(keep), seed), { told } = come(rules, first + 1);
       rules.step(FRAME, [swallowed(0.9)], null);
       return told.map(({ what, isNew }) => (isNew ? what : ""));
@@ -326,7 +327,7 @@ describe("guests", () => {
   });
 
   it("fly farther out than any sweet, so that only a high throw gets them, and are worth more than two", () => {
-    const string = come(begin(after(pearl.since)).rules, first + 1).bodies, [ice] = come(begin(after(comet.since, ["pearl"])).rules, first + 1).bodies;
+    const string = come(begin(after(40, 0)).rules, first + 1).bodies, [ice] = come(begin(after(40, 2, ["pearl"])).rules, first + 1).bodies;
     expect(string).toHaveLength(pearl.many);
     string.forEach(({ at, speed, stays }, i) => {
       expect(stays).toBe(true);
@@ -344,7 +345,7 @@ describe("guests", () => {
   });
 
   it("take turns, and the next one comes some time after all of the last one was eaten", () => {
-    const { rules } = begin(after(20, ["pearl", "comet"])), seen: string[] = [];
+    const { rules } = begin(after(40, 2, ["pearl", "comet"])), seen: string[] = [];
     let { told } = come(rules, first + 1);
     for (let i = 0; i < 5; i++) {
       seen.push(told[0]!.what);
@@ -404,6 +405,22 @@ describe("what is remembered", () => {
     expect(rules.memory).toMatchObject({ runs: 3, laps: 3, throw: 5, late: 0.04, jellies: { melon: { laps: 3 }, kiwi: { laps: 2 } } });
   });
 
+  it("keeps the holes of the best run with a jelly beside all of them, and reads what was written before that", () => {
+    const keep = memory('{"runs":3,"laps":20,"holes":2,"jellies":{"kiwi":{"laps":20,"holes":3},"melon":{"laps":4,"holes":0}}}'), run = (holes: number) => {
+      const { rules } = begin(createRules(keep), 1, { flavour: "kiwi" });
+      for (let i = 0; i < holes; i++) {
+        rules.step(FRAME, [], flying(2, { laps: TUNING.escape.laps }));
+        rules.step(FRAME, [cut({ tail: 0.5, mass: 0.5, high: 99 })], flying(2));
+        arrive(rules);
+      }
+      rules.step(FRAME, [swallowed(0.8)], null);
+      return rules.memory.jellies.kiwi;
+    };
+    expect(createRules(keep).memory.jellies).toEqual({ kiwi: { laps: 20, holes: 3, most: 1 }, melon: { laps: 4, holes: 0, most: 0 } });
+    expect(run(3)).toEqual({ laps: 20, holes: 6, most: 3 });
+    expect(run(1)).toEqual({ laps: 20, holes: 7, most: 3 });
+  });
+
   it("survives a storage that is broken or full of nonsense", () => {
     for (const text of ["{", "null", "[]", "7", '{"laps":"many","runs":-3,"jellies":4,"day":[]}', '{"laps":null,"late":"soon","jellies":{"kiwi":null}}']) {
       expect(createRules(memory(text)).memory).toMatchObject({ runs: 0, laps: 0, holes: 0, throw: 0, late: null, day: null });
@@ -438,16 +455,38 @@ describe("the end tells what was nearest, with true numbers", () => {
     expect(over!.nearest).toEqual({ what: "size", got: enough - 0.05, goal: enough, gave: 0.65, needs: 0.42 });
   });
 
-  it("a jelly that was one bite too small to try, but not one that was two bites away", () => {
-    const { from } = TUNING.escape, nearest = (grown: number) => {
+  it("a jelly that was one bite too small to try, but not one that was two bites away, and never before the way out was open", () => {
+    const { from, laps } = TUNING.escape, nearest = (mass: number, flown = laps) => {
       const { rules } = begin(createRules(memory()));
-      rules.step(FRAME, [{ kind: "ate", time: 1, id: 0, at: { x: 3, y: 0 }, mass: TUNING.sweets.mass }], flying(3, { mass: grown }));
+      rules.step(FRAME, [], flying(3, { mass, laps: flown }));
       return events(rules.step(FRAME, [swallowed(0.8)], null).events, "run")[0]!.nearest;
     };
     expect(nearest(0.8)).toEqual({ what: "size", got: 0.8, goal: from });
+    expect(nearest(0.8, laps - 0.5)).toBeNull();
     expect(nearest(from - TUNING.sweets.mass - 0.05)).toBeNull();
     // It could have tried.
     expect(nearest(1)).toBeNull();
+  });
+
+  it("nothing of a hole that it has left behind", () => {
+    const { rules } = begin(createRules(memory())), open = flying(2, { mass: 1, gap: 0.05, stretch: 2, laps: TUNING.escape.laps, free: 0.42 });
+    rules.step(FRAME, [], open);
+    rules.step(FRAME, [cut({ tail: 0.36, mass: 0.64, high: edge - 1.4 })], open);
+    rules.step(FRAME, [cut({ tail: 0.5, mass: 0.5, high: edge + 2 })], open);
+    arrive(rules);
+    expect(events(rules.step(FRAME, [swallowed(0.8)], null).events, "run")[0]!.nearest).toBeNull();
+  });
+
+  it("how many laps were missing until the way out, around the last hole", () => {
+    const { laps } = TUNING.escape, { rules } = begin(createRules(memory())), over = () => events(rules.step(FRAME, [swallowed(0.8)], null).events, "run")[0]!.missing;
+    rules.step(FRAME, [lap(1), lap(2), lap(3)], flying(2, { laps: 3.4 }));
+    expect(over()).toBe(laps - 3);
+    begin(rules);
+    rules.step(FRAME, Array.from({ length: laps + 2 }, (_, i) => lap(i + 1)), flying(2, { laps: laps + 2 }));
+    rules.step(FRAME, [cut({ tail: 0.5, mass: 0.5, high: edge + 2 })], flying(2));
+    arrive(rules);
+    rules.step(FRAME, [lap(1)], flying(2, { laps: 1.2 }));
+    expect(over()).toBe(laps - 1);
   });
 
   it("or the best run, when that was within reach, and nothing when all was far away", () => {
@@ -455,6 +494,72 @@ describe("the end tells what was nearest, with true numbers", () => {
     expect(play(keep, laps(10)).over.nearest).toBeNull();
     expect(play(keep, laps(9)).over.nearest).toEqual({ what: "laps", got: 9, goal: 11 });
     expect(play(keep, laps(1)).over.nearest).toBeNull();
+  });
+});
+
+describe("the end tells what really was the cause", () => {
+  const { least } = TUNING, danger = (laps: number, mass = 0.8) => flying(1.8, { gap: 0.1, left: 0.1, laps, mass }), stroke = (phase: "start" | "end"): GameEvent => ({ kind: "stroke", time: 1, stroke: 1, phase, at: { x: 0, y: 2 } }), past: GameEvent = { kind: "past", time: 1, stroke: 1, at: { x: 0, y: 2 }, outer: false };
+  /** Of a jelly that has been in danger, after these events with the laps at which they happened, when the hole got it or a cut left too little. */
+  function cause(happened: readonly (readonly [GameEvent, number])[], last: GameEvent = swallowed(0.8), laps = 5) {
+    const { rules } = begin();
+    for (const [event, at] of happened) {
+      rules.step(FRAME, [], danger(at));
+      rules.step(FRAME, [event], danger(at));
+    }
+    rules.step(FRAME, [], danger(laps));
+    const { cause, gave, spare } = events(rules.step(FRAME, [last], null).events, "run")[0]!;
+    return { cause, gave, spare };
+  }
+
+  it("nobody swiped, or past it, or the swipe was still on its way", () => {
+    expect(cause([]).cause).toBe("uncut");
+    expect(cause([[stroke("start"), 5], [stroke("end"), 5], [past, 5]]).cause).toBe("missed");
+    expect(cause([[stroke("start"), 5]]).cause).toBe("late");
+    // A swipe at nothing long before the danger has nothing to do with it.
+    const { rules } = begin();
+    rules.step(FRAME, [past], flying(3));
+    rules.step(FRAME, [], flying(3));
+    rules.step(FRAME, [], danger(5));
+    expect(events(rules.step(FRAME, [swallowed(0.8)], null).events, "run")[0]!.cause).toBe("uncut");
+  });
+
+  it("the last cut gave up too little to throw it, or came too late, and one before that does not count", () => {
+    expect(cause([[cut({ tail: 0.1, mass: 0.72 }), 4.7]])).toEqual({ cause: "thin", gave: 0.1, spare: 1 - least / 0.8 });
+    expect(cause([[cut({ tail: 0.4, mass: 0.48 }), 4.7]]).cause).toBe("late");
+    expect(cause([[cut({ tail: 0.1, mass: 0.72 }), 3.6]]).cause).toBe("uncut");
+  });
+
+  it("the last cut left too little where a smaller one would have done, or it was too small for any", () => {
+    const burst = (whole: number, tail: number) => cause([], cut({ tail, mass: whole * (1 - tail) }));
+    expect(burst(0.5, 0.7)).toEqual({ cause: "deep", gave: 0.7, spare: 1 - least / 0.5 });
+    expect(burst(0.24, 0.4).cause).toBe("tiny");
+    expect(cause([], swallowed(0.22)).cause).toBe("tiny");
+  });
+
+  it("a cut threw it away for good, and could have given up so much for the way out", () => {
+    const { rules } = begin();
+    rules.step(FRAME, [], danger(5, 1));
+    rules.step(FRAME, [cut({ tail: 0.7, mass: 0.3, high: Infinity })], danger(5, 1));
+    const [over] = events(rules.step(FRAME, [], flying(TUNING.gone + 1)).events, "run");
+    expect(over).toMatchObject({ why: "far", cause: "deep", gave: 0.7 });
+    expect(over!.spare).toBeCloseTo(1 - TUNING.escape.enough, 6);
+  });
+});
+
+describe("while it flies one is told", () => {
+  it("how much a cut may give up right now, less the smaller the jelly is", () => {
+    const { rules } = begin(), spare = (mass: number) => events(rules.step(FRAME, [], flying(2, { mass })).events, "dare")[0]!.spare;
+    expect(spare(1)).toBeCloseTo(1 - TUNING.least, 6);
+    expect(spare(2 * TUNING.least)).toBeCloseTo(0.5, 6);
+    expect(spare(TUNING.least)).toBe(0);
+  });
+
+  it("laps and holes, and the best that rises with them", () => {
+    const keep = memory();
+    play(keep, [lap(1), lap(2), lap(3)]);
+    const { rules, first } = begin(createRules(keep)), told = [first.events, ...[1, 2, 3, 4, 5].map((n) => rules.step(FRAME, [lap(n)], flying(2, { laps: 10 })).events), rules.step(FRAME, [cut({ tail: 0.5, mass: 0.5, high: 99 })], flying(2)).events].map((list) => events(list, "tally"));
+    expect(told.map((list) => list.length)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(told.map(([one]) => [one!.laps, one!.best, one!.holes, one!.most])).toEqual([[0, 3, 0, 0], [1, 3, 0, 0], [2, 3, 0, 0], [3, 3, 0, 0], [4, 4, 0, 0], [5, 5, 0, 0], [5, 5, 1, 1]]);
   });
 });
 
@@ -490,6 +595,26 @@ describe("the run of a day", () => {
     play(keep, [lap(1)]);
     expect(createRules(keep).memory.day).toEqual({ day: "2026-12-24", laps: 2, holes: 0 });
     expect(play(keep, [lap(1)], 1, { day: "2026-12-29" }).over.counts).toBe(true);
+  });
+
+  it("has a twist of its own that one can feel from the first hole on, and never the one of the day before", () => {
+    const days = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 11, 20 + i)).toISOString().slice(0, 10)), twist = createRules().twist!, plain = begin(createRules(memory())).first.commands;
+    days.forEach((day, i) => i > 0 && expect(twist(day)).not.toBe(twist(days[i - 1]!)));
+    const [launched] = events([{ kind: "launched", time: 0, at: { x: 0, y: 2.6 }, mass: 1 }], "launched"), whole = flying(3, { mass: 1 }), of = (wanted: ReturnType<typeof twist>) => begin(createRules(memory()), 1, { day: days.find((day) => twist(day) === wanted)! }), hole = (list: readonly Command[]) => commands(list, "hole")[0]!.hole;
+    const { first, rules: hungry } = of("hungrier");
+    expect(events(first.events, "run")[0]!.twist).toBe("hungrier");
+    expect(hole(first.commands).drain).toBeGreaterThan(1.1 * hole(plain).drain);
+    expect(events(hungry.step(FRAME, [swallowed(0.8)], null).events, "run")[0]!.twist).toBe("hungrier");
+    expect(commands(of("fewer").first.commands, "morsel").length).toBeLessThan(commands(plain, "morsel").length);
+    expect(commands(of("faster").first.commands, "time")[0]!.pace).toBeGreaterThan(1.05 * TUNING.pace);
+    const near = of("nearer").rules;
+    expect(events(near.step(FRAME, [], flying(2, { laps: TUNING.escape.laps / 2 })).events, "escape")[0]!.comes).toBe(1);
+    // As soon as one guest is eaten there is the next.
+    const full = of("guests").rules;
+    full.step(FRAME, [launched!], whole);
+    const eaten = events(go(full, TUNING.guests.first, whole).events, "guest");
+    full.step(FRAME, eaten.map(({ id }) => ({ kind: "ate", time: 5, id, at: { x: 5, y: 0 }, mass: 0.1 })), whole);
+    expect(events(go(full, TUNING.guests.again / 2, whole).events, "guest").length).toBeGreaterThan(0);
   });
 });
 

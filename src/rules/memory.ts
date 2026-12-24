@@ -34,7 +34,8 @@ function read(text: string | null): Memory {
     const { runs, laps, holes, throw: high, late, jellies, guests, day } = inside(found), { day: name, laps: dayLaps, holes: dayHoles } = inside(day);
     return {
       runs: count(runs), laps: count(laps), holes: count(holes), throw: count(high), late: typeof late === "number" && late >= 0 ? late : null,
-      jellies: Object.fromEntries(Object.entries(inside(jellies)).map(([id, one]) => [id, { laps: count(inside(one).laps), holes: count(inside(one).holes) }])),
+      // Older ones do not say how many holes it was in the best run, only that there were some.
+      jellies: Object.fromEntries(Object.entries(inside(jellies)).map(([id, one]) => [id, { laps: count(inside(one).laps), holes: count(inside(one).holes), most: count(inside(one).most) || Math.min(1, count(inside(one).holes)) }])),
       guests: KINDS.filter((kind) => Array.isArray(guests) && guests.includes(kind)),
       day: typeof name === "string" ? { day: name, laps: count(dayLaps), holes: count(dayHoles) } : null,
     };
@@ -50,10 +51,10 @@ export function createMemory(keep?: Keep): Remembered {
       return now;
     },
     add({ laps, holes, throw: high, late }, flavour, guests, day) {
-      const own = now.jellies[flavour] ?? { laps: 0, holes: 0 };
+      const { laps: own, holes: all, most = 0 } = now.jellies[flavour] ?? { laps: 0, holes: 0 };
       now = {
         runs: now.runs + 1, laps: Math.max(now.laps, laps), holes: Math.max(now.holes, holes), throw: Math.max(now.throw, high), late: least(now.late, late),
-        jellies: { ...now.jellies, [flavour]: { laps: Math.max(own.laps, laps), holes: own.holes + holes } },
+        jellies: { ...now.jellies, [flavour]: { laps: Math.max(own, laps), holes: all + holes, most: Math.max(most, holes) } },
         guests, day: day === undefined ? now.day : { day, laps, holes },
       };
       keep?.write(JSON.stringify(now));
