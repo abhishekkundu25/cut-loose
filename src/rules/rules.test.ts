@@ -295,7 +295,7 @@ describe("sweets", () => {
 });
 
 describe("guests", () => {
-  const { mass, first, again, pearl, comet } = TUNING.guests, whole = flying(3, { mass: 1 }), away = ({ x, y }: Spot) => Math.hypot(x, y);
+  const { mass, first, again, pearl, comet } = TUNING.guests, whole = flying(2.6, { mass: 1 }), away = ({ x, y }: Spot) => Math.hypot(x, y);
   /** Those that come within so many seconds of the world, with what is told of them. */
   function come(rules: Game, seconds: number) {
     const all = go(rules, seconds / TUNING.pace, whole), told = events(all.events, "guest"), bodies = commands(all.commands, "morsel");
@@ -373,6 +373,43 @@ describe("time", () => {
     expect(paces({ x: 0, y: 6.5 }, wide)[0]).toBeGreaterThan(1.5 * TUNING.pace);
     expect(paces({ x: 6.5, y: 0 }, high)[0]).toBeGreaterThan(1.5 * TUNING.pace);
     expect(paces({ x: 0, y: 25 }, wide)).toEqual([TUNING.hurry]);
+  });
+
+  describe("runs faster while nothing can happen", () => {
+    const { out, most, near, looks, after } = TUNING.calm, half: Spot = { x: 20, y: 20 }, played = () => createRules(memory(JSON.stringify({ runs: after })));
+    /** How fast it runs when the jelly has been so far out for a while. */
+    const pace = (at: number, more: Partial<Flight> = {}, rules = played(), happened: readonly GameEvent[] = [], waits = looks + 0.1) => {
+      rules.start(1, half);
+      rules.step(FRAME, [], null);
+      go(rules, 1, flying(2));
+      rules.step(FRAME, happened, flying(2));
+      return commands(go(rules, waits, flying(at, more)).commands, "time").at(-1)?.pace ?? TUNING.pace;
+    };
+
+    it("the farther out the jelly is, up to a limit, and not near the hole", () => {
+      const paces = [1.6, out, 3.5, 4.5, 6].map((at) => pace(at) / TUNING.pace);
+      expect(paces.slice(0, 2)).toEqual([1, 1]);
+      expect(paces[2]).toBeGreaterThan(1.2);
+      expect(paces[3]).toBeGreaterThan(paces[2]!);
+      expect(paces[4]).toBeGreaterThan(paces[3]!);
+      expect(pace(14) / TUNING.pace).toBeCloseTo(most, 1);
+    });
+
+    it("but as always before the end is so near that one can see it", () => {
+      expect(pace(5, { left: near })).toBe(TUNING.pace);
+      expect(pace(5, { left: near + 0.3 })).toBeLessThan(0.5 * (TUNING.pace + pace(5)));
+    });
+
+    it("and for a moment after the jelly has changed, since nobody knows how long that has", () => {
+      for (const event of [cut(), { kind: "ate", time: 1, id: 0, at: { x: 3, y: 0 }, mass: 0.3 }, { kind: "past", time: 1, stroke: 1, at: { x: 2, y: 0 }, outer: true }] as const) {
+        expect(pace(5, {}, played(), [event], looks - 0.1)).toBe(TUNING.pace);
+        expect(pace(5, {}, played(), [event])).toBeGreaterThan(1.5 * TUNING.pace);
+      }
+    });
+
+    it("and never for somebody who learns", () => {
+      for (let runs = 0; runs < after; runs++) expect(pace(5, {}, createRules(memory(JSON.stringify({ runs }))))).toBe(TUNING.pace);
+    });
   });
 
   it("runs as always when it is back, and after the end", () => {

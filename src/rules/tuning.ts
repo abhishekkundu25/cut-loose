@@ -64,6 +64,14 @@ export const TUNING = {
   pace: 1.4,
   /** Out of the picture time runs faster by the square of how far out the jelly is, so that nobody waits. But never faster than this. */
   hurry: 12,
+  /**
+   * In the picture it also runs faster while nothing can happen, or a throw of six metres takes nine seconds in which there is
+   * nothing to do. From so many metres on it goes with the distance to the power of 1.5, as the time of a lap does. So the jelly
+   * seems to go around as fast as there, but time never runs more than so many times as fast. That fades while the end is between
+   * `far` and `near` seconds of the world away, so before one sees any danger time is as always. It is so for `looks` real seconds
+   * after a cut or a meal too, while the world looks ahead anew, and in the first runs, since whoever learns needs the time.
+   */
+  calm: { out: 2.8, most: 3.5, far: 3, near: 2, looks: 0.8, after: 3 },
   /** Farther out than this it is gone for good. */
   gone: 30,
   /** What is left after a cut has to be so much of a whole jelly, or that was the end. Smaller ones are thrown nowhere, and no thumb could cut them. */

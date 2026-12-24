@@ -61,6 +61,8 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
   let tally = NOTHING, tries: Try[] = [], grown = 0, was: Flight | null = null;
   /** Laps around the holes before this one. What is to be beaten in this run. */
   let base = 0, before = memory.now;
+  /** Real seconds since the jelly was cut or has eaten. */
+  let quiet = 0;
   /** From 0 to 1, how near the next hole has come. What the last step has promised: a cut like this gets away. */
   let comes = 0, way: Way | null = null;
   /** Of a jelly that got away: what it takes along, and the real seconds until it arrives. */
@@ -83,7 +85,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     witness = createWitness(tuning);
     pace = place.pace;
     commands.push({ kind: "clear" }, { kind: "time", pace, over: 0 }, { kind: "hole", hole, over: 0 }, { kind: "launch", distance, mass, flavour, clockwise }, ...sky.open());
-    [phase, comes, way, tries, grown, was] = ["flying", 0, null, [], 0, null];
+    [phase, comes, way, tries, grown, was, quiet] = ["flying", 0, null, [], 0, null, 0];
   }
 
   const tell = () => events.push({ kind: "tally", laps: tally.laps, holes: tally.holes, best: Math.max(before.laps, tally.laps), most: Math.max(before.holes, tally.holes) });
@@ -161,9 +163,11 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     events.push({ kind: "escape", near: way ? 1 : can ? 0.2 + 0.79 * clamp(1 - (least - most) / 0.25, 0, 1) : 0, least, most, comes });
   }
 
-  /** Nobody waits for a jelly that is out of sight. */
-  function hurry({ at }: Flight): void {
-    const out = Math.max(Math.abs(at.x) / half.x, Math.abs(at.y) / half.y), wanted = Math.min(tuning.hurry, place.pace * Math.max(1, out * out));
+  /** Nobody waits for a jelly that is out of sight, nor for one that is far out while nothing can happen to it. */
+  function hurry({ at, left }: Flight): void {
+    // For a moment after a cut or a meal the world does not know yet how long the new jelly has. And a day is the same for everybody.
+    const { out, most, far, near, looks, after } = tuning.calm, isCalm = quiet > looks && (day !== undefined || before.runs >= after), sight = Math.max(Math.abs(at.x) / half.x, Math.abs(at.y) / half.y);
+    const faster = isCalm ? clamp((Math.hypot(at.x, at.y) / out) ** 1.5, 1, most) - 1 : 0, wanted = Math.min(tuning.hurry, place.pace * Math.max(1 + faster * clamp((left - near) / (far - near), 0, 1), sight * sight));
     if (Math.abs(wanted / pace - 1) < 0.02) return;
     pace = wanted;
     commands.push({ kind: "time", pace, over: 0.15 });
@@ -173,6 +177,7 @@ export function createRules(keep?: Keep, tuning: Tuning = TUNING): Game {
     sky.hear(dt * pace, happened);
     guests.hear(dt * pace, happened);
     witness.hear(happened, was);
+    quiet = happened.some((event) => event.kind === "cut" || event.kind === "ate" || (event.kind === "past" && event.outer)) ? 0 : quiet + dt;
     for (const event of happened) {
       if (event.kind === "lap") count({ laps: base + event.laps });
       else if (event.kind === "top") count({ throw: Math.max(tally.throw, event.high) });
