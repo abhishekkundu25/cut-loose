@@ -20,7 +20,7 @@ export interface Job {
 }
 
 /** Ways to play. Of each kind the best one counts, so that nobody can say that it was only played badly. */
-export const WAYS: Record<string, readonly Nerve[]> = {
+export const WAYS: Record<string, readonly Way[]> = {
   dares: [0.35, 0.2].flatMap((at) => [0.3, 0.4].map((small) => ({ by: "gap", at, takes: 0.3, small }) as const)),
   "goes for the way out": [0.1, 0.05, 0].map((free) => ({ by: "gap", at: 0.2, takes: 0.3, small: 0.4, free })),
   "looks at the stretch": [1.5, 1.65, 1.8].map((at) => ({ by: "stretch", at, takes: 0.32, small: 0.38 })),
@@ -32,6 +32,8 @@ export const WAYS: Record<string, readonly Nerve[]> = {
   "early, and at the top": [0.3, 0.35].map((takes) => ({ by: "top", at: 0.8, takes })),
   "by the clock": [1.5, 2, 2.7, 3.5, 4.5].map((at) => ({ by: "clock", at, takes: 0.35 })),
   "by laps": [0.6, 1, 1.5].map((at) => ({ by: "laps", at, takes: 0.35 })),
+  "circles blindly": [1.7, 2.1].flatMap((out) => [0.5, 0.9].flatMap((turns) => [undefined, 0.4].map((lifts) => ({ by: "circles", out, turns, ...(lifts && { lifts }) }) as const))),
+  scribbles: ["scribbles"],
 };
 
 /** Tells a thread that it is to play on the flat world. Others bring their own. */
@@ -76,7 +78,12 @@ export const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0)
 export const at = (list: readonly number[], share: number): number => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(share * list.length))] ?? NaN;
 /** By how much a mean may be off, for two of three times. */
 export const error = (list: readonly number[]) => Math.sqrt(mean(list.map((a) => (a - mean(list)) ** 2)) / Math.max(1, list.length - 1));
-export const tell = ({ by, at, takes, small = takes, free }: Nerve) => `${by} ${at}${free === undefined ? "" : ` or ${free}`}, ${100 * takes}${small === takes ? "" : `-${100 * small}`}%`;
+export function tell(way: Way): string {
+  if (way === "scribbles") return "";
+  if (way.by === "circles") return `${way.out} m, ${way.turns} a second${way.lifts ? ", lifts" : ""}`;
+  const { by, at, takes, small = takes, free } = way;
+  return `${by} ${at}${free === undefined ? "" : ` or ${free}`}, ${100 * takes}${small === takes ? "" : `-${100 * small}`}%`;
+}
 
 export function describe(name: string, how: string, reports: readonly Report[], than: number): string {
   const laps = reports.map(({ laps }) => laps), cuts = reports.flatMap(({ cuts }) => cuts), ends = (why: Report["why"]) => Math.round((100 * reports.filter((run) => run.why === why).length) / reports.length);
@@ -96,8 +103,8 @@ export async function table(given: readonly string[], player?: URL): Promise<voi
   const change = JSON.parse(option("--tuning") ?? "{}") as Partial<Tuning>, only = option("--ways")?.split(",");
   const tuning: Tuning = { ...TUNING, ...change, hole: { ...TUNING.hole, ...change.hole }, sweets: { ...TUNING.sweets, ...change.sweets } };
   const [runs = "40", device = "mouse"] = args as [string?, (keyof typeof HANDS)?], picture: Picture = device === "thumb" ? "phone" : "computer", began = Date.now();
-  const hands: Record<string, Hand> = isShort ? { average: HANDS[device].average } : HANDS[device], ways: Record<string, readonly (Nerve | "scribbles")[]> = { ...WAYS, scribbles: ["scribbles"] };
-  const jobs = Object.entries(ways).filter(([name]) => !only || only.includes(name)).flatMap(([name, nerves]) => Object.entries(hands).flatMap(([who, hand]) => nerves.map((nerve) => ({ key: `${name} ${who}`, name, nerve, hand }))));
+  const hands: Record<string, Hand> = isShort ? { average: HANDS[device].average } : HANDS[device];
+  const jobs = Object.entries(WAYS).filter(([name]) => !only || only.includes(name)).flatMap(([name, nerves]) => Object.entries(hands).flatMap(([who, hand]) => nerves.map((nerve) => ({ key: `${name} ${who}`, name, nerve, hand }))));
   const all = await many(jobs.map(({ nerve, hand }) => ({ nerve, hand, picture, tuning })), Number(runs), player), best = new Map<string, { readonly laps: number; readonly i: number }>();
   jobs.forEach(({ key }, i) => {
     const laps = mean(all[i]!.map(({ laps }) => laps));
@@ -106,7 +113,7 @@ export async function table(given: readonly string[], player?: URL): Promise<voi
   const names = [...new Set(jobs.map(({ name }) => name))], most = best.get(`${names[0]} average`)!.laps;
   for (const name of names) {
     const { i } = best.get(`${name} average`)!, { nerve } = jobs[i]!, others = isShort ? "" : `  shaky ${best.get(`${name} beginner`)!.laps.toFixed(1)}  steady ${best.get(`${name} good`)!.laps.toFixed(1)}`;
-    console.log(describe(name, nerve === "scribbles" ? "" : tell(nerve), all[i]!, most) + others);
+    console.log(describe(name, tell(nerve), all[i]!, most) + others);
   }
   console.log(`${runs} runs each, ${((Date.now() - began) / 1000).toFixed(0)} s`);
 }

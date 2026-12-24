@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameEvent } from "../contract.ts";
 import { createFlatWorld } from "./flat.ts";
-import { createPlayer, createScribbler, HANDS, PERFECT, type Hand, type Nerve } from "./players.ts";
+import { createCircler, createPlayer, createScribbler, HANDS, PERFECT, type Hand, type Nerve, type Player } from "./players.ts";
 import { random } from "./random.ts";
 import { createRules } from "./rules.ts";
 import { PICTURES, playRun } from "./runs.ts";
@@ -19,7 +19,9 @@ describe("daring well is the best way to play", () => {
   it("and nobody gets two thirds as far without a look, not even with a perfect hand", () => {
     for (const at of [1.5, 2, 2.7, 3.5]) expect(laps({ by: "clock", at, takes: 0.35 }, PERFECT), `every ${at} seconds`).toBeLessThan((2 / 3) * best);
     for (const at of [0.6, 1, 1.5]) expect(laps({ by: "laps", at, takes: 0.35 }, PERFECT), `every ${at} laps`).toBeLessThan((2 / 3) * best);
-    expect(mean(seeds.map((seed) => playRun(createScribbler(random(seed, 7)), seed, { longest: LONGEST }).laps)), "scribbles").toBeLessThan(best / 3);
+    const blind = (player: (seed: number) => Player) => mean(seeds.map((seed) => playRun(player(seed), seed, { longest: LONGEST }).laps));
+    expect(blind((seed) => createScribbler(random(seed, 7))), "scribbles").toBeLessThan(best / 3);
+    for (const out of [1.7, 2.1]) for (const lifts of [undefined, 0.4]) expect(blind((seed) => createCircler({ by: "circles", out, turns: 0.9, ...(lifts && { lifts }) }, random(seed, 7))), `circles at ${out} m${lifts ? ", lifted" : ""}`).toBeLessThan(best / 2);
   });
 
   it("too early, too late, too little and too much are all clearly worse", () => {
