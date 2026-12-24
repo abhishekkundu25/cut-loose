@@ -5,13 +5,13 @@
 **Blocked by:** 03 and 04. **Status:** running
 
 Rules and world:
-- [ ] The food clock begins anew at each hole and with each run; a test fails on the old code; the day's run is the same for everybody after the first hole as well
-- [ ] One swipe, one cut: blind circling with the finger earns far less than an average thumb
-- [ ] Time runs faster while nothing threatens, never in the first three runs and never so that the danger comes as a surprise; "Choice" and "Pass" of the spec are measured again
-- [ ] How much a small jelly may still give up is told with the flight, so that it can be drawn
-- [ ] The end tells the true cause (cut too deep, not cut, cut too late, too small to be thrown), and "nearest" never speaks of an escape before the way is open
-- [ ] Holes are counted, "best" rises with the laps while they are flown
-- [ ] Each day has a twist of its own, by the date
+- [x] The food clock begins anew at each hole and with each run; a test fails on the old code; the day's run is the same for everybody after the first hole as well
+- [x] One swipe, one cut: blind circling with the finger earns far less than an average thumb
+- [x] Time runs faster while nothing threatens, never in the first three runs and never so that the danger comes as a surprise; "Choice" and "Pass" of the spec are measured again
+- [x] How much a small jelly may still give up is told with the flight, so that it can be drawn
+- [x] The end tells the true cause (cut too deep, not cut, cut too late, too small to be thrown), and "nearest" never speaks of an escape before the way is open
+- [x] Holes are counted, "best" rises with the laps while they are flown
+- [x] Each day has a twist of its own, by the date
 
 Page and picture:
 - [x] A small jelly shows how much it may still give up, before the cut
