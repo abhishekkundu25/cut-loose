@@ -286,7 +286,7 @@ describe("a cut", () => {
       expect(throwOf(share + 0.01, left, { hole }).cut.high).toBeGreaterThan(0.95 * 9);
       expect(throwOf(share - 0.1, left, { hole }).cut.high).toBeLessThan(9);
     }
-  }, 20_000);
+  });
 
   test("can set nothing free far from the hole, or where there is no edge, and to ask changes nothing", () => {
     const { world } = launch({ hole: { ...HOLE, edge: 9 } }), { world: calm } = launch({ hole: { ...HOLE, edge: 9 } }), { world: endless } = launch();
@@ -620,9 +620,9 @@ describe("the throw is worth a game", () => {
     expect(late.rise).toBeGreaterThan(9 / 4);
     // It stays in the picture, whose nearest edge is 4.5 away.
     expect(late.top).toBeLessThan(4.5);
-  }, 20_000);
+  });
 
   test("40% given up throws at least one and a half times as far as 20%", () => {
     for (const left of [firstSeen(), LATE]) expect(throwOf(0.4, left).rise / throwOf(0.2, left).rise).toBeGreaterThan(1.5);
-  }, 20_000);
+  });
 });

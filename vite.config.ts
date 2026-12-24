@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
@@ -17,4 +18,8 @@ const offline: Plugin = {
   },
 };
 
-export default defineConfig({ base: "./", plugins: [offline], build: { target: "es2023", chunkSizeWarningLimit: 1500 } });
+export default defineConfig({
+  base: "./", plugins: [offline], build: { target: "es2023", chunkSizeWarningLimit: 1500 },
+  // Some of them play whole runs. They are the last gate before a new version, so none may fail because the machine is busy.
+  test: { testTimeout: 120_000 },
+});

@@ -20,28 +20,28 @@ describe("daring well is the best way to play", () => {
     for (const at of [1.5, 2, 2.7, 3.5]) expect(laps({ by: "clock", at, takes: 0.35 }, PERFECT), `every ${at} seconds`).toBeLessThan((2 / 3) * best);
     for (const at of [0.6, 1, 1.5]) expect(laps({ by: "laps", at, takes: 0.35 }, PERFECT), `every ${at} laps`).toBeLessThan((2 / 3) * best);
     expect(mean(seeds.map((seed) => playRun(createScribbler(random(seed, 7)), seed, { longest: LONGEST }).laps)), "scribbles").toBeLessThan(best / 3);
-  }, 30_000);
+  });
 
   it("too early, too late, too little and too much are all clearly worse", () => {
     for (const [name, nerve, part] of [
       ["early", { by: "stretch", at: 1.25, takes: 0.35, small: 0.4 }, 0.75], ["early and again at the top", { by: "top", at: 0.8, takes: 0.35 }, 0.6], ["last moment", { by: "gap", at: -0.05, takes: 0.3 }, 0.6],
       ["smallest tail", { by: "gap", at: 0.3, takes: 0.13 }, 0.4], ["largest tail", { by: "gap", at: 0.3, takes: 0.62 }, 0.7],
     ] as const satisfies readonly (readonly [string, Nerve, number])[]) expect(laps(nerve), name).toBeLessThan(part * best);
-  }, 30_000);
+  });
 
   it("a steadier hand gets visibly more, most of all with a thumb", () => {
     expect(laps(DARES, beginner)).toBeLessThan(0.95 * best);
     const thumb = (["beginner", "average", "good"] as const).map((skill) => laps(DARES, HANDS.thumb[skill])) as [number, number, number];
     expect(thumb[1]).toBeGreaterThan(1.25 * thumb[0]);
     expect(thumb[2]).toBeGreaterThan(1.1 * thumb[1]);
-  }, 30_000);
+  });
 });
 
 it("one who goes for the edge gets away now and then, and one who cuts early never does", () => {
   const part = (nerve: Nerve) => mean(seeds.map((seed) => (playRun(createPlayer(average, nerve, random(seed, 7)), seed, { longest: LONGEST }).holes > 0 ? 1 : 0)));
   expect(part({ ...DARES, free: 0 })).toBeGreaterThan(0.1);
   expect(part({ by: "stretch", at: 1.25, takes: 0.4 })).toBeLessThan(0.1);
-}, 30_000);
+});
 
 /** Whether something happens in a run before it is over. */
 function follow(hand: Hand, seed: number, until: (heard: readonly GameEvent[]) => boolean): boolean {
@@ -73,5 +73,5 @@ describe("for a beginner", () => {
     }
     expect(small).toBeGreaterThan(50);
     expect(large / small).toBeGreaterThan(0.3);
-  }, 30_000);
+  });
 });
